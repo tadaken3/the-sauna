@@ -1504,16 +1504,87 @@ def _noren(iso, px, py0, py1, col0, col1):
         pyxel.line(*iso.plan(px, py, 0), *iso.plan(px, py, 28), C["cedar1"])
 
 
+ITEM_INK = {"k": "line", "w": "white0", "g": "white2", "m": "metal1", "M": "metal2", "b": "water2", "B": "towel1",
+            "p": "towel2", "r": "red", "y": "gold", "l": "plant1", "L": "towel3", "c": "cedar3", "C": "cedar4",
+            "d": "cedar1", "n": "noren1"}
+ITEM_ART = {  # 小物の絵（点の絵。下のまん中が置く場所。"." はすける）
+    "flowers": (".p...y.", "ppp.yyy", ".pl.ly.", "..lrl..", "..rrr..", "..lrl..", ".kwwwk.", ".kwbwk.", ".kwwwk.", "..kkk.."),
+    "dryer": ("kkkkkkk", "kbbbwbk", "kbbwbbk", "kbwbbbk", "kkkkkkk", ".rrrk..", "kkrkkkk", "kwwwwwk", "kgggggk", "kkkkkkk"),
+    "amenity": (".p.w.L..", ".p.w.L..", "kpkwkLkk", "kCCCCCCk", "kcccccck", "kkkkkkkk"),
+    "shampoo": ("k..k..k.", "kk.kk.kk", "LL.ww.pp", "LL.ww.pp", "LL.ww.pp", "LL.ww.pp", "kk.kk.kk"),
+    "pail": ("......d", ".....d.", "kkkkdkk", "kCCCCCk", "kccccck", "kkkkkkk", "kccccck", ".kkkkk."),
+    "hinoki": ("..kkkkk..", "..kCCCk..", "..kccck..", "kkkkkkkkk", "kCCCkCCCk", "kccckccck", "kkkkkkkkk"),
+    "server": (".kkkkk.", ".kbbbk.", ".kbbbk.", ".kbbbk.", "kkkkkkk", "kwwwwwk", "kwrwbwk", "kwwwwwk", "kwgggwk", "kwgggwk", "kwwwwwk",
+               "kkkkkkk"),
+    "manga": ("kkkkkkkkk", "krybLprwk", "krybLprwk", "kdddddddk", "kLprybyrk", "kLprybyrk", "kdddddddk", "kbyrLwprk", "kbyrLwprk",
+              "kdddddddk", "k.......k"),
+    "drink": ("kkkkkkkk", "kMMMMMMk", "kbybybyk", "kbybybyk", "kMMMMMMk", "krLrLrLk", "krLrLrLk", "kMMMMMMk", "kwpwpwpk", "kwpwpwpk",
+              "kmmmmmmk", "kkkkkkkk"),
+    "awning": ("....k....", "...knk...", "..knwnk..", ".knwnwnk.", "knwnwnwnk", "kkkkdkkkk", "....d....", "....d....", "....d....",
+               "....d....", "....d....", "...kkk..."),
+}
+
+
+def item_art(key, ax, ay):
+    """小物の絵を 1 つ描く。(ax, ay) は足もとのまん中。"""
+    rows = ITEM_ART[key]
+    x0, y0 = ax - len(rows[0]) // 2, ay - len(rows) + 1
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch != ".":
+                pyxel.pset(x0 + i, y0 + j, C[ITEM_INK[ch]])
+
+
+def item_spots(game, fac):
+    """床に置く小物の [(種類, 平面図の x, y, 高さ)]。12 分計（壁）とサウナマット（ベンチ）は入らない。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    owned = [k for k in getattr(game, "items", []) if fac.kind in c.ITEMS[k]["rooms"] and k not in ("timer", "mat")]
+    up = fac.side == "up"
+    if fac.kind in fa.WATER_KINDS or fac.kind in fa.BATH_KINDS:  # 湯ぶね・水風呂: ふちの角の上
+        px, py, z = x0 + 4.5, (y0 + 4.5 if up else y1 - 3.5), 7
+    elif fac.kind == "locker":  # 更衣室: 手前の低い棚の上
+        px, py, z = x0 + 7, y1 - 6, 8
+    else:  # 出入口から遠い側の、左のすみ
+        px, py, z = x0 + 5, (y0 + 5 if up else y1 - 5), 0
+    return [(k, px + i * 8, py, z) for i, k in enumerate(owned) if px + i * 8 + 2 <= x1 - 2]
+
+
 def _items(iso, game, fac, x0, y0, x1, y1):
-    """買った小物を、部屋の左のすみに小さく置く（色の小箱）。"""
-    owned = [k for k in getattr(game, "items", []) if fac.kind in c.ITEMS[k]["rooms"]]
-    near = y0 + 3 if fac.side == "up" else y1 - 7  # 出入口から遠い側
-    for i, key in enumerate(owned):
-        px0 = x0 + 3 + i * 6
-        if px0 + 4 > x1 - 2:
-            break
-        col = C[c.ITEMS[key]["color"]]
-        iso.pbox(px0, near, px0 + 4, near + 4, 0, 5, col, C["line"], col, C["line"])
+    """買った小物を、部屋の左のすみに小さく置く。12 分計は壁にかけ、サウナマットはベンチに敷く。"""
+    owned = getattr(game, "items", [])
+    if "timer" in owned and fac.kind in c.ITEMS["timer"]["rooms"]:
+        _timer(iso, fac, x0, y0, x1, y1)
+    if "mat" in owned and fac.kind in c.ITEMS["mat"]["rooms"]:
+        _mats(iso, fac)
+    for key, px, py, z in item_spots(game, fac):
+        item_art(key, *iso.plan(px, py, z))
+
+
+def _mats(iso, fac):
+    """サウナマット: 座る場所ごとに、ベンチの上へ 1 枚ずつ敷く。"""
+    for (sx, sy), h in zip(fac.spots, fac.heights):
+        fy = sy + c.SPRITE - 1
+        a, b = sx + 1.5, sx + c.SPRITE - 1.5
+        iso.quad(iso.plan(a, fy - 4.5, h), iso.plan(b, fy - 4.5, h), iso.plan(b, fy + 0.5, h), iso.plan(a, fy + 0.5, h), C["towel4"])
+        pyxel.line(*iso.plan(a, fy + 0.5, h), *iso.plan(b, fy + 0.5, h), C["ui3"])
+
+
+TIMER_X, TIMER_Z = 14, -9
+
+
+def _timer(iso, fac, x0, y0, x1, y1):
+    """12 分計: 壁かけの丸い時計。白い文字盤に、赤い長い針（12 分で一周）と黒い短い針。"""
+    fy, z = _wall_spot(fac, x0, y0, x1, y1)
+    ax, ay = iso.plan(x0 + TIMER_X, fy, z + TIMER_Z)
+    cy = ay - 5
+    pyxel.circ(ax, cy, 5, C["line"])
+    pyxel.circ(ax, cy, 4, C["white0"])
+    for k in range(4):  # 3 分ごとの目もり
+        pyxel.pset(ax + round(4 * math.sin(k * math.pi / 2)), cy - round(4 * math.cos(k * math.pi / 2)), C["ui2"])
+    step = pyxel.frame_count // 20
+    for turn, length, col in ((step / 144, 2, "line"), (step / 12, 3, "red")):
+        ang = turn * 2 * math.pi
+        pyxel.line(ax, cy, ax + round(length * math.sin(ang)), cy - round(length * math.cos(ang)), C[col])
 
 
 def _tent_back(iso, x0, y0, x1):
