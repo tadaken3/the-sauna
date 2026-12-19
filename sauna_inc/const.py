@@ -317,7 +317,7 @@ ITEMS = {
     "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
     "shampoo": dict(rooms=("wash",), cost=60_000, hosp=0.5, quality=0.03, color="towel3"),
     "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
-    "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
+    "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel4"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
     "server": dict(rooms=("rest", "indoor_rest"), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
