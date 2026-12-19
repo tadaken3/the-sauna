@@ -4,7 +4,7 @@
 # 送らないもの（App Store Connect の画面で入れる）: 価格と国、審査の連絡先とメモ、年齢制限、プライバシー、スクリーンショット
 #   Secrets: ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8（配信のワークフローと同じ）
 name: ストアの文を送る
-run-name: "ストアの文${{ inputs.dry_run && '（送らずに確かめる）' || '（送る）' }} ${{ github.ref_name }}"
+run-name: "ストアの文${{ inputs.show && '（読むだけ）' || inputs.dry_run && '（送らずに確かめる）' || '（送る）' }} ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
@@ -13,6 +13,10 @@ on:
         description: "送らずに確かめる（送る予定の内容をログに出すだけ）"
         type: boolean
         default: true
+      show:
+        description: "いま入っている文を読むだけ（送らない。上のチェックより先に効く）"
+        type: boolean
+        default: false
 
 concurrency:
   group: asc-metadata
@@ -45,10 +49,14 @@ jobs:
       - name: 通信に要るものを入れる
         run: python3 -m pip install --quiet pyjwt cryptography
 
+      - name: いま入っている文を読む
+        if: ${{ inputs.show }}
+        run: python3 tools/asc_metadata.py show
+
       - name: 送らずに確かめる
-        if: ${{ inputs.dry_run }}
+        if: ${{ !inputs.show && inputs.dry_run }}
         run: python3 tools/asc_metadata.py push --dry-run
 
       - name: 送る
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.show && !inputs.dry_run }}
         run: python3 tools/asc_metadata.py push

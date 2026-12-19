@@ -4,6 +4,7 @@
 使い方（リポジトリの直下で）:
   python3 tools/asc_metadata.py check          文字数と、決めていない所（TODO）をたしかめる。通信しない
   python3 tools/asc_metadata.py push --dry-run  送る内容を見せる（App Store Connect から今の値を読むだけ）
+  python3 tools/asc_metadata.py show            App Store Connect に、いま入っている文を出す（読むだけ）
   python3 tools/asc_metadata.py push            送る（名前・サブタイトル・説明・キーワード・URL・著作権・カテゴリ・審査のメモ）
 
 push に要る環境変数: ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8（tools/asc_prepare_release.py と同じ）と、
@@ -207,10 +208,47 @@ def push(dry_run):
     return 0
 
 
+# --- 読む ------------------------------------------------------------------
+def show():
+    """App Store Connect に、いま入っている文を出す（読むだけ。何も変えない）。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import asc_prepare_release as asc
+
+    def must(status, body, what):
+        if status != 200:
+            asc.fail(f"{what}（{status}） " + asc.reasons(body))
+        return body["data"]
+
+    apps = must(*asc.call("GET", "apps", {"filter[bundleId]": load_app()["bundle_id"]}), "アプリを読めません")
+    if not apps:
+        asc.fail("アプリが見つかりません")
+    app_id = apps[0]["id"]
+    for info in must(*asc.call("GET", f"apps/{app_id}/appInfos"), "アプリの情報を読めません"):
+        a = info["attributes"]
+        print(f"== アプリの情報（{a.get('state') or a.get('appStoreState')}）")
+        for loc in must(*asc.call("GET", f"appInfos/{info['id']}/appInfoLocalizations"), "アプリの情報（言語）を読めません"):
+            la = loc["attributes"]
+            for key in ("name", "subtitle", "privacyPolicyUrl"):
+                print(f"  [{la['locale']}] {key}: {la.get(key)}")
+    versions = must(*asc.call("GET", f"apps/{app_id}/appStoreVersions", {"filter[platform]": "IOS", "limit": 20}), "バージョンの一覧を読めません")
+    for ver in versions:
+        a = ver["attributes"]
+        print(f"== バージョン {a.get('versionString')}（{a.get('appVersionState') or a.get('appStoreState')}） 著作権: {a.get('copyright')}")
+        for loc in must(*asc.call("GET", f"appStoreVersions/{ver['id']}/appStoreVersionLocalizations"), "バージョンの文を読めません"):
+            la = loc["attributes"]
+            for key in ("whatsNew", "promotionalText", "keywords", "supportUrl", "marketingUrl", "description"):
+                print(f"  [{la['locale']}] {key}:")
+                for line in (la.get(key) or "（なし）").splitlines():
+                    print(f"      {line}")
+    return 0
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else "check"
     if command == "check":
         sys.exit(report())
+    if command == "show":
+        sys.exit(show())
     if command == "push":
         sys.exit(push("--dry-run" in sys.argv))
     print(__doc__)
