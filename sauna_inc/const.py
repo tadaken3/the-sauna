@@ -253,8 +253,8 @@ STYLES = {
     "move": {"towel": dict(cost=0, fun=0.2),
              "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
              "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
-             "show": dict(cost=800_000, level=3, fun=0.8, like=("skill0", "family", "bather"), gain=4,
-                          dislike=("skill2",), pain=3, character=2)},
+             "blower": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
+                            dislike=("skill0",), pain=3, character=2)},  # ブロワーの強い熱風（前の「演舞ショー」の席）
     # 水風呂
     "depth": {"normal": dict(cost=0),
               "deep": dict(cost=2_500_000, quality=0.05, like=("skill2",), gain=3),

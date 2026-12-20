@@ -866,6 +866,17 @@ def test_master_grows_with_shows_and_training_gets_cheaper():
         assert g.staff["aufguss"]["morale"] == after
 
 
+def test_old_show_move_becomes_blower():
+    """技「演舞ショー」をえらんでいたセーブは、「ブロワー」として読む。"""
+    g = rich()
+    rid = add(g, "loyly")
+    data = json.loads(json.dumps(g.to_dict()))
+    data["styles"] = {str(rid): {"move": "show"}}
+    back = Game.from_dict(data)
+    assert back is not None and back.style(rid)["move"] == "blower"
+    assert "show" not in const.STYLES["move"] and "blower" in text_ja.STYLE_NAMES["move"]
+
+
 def test_second_master_shares_the_shows():
     """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。1 人目がいなくなると 2 人目が看板を継ぐ。"""
     g = rich()
@@ -2532,11 +2543,11 @@ def _with_loyly(level=3):
 
 def test_aufguss_moves_need_master_level():
     g, lid = _with_loyly(level=1)
-    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ショーはまだ
-    assert not g.set_style(lid, "move", "show")
+    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ブロワーはまだ
+    assert not g.set_style(lid, "move", "blower")
     g.staff["aufguss"]["level"] = 3
-    assert g.set_style(lid, "move", "show")
-    gain, pain, fun = g.style_reaction(lid, _Guest(0, "family"))
+    assert g.set_style(lid, "move", "blower")
+    gain, pain, fun = g.style_reaction(lid, _Guest(2, "sauner"))
     assert gain > 0 and fun >= 0.8
     g.fire("aufguss")                                               # 熱波師がいなければ効かない
     assert g.style_spec(lid, "move") == const.STYLES["move"]["towel"]
@@ -3478,13 +3489,13 @@ def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
         g.build("loyly", 0, x, side)
     room = next(r for r in g.rooms if r["kind"] == "loyly")
     g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=70, trait=None)
-    g.styles[str(room["id"])] = {"move": "show"}
+    g.styles[str(room["id"])] = {"move": "blower"}
     g.fans = 400.0
-    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["show"]["fun"]
+    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["blower"]["fun"]
     assert g.fire("aufguss")
     g._update_fans()
-    assert g.fans == 0 and g.style(room["id"])["move"] == "show"            # 技は残る
-    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["show"]["level"]
+    assert g.fans == 0 and g.style(room["id"])["move"] == "blower"            # 技は残る
+    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["blower"]["level"]
     assert g.style_spec(room["id"], "move") == const.STYLES["move"]["towel"]  # いまは標準として数える
     g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
     assert g.style_waiting(room["id"], "move") == 3

@@ -2724,6 +2724,9 @@ class Game:
             return None
         if type(game.shark) is not int or not 0 <= game.shark <= const.SHARK["limit"]:
             return None
+        for picked in game.styles.values():  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
+            if isinstance(picked, dict) and picked.get("move") == "show":
+                picked["move"] = "blower"
         try:
             ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
                      for k, v in game.styles.items())

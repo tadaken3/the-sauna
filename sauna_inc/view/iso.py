@@ -585,8 +585,8 @@ def master_portrait(x, y, who, u=3, look=None):
         box(7, 9, 2, 1, "line")                           # 口
 
 
-def _master(sx, sy, move, who=None, prop=True):
-    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。who: 名前のある人の見た目。"""
+def _master(sx, sy, move, who=None, prop=True, f=0):
+    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
     skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
     for dx in (-3, 1):  # 足（はだし）と、短いパンツ
         pyxel.rect(sx + dx, sy - 5, 3, 5, skin)
@@ -618,18 +618,36 @@ def _master(sx, sy, move, who=None, prop=True):
         pyxel.pset(sx + 2, sy - 19, C["line"])
     if not prop:
         return
-    if move == "fan":  # 大うちわ
-        pyxel.line(sx + 6, sy - 14, sx + 9, sy - 26, C["cedar0"])
-        pyxel.circ(sx + 10, sy - 29, 5, C["fire1"])
-    elif move == "show":  # 両手に旗
-        for d in (-1, 1):
-            pyxel.line(sx + 6 * d, sy - 14, sx + 8 * d, sy - 30, C["metal1"])
-            pyxel.rect(min(sx + 8 * d, sx + 8 * d + 6 * d), sy - 30, 6, 4, C["fire1" if d > 0 else "water2"])
-    elif move == "calm":  # 胸の前で静かに
-        pyxel.rect(sx - 6, sy - 14, 13, 3, C["towel0"])
-    else:  # タオル回し
-        pyxel.line(sx + 6, sy - 14, sx + 7, sy - 24, C["skin0"])
-        pyxel.rect(sx + 4, sy - 31, 10, 7, C["towel0"])
+    ink = C["line"]
+    if move == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
+        ox = round(4 * math.sin(f / 4))
+        pyxel.line(sx + 6, sy - 14, sx + 8 + ox, sy - 25, C["cedar0"])
+        pyxel.circ(sx + 9 + ox, sy - 31, 7, ink)
+        pyxel.circ(sx + 9 + ox, sy - 31, 6, C["fire1"])
+        pyxel.line(sx + 9 + ox, sy - 36, sx + 9 + ox, sy - 26, C["gold"])
+        pyxel.line(sx + 4 + ox, sy - 31, sx + 14 + ox, sy - 31, C["gold"])
+    elif move == "blower":  # ブロワー: 肩の高さにかまえて、客席へ強い風を送る
+        pyxel.rect(sx - 17, sy - 21, 10, 7, ink)             # 本体（ふち）
+        pyxel.rect(sx - 16, sy - 20, 8, 5, C["fire1"])
+        pyxel.rect(sx - 13, sy - 23, 4, 2, ink)              # 持ち手
+        pyxel.rect(sx - 24, sy - 20, 8, 4, ink)              # 吹き出し口
+        pyxel.rect(sx - 23, sy - 19, 6, 2, C["metal1"])
+        pyxel.rect(sx - 8, sy - 16, 3, 3, C["skin0"])        # ささえる手
+        for i in range(4):                                    # 風の線が、口から客席へのびていく
+            wx = sx - 26 - (f * 2 + i * 7) % 26
+            pyxel.line(wx, sy - 22 + i * 2, wx - 5, sy - 21 + i * 2, C["water2" if i % 2 else "towel0"])
+    elif move == "calm":  # 胸の前で静かに、ゆっくり上下
+        oy = (f // 10) % 2
+        pyxel.rect(sx - 8, sy - 15 + oy, 17, 5, ink)
+        pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, C["towel0"])
+    else:  # タオル回し: 頭の上で、ぐるぐる回す
+        a = f / 3
+        cx, cy = sx + 2 + round(9 * math.cos(a)), sy - 31 + round(3 * math.sin(a))
+        pyxel.line(sx + 5, sy - 14, sx + 3, sy - 26, C["skin0"])
+        pyxel.line(sx + 3, sy - 26, cx, cy, ink)
+        pyxel.rect(cx - 6, cy - 4, 12, 7, ink)
+        pyxel.rect(cx - 5, cy - 3, 10, 5, C["towel0"])
+        pyxel.line(cx - 5, cy - 1, cx + 4, cy - 1, C["water2"])
 
 
 # =========================================================================
@@ -2528,7 +2546,7 @@ def _master_live(iso, game, fac, f):
         for i in range(3):
             pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
     elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
-        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who)
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f)
     else:                           # 汗をぬぐって、おじぎ
         bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
         _master(sx, sy + bow, move, who, prop=False)
@@ -2560,9 +2578,6 @@ def live(iso, game, floor):
             _timer(iso, fac, x0, y0, x1, y1)
         if clean and "mat" in items and fac.kind in c.ITEMS["mat"]["rooms"]:
             _mat_change(iso, fac, f)
-        if fac.kind in fa.LOYLY_KINDS and getattr(game, "staff", {}).get("aufguss") and (
-                fac.kind == "theater" or c.STOVE[fac.stove]["loyly"] > 0):
-            _master_live(iso, game, fac, f)
 
 
 def steam(iso, game, floor):
@@ -2627,6 +2642,10 @@ def steam(iso, game, floor):
             _loyly_burst(iso, fac, sx, sy, f, km, True)
         elif loyly_cycle(game):
             _loyly_burst(iso, fac, sx, sy, f, (f + fac.id * 97 + 150) % loyly_cycle(game), False)
+    if getattr(game, "staff", {}).get("aufguss"):  # 熱波師は蒸気の手前に（道具が蒸気に隠れないように）
+        for fac in _master_rooms(game):
+            if fac.floor == floor:
+                _master_live(iso, game, fac, f)
 
 
 LOYLY_BURST = 110                              # ロウリュの見せ場: 4 秒ほど、蒸気が部屋に広がる（絵だけ）
