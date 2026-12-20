@@ -178,12 +178,16 @@ SETTINGS = (  # (設定の名前, 表示名)
     ("sauna_temp", "サウナ全室"),
     ("water_temp", "水風呂"),
     ("bath_temp", "お風呂"),
-    ("loyly", "ロウリュ"),
+    ("loyly", "オートロウリュ"),
+    ("aufguss", "アウフグース"),
 )
 FMT_PRICE = "¥{v:,}"  # 入浴料（1 人）
 FMT_TEMP = "{v}℃"
 FMT_LOYLY = "{v}分ごと"
 LOYLY_OFF = "なし"
+FMT_AUFGUSS = "1日{v}回"
+AUFGUSS_NEXT = "次のLvまで{n}か月"
+AUFGUSS_TIRED = "育つが疲れる"
 FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
 REVIEW_NONE = "まだ口コミがない"
@@ -616,7 +620,7 @@ STYLE_NAMES = {
     "chair": {"totonoi": "ととのいイス", "infinity": "インフィニティ", "lounger": "寝ころび"},
     "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
     "ladle": {"normal": "ふつう", "light": "少なめ", "heavy": "多め"},
-    "move": {"towel": "タオル回し", "calm": "静かなあおぎ", "fan": "大うちわ", "show": "演舞ショー"},
+    "move": {"towel": "タオル回し", "calm": "静かなあおぎ", "fan": "大うちわ", "blower": "ブロワー"},
 }
 STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
     "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
@@ -636,7 +640,7 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
     "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
     "fan": "大うちわの熱風。サウナーが喜ぶ。個性+1（Lv2～）",
-    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。個性+2（Lv3～）",
+    "blower": "ブロワーの強い熱風。ガチ勢は大喜び、ビギナーはつらい。個性+2（Lv3～）",
 }
 # 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない。パネルで呼び名を変えられる）
 # const.MASTER_TRAITS と同じ順
@@ -674,12 +678,14 @@ def master_name(staff):
 CARD_MASTER = "熱波師 {name}"
 CARD_MASTER_FANS = "ファン{n}人 上限{limit}"
 CARD_MASTER_GROW = "のばす: {tips}"
-FANS_TIPS_SHORT = {"loyly": "回数", "train": "研修", "move": "技"}
-FANS_TIPS = {"loyly": "ロウリュの回数", "train": "研修", "move": "技"}
+FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
+FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
+MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
+MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を覚えた"
 MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
 CARD_MASTER_STAR = "名物 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
-MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"
+MASTER_HINT = "盛り上がるアウフグースでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
 CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
@@ -688,6 +694,18 @@ MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2�
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
 CARD_STYLE_WAITING = "熱波師Lv{n}から効く"
+MSG_FIRE_MASTER_NEXT = "解雇すると {name} が看板を継ぐ（ファンは残る）"
+BTN_MASTERS = "熱波師 >"
+BTN_MASTERS_2 = "熱波師2人"
+MASTER_SEATS = ("1人目", "2人目")
+MASTERS_TITLE = "熱波師（2人まで）"
+MASTERS_NOTE = "2人なら疲れない。出番が1日2回までの人は、やる気が回復"
+MASTERS_REST = "休み中"
+MASTERS_SHARE = "出番"
+MASTERS_SOLO = "2人目をやとうと、出番を分けられる"
+MASTER_SHARES = ("1人目が多め", "半々", "2人目が多め")
+MASTERS_SHOWS = "{a}回・{b}回"
+MASTERS_NEXT = "{i}人目 あと{n}か月"
 MSG_FIRE_MASTER = "解雇するとファン{n}人がいなくなる（技は部屋に残る）"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 
@@ -816,7 +834,7 @@ SCORE_HINTS = {  # 観点ごとの上げ方（2 行、1 行は全角 18 字ま�
     "food": ("食事処を建てる", "調理スタッフをやとって研修"),
     "goods": ("売店の品を切らさない（4品で満点）", "毎月の発注を入れると切れにくい"),
     "hosp": ("受付スタッフを育てる", "待たせない（受付・更衣室）"),
-    "fun": ("ロウリュの間隔を短く", "熱波師イベント・休憩ラウンジ"),
+    "fun": ("アウフグースの回数をふやす", "熱波師イベント・休憩ラウンジ"),
     "place": ("清掃スタッフで汚れをへらす", "黙浴などのルールでマナー"),
     "character": ("ロウリュやテントなど看板設備", "96℃・14℃など攻めた設定"),
 }
@@ -1011,6 +1029,8 @@ STATUS_BROKEN = "故障中"
 STATUS_STOVE = "{name}ストーブ"
 STATUS_LOYLY = "{m}分ごと"
 STATUS_LOYLY_OFF = "ロウリュ なし"
+STATUS_AUFGUSS = "1日{n}回"
+STATUS_AUFGUSS_OFF = "アウフグース なし"
 STATUS_QUALITY = "質{v}"
 STATUS_STYLE = "{part} {name}"
 STATUS_ITEM_NONE = "{name}なし"

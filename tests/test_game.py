@@ -510,7 +510,7 @@ def test_applicants_have_traits_and_you_choose():
         game.candidates[role] = [{"level": 2, "ask": 1300, **({"trait": trait} if trait else {})}]
         assert game.hire(role)
         return game
-    assert with_trait("aufguss", "power").loyly_bonus() == pytest.approx(with_trait("aufguss", None).loyly_bonus() * const.TRAIT["power"])
+    assert with_trait("aufguss", "power").aufguss_bonus() == pytest.approx(with_trait("aufguss", None).aufguss_bonus() * const.TRAIT["power"])
     assert with_trait("cook", "chef").meal_factor() == pytest.approx(with_trait("cook", None).meal_factor() + const.TRAIT["chef"])
     assert with_trait("clean", "learner").train_cost("clean") == const.TRAIN_COST_PER_LEVEL * 2 * const.TRAIT["learner"]
     assert eco.monthly_costs(with_trait("clean", "handy"))["repair"] < eco.monthly_costs(with_trait("clean", None))["repair"]
@@ -778,14 +778,151 @@ def test_cleaner_keeps_the_shop_clean():
 def test_loyly_needs_aufguss_master_or_self_loyly():
     g = rich()
     fac = g.world.by_id[add(g, "loyly")]
+    g.loyly = 0                                # オートロウリュなし
     g.rules["self_loyly"] = False
     without = g.warm_quality(fac)
     g.rules["self_loyly"] = True               # セルフロウリュができれば、熱波師がいなくても質は落ちない
     assert g.warm_quality(fac) == fac.quality > without
     g.hire("aufguss")
     assert g.warm_quality(fac) > fac.quality
-    g.loyly = 0                                # ロウリュなし
+    g.aufguss = 0                              # アウフグースなし
     assert g.warm_quality(fac) == fac.quality
+
+
+def test_auto_loyly_and_aufguss_are_separate_settings():
+    """オートロウリュは熱波師なしでも効く。アウフグースは熱波師の出番。合わせて最大 +30% で、費用も別。"""
+    g = rich()
+    fac = g.world.by_id[add(g, "loyly")]
+    stove = const.STOVE[fac.stove]["loyly"]
+    g.rules["self_loyly"] = False
+    g.loyly, g.aufguss = 3, 3
+    assert g.warm_quality(fac) == pytest.approx(fac.quality * (1 + const.AUTO_LOYLY_BONUS[3] * stove))  # 減点もなくなる
+    assert eco.monthly_costs(g)["supplies"] - _supplies_without_loyly(g) == const.AUTO_LOYLY_COST[3]
+    g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=100, trait=None)
+    assert g.warm_quality(fac) == pytest.approx(fac.quality * (1 + 0.30 * stove))
+    assert max(const.AUTO_LOYLY_BONUS) + max(const.AUFGUSS_BONUS) == pytest.approx(0.30)
+    assert eco.monthly_costs(g)["supplies"] - _supplies_without_loyly(g) == const.AUTO_LOYLY_COST[3] + const.AUFGUSS_COST[3]
+    g.loyly = 0                                # オートロウリュを止めても、アウフグースのぶんは残る
+    assert g.warm_quality(fac) == pytest.approx(fac.quality * (1 + const.AUFGUSS_BONUS[3] * stove))
+    assert g.aufguss_show() > 0
+    g.aufguss = 0
+    assert g.aufguss_show() == 0 and g._fans_gain() == 0
+    for _ in range(10):
+        g.change("aufguss", 1)
+    assert const.AUFGUSS_TIMES[g.aufguss] == 6
+    data = g.to_dict()
+    assert Game.from_dict(json.loads(json.dumps(data))).aufguss == g.aufguss
+    old = dict(data, loyly=1)
+    del old["aufguss"]                         # 設定が 1 つだったころのセーブ: 回数をそのまま写す
+    back = Game.from_dict(json.loads(json.dumps(old)))
+    assert (back.loyly, back.aufguss) == (1, 1)
+    assert Game.from_dict(dict(data, aufguss=9)) is None
+
+
+def _supplies_without_loyly(g):
+    keep = g.loyly, g.aufguss
+    g.loyly = g.aufguss = 0
+    out = eco.monthly_costs(g)["supplies"]
+    g.loyly, g.aufguss = keep
+    return out
+
+
+def test_master_grows_with_shows_and_training_gets_cheaper():
+    """熱波師は出番で経験がたまってレベルが上がる。たまったぶん研修が安くなる。回数が多いと疲れる（やめるほどは下がらない）。"""
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = dict(level=1, wage=1000, ask=1000, morale=70, trait=None)
+    full = g.train_cost("aufguss")
+    g.aufguss = 0
+    g._master_grows()
+    assert g.master_exp() == 0 and g.master_months_left() is None       # 出番がなければ育たない
+    g.aufguss = 2
+    assert g.master_months_left() == const.AUFGUSS_EXP_NEED // const.AUFGUSS_EXP[2]
+    g._master_grows()
+    assert g.master_exp() == const.AUFGUSS_EXP[2] and g.train_cost("aufguss") < full
+    g.events.clear(); g.action_events.clear()
+    for _ in range(g.master_months_left()):
+        g._master_grows()
+    s = g.staff["aufguss"]
+    assert (s["level"], s["exp"], s["ask"]) == (2, 0, 1000 + const.WAGE_LEVEL_STEP)
+    assert s["wage"] == s["ask"]                                        # 希望どおり払っていたので、時給もいっしょに上がる
+    ups = [e for e in g.events + g.action_events if e[0] == "master_up"]
+    assert [e[3] for e in ups] == [2] and ("move", "fan") in g.master_learned(2)
+    assert g.train("aufguss") and s["level"] == 3 and s["exp"] == 0     # 研修は近道として残る
+    s["level"] = const.STAFF_MAX_LEVEL
+    g._master_grows()
+    assert s["exp"] == 0 and g.master_months_left() is None             # 最高レベルでは、もうたまらない
+    back = Game.from_dict(json.loads(json.dumps(dict(g.to_dict()))))
+    assert back.staff["aufguss"]["level"] == const.STAFF_MAX_LEVEL
+    bad = g.to_dict()
+    bad["staff"] = dict(bad["staff"], aufguss=dict(s, exp="x"))
+    assert "exp" not in Game.from_dict(json.loads(json.dumps(bad))).staff["aufguss"]
+    # 疲れ: 1 日 6 回だと毎月やる気が下がるが、50 より下にはならない
+    s["wage"] = s["ask"]
+    g.aufguss = 3
+    for start, after in ((70, 70 - const.AUFGUSS_TIRED[3]), (const.AUFGUSS_TIRED_FLOOR, const.AUFGUSS_TIRED_FLOOR)):
+        s["morale"] = start
+        run(g, MONTH)
+        assert g.staff["aufguss"]["morale"] == after
+
+
+def test_old_show_move_becomes_blower():
+    """技「演舞ショー」をえらんでいたセーブは、「ブロワー」として読む。"""
+    g = rich()
+    rid = add(g, "loyly")
+    data = json.loads(json.dumps(g.to_dict()))
+    data["styles"] = {str(rid): {"move": "show"}}
+    back = Game.from_dict(data)
+    assert back is not None and back.style(rid)["move"] == "blower"
+    assert "show" not in const.STYLES["move"] and "blower" in text_ja.STYLE_NAMES["move"]
+
+
+def test_second_master_shares_the_shows():
+    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。1 人目がいなくなると 2 人目が看板を継ぐ。"""
+    g = rich()
+    fac = g.world.by_id[add(g, "loyly")]
+    g.candidates["aufguss"] = [{"level": 1, "ask": 1000, "trait": "learner", "who": 3}]
+    assert not g.hire("aufguss2")                                       # 1 人目がいてから
+    g.staff["aufguss"] = dict(level=3, wage=1500, ask=1500, morale=50, trait=None, nick=0, name="")
+    g.fans, g.aufguss = 200.0, 3
+    solo = g.warm_quality(fac)
+    assert g.master_tired() == const.AUFGUSS_TIRED[3] and g.master_shows("aufguss") == 6
+    assert g.hire("aufguss2") and g.fans == 200.0 and g.candidates["aufguss"] == []
+    assert [seat for seat, _, _ in g.masters()] == list(const.MASTER_SEATS)
+    assert g.master_tired() == 0 and g.master_tired("aufguss2") == 0    # 2 人なら疲れない
+    assert g.share == const.START_SHARE and g.master_shows("aufguss") == g.master_shows("aufguss2") == 3
+    assert g.master_skill() == pytest.approx((g.skill("aufguss") + g.skill("aufguss2")) / 2)
+    half = g.warm_quality(fac)
+    g.change_share(-1)                                                  # ベテランに多く出す: 質が上がる
+    assert g.master_shows("aufguss") == 4 and half < g.warm_quality(fac) < solo
+    g.change_share(1); g.change_share(1); g.change_share(1)
+    assert g.share == 2 and g.warm_quality(fac) < half                  # 新人に多く出す: 質は下がるが、新人が早く育つ
+    assert g.master_exp_gain("aufguss2") == 12 and g.master_exp_gain("aufguss") == 6
+    assert g.master_months_left("aufguss2") == 3
+    g._master_grows(); g._master_grows(); g._master_grows()
+    assert g.staff["aufguss2"]["level"] == 2 and g.staff["aufguss"].get("exp") == 18
+    # 休み: 出番が 1 日 2 回までの人は、毎月やる気が回復する（6 回を 2:4 に分けると、1 人目が休める）
+    assert g.master_rest("aufguss") == const.AUFGUSS_REST[1] and g.master_rest("aufguss2") == 0
+    for s in (g.staff["aufguss"], g.staff["aufguss2"]):
+        s["wage"], s["morale"] = s["ask"], 50
+    run(g, MONTH)
+    assert (g.staff["aufguss"]["morale"], g.staff["aufguss2"]["morale"]) == (50 + const.AUFGUSS_REST[1], 50)
+    g.staff["aufguss"]["exp"], g.staff["aufguss2"]["exp"] = 18, 0
+    before = eco.monthly_costs(g)["wages"]
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(data)
+    assert back.share == 2 and back.staff["aufguss2"]["nick"] == 3
+    old = dict(data, staff={k: v for k, v in data["staff"].items() if k != "aufguss2"})
+    del old["share"]                                                    # 熱波師が 1 人だけだったころのセーブ
+    back = Game.from_dict(old)
+    assert back is not None and back.staff["aufguss2"] is None and back.share == const.START_SHARE
+    assert Game.from_dict(dict(data, share=7)) is None
+    assert g.train("aufguss2") and g.staff["aufguss2"]["level"] == 3
+    assert all(c["who"] not in (0, 3) for _ in range(20) for c in g._applicants("aufguss", (1, 1, 1), 2))  # 店にいる人は応募してこない
+    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が看板を継いで、ファンは残る
+    assert g.staff["aufguss"]["nick"] == 3 and g.staff["aufguss2"] is None
+    g._update_fans()
+    assert g.fans > 0 and eco.monthly_costs(g)["wages"] < before
 
 
 def test_loan_borrow_repay_and_monthly_payment():
@@ -2406,11 +2543,11 @@ def _with_loyly(level=3):
 
 def test_aufguss_moves_need_master_level():
     g, lid = _with_loyly(level=1)
-    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ショーはまだ
-    assert not g.set_style(lid, "move", "show")
+    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ブロワーはまだ
+    assert not g.set_style(lid, "move", "blower")
     g.staff["aufguss"]["level"] = 3
-    assert g.set_style(lid, "move", "show")
-    gain, pain, fun = g.style_reaction(lid, _Guest(0, "family"))
+    assert g.set_style(lid, "move", "blower")
+    gain, pain, fun = g.style_reaction(lid, _Guest(2, "sauner"))
     assert gain > 0 and fun >= 0.8
     g.fire("aufguss")                                               # 熱波師がいなければ効かない
     assert g.style_spec(lid, "move") == const.STYLES["move"]["towel"]
@@ -3326,7 +3463,7 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
         x, side = g.find_space("loyly")
         g.build("loyly", 0, x, side)
     g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
-    g.loyly = len(const.LOYLY_BONUS) - 1
+    g.aufguss = len(const.AUFGUSS_BONUS) - 1
     assert g.fans_tips() == ["train", "move"]
     low = g.fans_limit()
     assert 0 < low < const.FANS["star"]                                     # Lv1・タオルのままでは名物に届かない
@@ -3338,9 +3475,9 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
     assert seen == 1 and abs(g.fans - low) <= 1                            # 落ち着く人数は、見こみどおり
     g.staff["aufguss"]["level"] = 3
     assert g.fans_tips() == ["move"] and g.fans_limit() > const.FANS["star"]
-    g.loyly = 1
-    assert g.fans_tips() == ["loyly", "move"]
-    for key in ("loyly", "train", "move"):
+    g.aufguss = 1
+    assert g.fans_tips() == ["aufguss", "move"]
+    for key in ("aufguss", "train", "move"):
         assert key in text_ja.FANS_TIPS
 
 
@@ -3352,13 +3489,13 @@ def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
         g.build("loyly", 0, x, side)
     room = next(r for r in g.rooms if r["kind"] == "loyly")
     g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=70, trait=None)
-    g.styles[str(room["id"])] = {"move": "show"}
+    g.styles[str(room["id"])] = {"move": "blower"}
     g.fans = 400.0
-    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["show"]["fun"]
+    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["blower"]["fun"]
     assert g.fire("aufguss")
     g._update_fans()
-    assert g.fans == 0 and g.style(room["id"])["move"] == "show"            # 技は残る
-    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["show"]["level"]
+    assert g.fans == 0 and g.style(room["id"])["move"] == "blower"            # 技は残る
+    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["blower"]["level"]
     assert g.style_spec(room["id"], "move") == const.STYLES["move"]["towel"]  # いまは標準として数える
     g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
     assert g.style_waiting(room["id"], "move") == 3
@@ -4203,6 +4340,23 @@ def test_theater_runs_auto_loyly_without_a_master():
         fun = max([fun] + [cu.fun for cu in game.customers if cu.came is fac])
     assert fun >= const.FUN_THEATER
     assert Game.from_dict(game.to_dict()) is not None
+
+
+def test_theater_hosts_aufguss_like_a_loyly_room():
+    """サウナシアターは、ロウリュサウナと同じ扱い: 熱波師のファンがふえ、流儀と技をえらべる。"""
+    game = Game(1, "tokyo")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    assert game.loyly_room() is None and game._fans_gain() is None
+    rid = game.build("theater", 0, game.width, "hall")
+    fac = game.world.by_id[rid]
+    assert game.loyly_room()["id"] == rid and game.style_parts(rid) == ("ladle", "move")
+    assert game._fans_gain() is None  # 熱波師がいなければ、ファンはふえない
+    game.staff["aufguss"] = game._new_staff(3, 300_000, None)
+    assert game._fans_gain() > 0
+    assert game.warm_quality(fac) > (fac.quality + const.STOVE["stone"]["quality"]) * (1 + const.THEATER_LOYLY)
+    assert Game.from_dict(game.to_dict()).style_parts(rid) == ("ladle", "move")
 
 
 def test_pier_swims_in_the_lake_without_a_chiller():

@@ -101,10 +101,10 @@ tapc(v.manage._close_rect(), CAP, 4)
 CAP = "熱波師を育てれば、ファンがつく"
 lid = next(r["id"] for r in g.rooms if r["kind"] == "loyly")
 room = g.room(lid)
-isov.LOYLY_CYCLE = 170
+isov.LOYLY_CYCLES = isov.AUFGUSS_CYCLES = dict.fromkeys((1, 2, 3), 170)
 zoom_to(3.0, v.iso.p(room["x"] + room["w"] - 1, room["y"] + 1.5, 14), 20, CAP)
 play(70, CAP)
-isov.LOYLY_CYCLE = 360
+isov.LOYLY_CYCLES, isov.AUFGUSS_CYCLES = {1: 480, 2: 360, 3: 240}, {1: 1800, 2: 1200, 3: 900}
 zoom_to(2.0, v._focus_point(), 1, CAP)
 v.zoom_free, v.center = None, None
 

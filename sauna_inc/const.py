@@ -140,10 +140,23 @@ BATH_RANGE = (38, 44, 1)
 START_BATH_TEMP = 41
 PREF_BATH = (40, 41, 43)    # 慣れごとの好みの湯温
 TEMP_SPAN_BATH = 6
-LOYLY_MINUTES = (0, 60, 30, 15)       # ロウリュの間隔（0 = なし）
+# オートロウリュ（ストーブの設備。熱波師がいなくても動く）と、アウフグース（熱波師の出番）は別の設定
+LOYLY_MINUTES = (0, 60, 30, 15)       # オートロウリュの間隔（0 = なし）
 START_LOYLY = 2                       # 30 分ごと
-LOYLY_BONUS = (0.0, 0.10, 0.20, 0.30)  # 熱波師 Lv3 以上のときのサウナの質の上乗せ
-LOYLY_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
+AUTO_LOYLY_BONUS = (0.0, 0.04, 0.07, 0.10)  # オートロウリュによるサウナの質の上乗せ
+AUTO_LOYLY_COST = (0, 20_000, 40_000, 80_000)  # 月あたりの水と電気
+AUFGUSS_TIMES = (0, 2, 4, 6)          # アウフグースの 1 日の回数（0 = なし）
+START_AUFGUSS = 2                     # 1 日 4 回
+AUFGUSS_BONUS = (0.0, 0.07, 0.14, 0.20)  # 熱波師 Lv3 以上のときのサウナの質の上乗せ（オートロウリュと合わせて最大 +30%）
+AUFGUSS_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
+AUFGUSS_EXP = (0, 6, 12, 18)          # 熱波師の経験: 回数ごとに、1 か月でたまる量（2 人いれば、出番の割合で分ける）
+AUFGUSS_EXP_NEED = 36                 # 次のレベルまでに要る経験 = これ × いまのレベル
+AUFGUSS_TIRED = (0, 0, 0, 2)          # 1 人で回すと、回数が多いときに疲れる: 毎月、やる気が下がる量（2 人なら疲れない）
+MASTER_SEATS = ("aufguss", "aufguss2")  # 熱波師は 2 人まで（1 人目が看板。2 人目は staff["aufguss2"]）
+MASTER_SHARES = ((4, 2), (3, 3), (2, 4))  # 出番の分け方（6 つに分けたうちの、1 人目と 2 人目のぶん）
+START_SHARE = 1                       # 半々
+AUFGUSS_TIRED_FLOOR = 50              # 疲れだけでは、やる気はここより下がらない
+AUFGUSS_REST = (2, 2)                 # 休めている熱波師: 出番が 1 日これ以下なら、毎月やる気がこれだけ回復する
 LOYLY_NO_STAFF = 0.9        # 熱波師がいないロウリュサウナの質の倍率
 
 # --- 毎月の支出 --------------------------------------------------------
@@ -240,8 +253,8 @@ STYLES = {
     "move": {"towel": dict(cost=0, fun=0.2),
              "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
              "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
-             "show": dict(cost=800_000, level=3, fun=0.8, like=("skill0", "family", "bather"), gain=4,
-                          dislike=("skill2",), pain=3, character=2)},
+             "blower": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
+                            dislike=("skill0",), pain=3, character=2)},  # ブロワーの強い熱風（前の「演舞ショー」の席）
     # 水風呂
     "depth": {"normal": dict(cost=0),
               "deep": dict(cost=2_500_000, quality=0.05, like=("skill2",), gain=3),
@@ -261,6 +274,7 @@ STYLES = {
 }
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
     "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
+    "theater": ("ladle", "move"),  # サウナシアター: 熱波師の流儀と技だけ（木や音は、名物のつくりのまま）
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
     "rest": ("chair", "view"), "indoor_rest": ("chair",),
 }

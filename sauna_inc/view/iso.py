@@ -35,6 +35,8 @@ class Iso:
         self.gw = gw  # 建物の幅（ステージで変わる）
         self.ox = screen_w // 2 - round((gw - GD) * TW / 2) if ox is None else ox
         self.oy, self.tw, self.th = oy, tw, th
+        self.live = []  # 動くものの置き場所の控え（draw_building が書き、live が毎フレーム読む）
+        self.animated = False  # live を毎フレーム呼ぶ画面か（お店の画面）。False なら、熱波師は止まった絵で描く（思い出など）
 
     # --- 座標 ---------------------------------------------------------
     def p(self, x, y, z=0):
@@ -583,8 +585,12 @@ def master_portrait(x, y, who, u=3, look=None):
         box(7, 9, 2, 1, "line")                           # 口
 
 
-def _master(sx, sy, move, who=None):
-    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。who: 名前のある人の見た目。"""
+def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
+    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
+    skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
+    for dx in (-3, 1):  # 足（はだし）と、短いパンツ
+        pyxel.rect(sx + dx, sy - 5, 3, 5, skin)
+    pyxel.rect(sx - 4, sy - 8, 9, 3, C["line"])
     staff(sx, sy)
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
     if who is not None:  # その人の服・肌・髪・はちまきの色に
@@ -610,18 +616,56 @@ def _master(sx, sy, move, who=None):
             pyxel.rect(sx - 4, sy - 16, 9, 2, C[band])
         pyxel.pset(sx - 1, sy - 19, C["line"])
         pyxel.pset(sx + 2, sy - 19, C["line"])
-    if move == "fan":  # 大うちわ
-        pyxel.line(sx + 6, sy - 14, sx + 9, sy - 26, C["cedar0"])
-        pyxel.circ(sx + 10, sy - 29, 5, C["fire1"])
-    elif move == "show":  # 両手に旗
-        for d in (-1, 1):
-            pyxel.line(sx + 6 * d, sy - 14, sx + 8 * d, sy - 30, C["metal1"])
-            pyxel.rect(min(sx + 8 * d, sx + 8 * d + 6 * d), sy - 30, 6, 4, C["fire1" if d > 0 else "water2"])
-    elif move == "calm":  # 胸の前で静かに
-        pyxel.rect(sx - 6, sy - 14, 13, 3, C["towel0"])
-    else:  # タオル回し
-        pyxel.line(sx + 6, sy - 14, sx + 7, sy - 24, C["skin0"])
-        pyxel.rect(sx + 4, sy - 31, 10, 7, C["towel0"])
+    if not prop:
+        return
+    ink = C["line"]
+    bg, fg = brand or (C["towel0"], C["water2"])  # タオルは店の色（グッズのタオルと同じ: 地の色に、マークの色の線）
+    if move == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
+        ox = round(4 * math.sin(f / 4))
+        pyxel.line(sx + 6, sy - 14, sx + 8 + ox, sy - 25, C["cedar0"])
+        pyxel.circ(sx + 9 + ox, sy - 31, 7, ink)
+        pyxel.circ(sx + 9 + ox, sy - 31, 6, C["fire1"])
+        pyxel.line(sx + 9 + ox, sy - 36, sx + 9 + ox, sy - 26, C["gold"])
+        pyxel.line(sx + 4 + ox, sy - 31, sx + 14 + ox, sy - 31, C["gold"])
+    elif move == "blower":  # ブロワー: 青緑の本体に、長い黒い筒。肩の高さにかまえて、客席へ強い風を送る
+        pyxel.rect(sx - 15, sy - 22, 9, 8, ink)              # 本体（ふち）
+        pyxel.rect(sx - 14, sy - 21, 7, 6, C["soda0"])
+        pyxel.line(sx - 14, sy - 21, sx - 9, sy - 21, C["soda1"])  # つや
+        pyxel.rect(sx - 12, sy - 24, 5, 2, ink)              # 持ち手
+        pyxel.rect(sx - 13, sy - 15, 5, 3, ink)              # バッテリー
+        pyxel.rect(sx - 27, sy - 21, 12, 5, ink)             # 長い筒
+        pyxel.line(sx - 26, sy - 20, sx - 16, sy - 20, C["stone2"])
+        pyxel.rect(sx - 7, sy - 16, 3, 3, C["skin0"])        # ささえる手
+        for i in range(4):                                    # 風の線が、筒の口から客席へのびていく
+            wx = sx - 29 - (f * 2 + i * 7) % 26
+            pyxel.line(wx, sy - 22 + i * 2, wx - 5, sy - 21 + i * 2, C["water2" if i % 2 else "towel0"])
+    elif move == "calm":  # 胸の前で静かに、ゆっくり上下
+        oy = (f // 10) % 2
+        pyxel.rect(sx - 8, sy - 15 + oy, 17, 5, ink)
+        pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, bg)
+        pyxel.rect(sx - 1, sy - 14 + oy, 3, 3, fg)
+    else:  # タオル回し: 大きなタオルの下の辺を両手で持って、頭の上で大きくはためかせる
+        rows, base = 13, sy - 30
+
+        def row(r):  # その段の (左, 右): 上の段ほど大きく左右にたなびき、まん中がふくらむ
+            r = max(0, min(rows - 1, r))
+            o = round(6 * math.sin(f / 5 + r * 0.3) * r / (rows - 1))
+            half = 10 + round(2 * math.sin(math.pi * r / (rows - 1)))
+            return sx - half + o, sx + half + o
+
+        for d in (-1, 1):  # 両うでを、まっすぐ上へ
+            pyxel.line(sx + 5 * d, sy - 15, sx + 9 * d, base + 1, C["skin0"])
+            pyxel.line(sx + 6 * d, sy - 15, sx + 10 * d, base + 1, C["skin0"])
+        for r in range(-1, rows + 1):  # ふち取り
+            a, b = row(r)
+            pyxel.line(a - 1, base - r, b + 1, base - r, ink)
+        for r in range(rows):
+            a, b = row(r)
+            pyxel.line(a, base - r, b, base - r, bg)
+        a, b = row(0)
+        pyxel.line(a, base, b, base, fg)                     # 下の辺の線
+        a, b = row(4)
+        pyxel.rect((a + b) // 2 - 1, base - 5, 3, 2, fg)     # 小さなマーク
 
 
 # =========================================================================
@@ -673,6 +717,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     """背景・建物・部屋（動かないもの）を描く。look: ためしに見る (テーマ, 外観)。
     clear に色の番号を渡すと、背景は描かずにその色でぬる（メイン画面が背景を別に描いて重ねる）。"""
     theme, facade = look or (getattr(game, "theme", "standard"), getattr(game, "facade", "standard"))
+    iso.live = []
     _THEME.clear()
     _THEME.update(THEMES.get(theme, {}))
     # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭）。2 階は手前がぜんぶベランダ。
@@ -830,9 +875,8 @@ def _roof_back(iso, width):
     for x in (x0, x1):
         pyxel.line(*p(x, y, 22), *p(x, y, 50), C["neon0"])
     mx = (x0 + x1) / 2
-    for k in (-1, 0, 1):  # 湯気 3 本
-        for z in range(34, 45):
-            pyxel.pset(*p(mx + k * 0.55 + 0.12 * math.sin(z / 1.6), y, z), C["neon1"])
+    _onsen_steam(iso, x0, x1, y, 0)
+    iso.live.append(("onsen", x0, x1, y))
     for t in range(-10, 11):  # 湯ぶねの弧
         pyxel.pset(*p(mx + t * 0.11, y, 27 + t * t / 18), C["neon1"])
     # 給水タンク: 右奥に、鉄の台と丸い胴
@@ -1006,6 +1050,7 @@ def _facade(iso, facade, cy0, cy1, wall_end):
         a = p(0, y1 - 0.3, z1 - 3)
         for i, ch in enumerate("SAUNA"):
             pyxel.text(a[0] + i * 4, a[1] - i * 2, ch, C["neon1"])
+        iso.live.append(("neon", wall_end))
 
 
 def _sento_roof(iso, cy0, cy1):
@@ -1095,7 +1140,9 @@ def _decor(iso, d):
                 bx, by = iso.plan(px + 3, py - 4.5 + k * 4.5, z)
                 pyxel.rect(bx - 1, by - 4, 3, 5, C["text"])
                 pyxel.rect(bx - 1, by - 6, 3, 2, C[cap])
+        iso.live.append(("milk", px, py))
     elif kind == "massage":  # マッサージチェア: 黒い大きなイス。背もたれと、ひじかけ、足のせ
+        iso.live.append(("massage", px, py))
         iso.pbox(px - 4, py - 5, px - 1, py + 5, 0, 24, C["carpet1"], C["floor0"], C["floor2"])  # 背もたれ
         iso.pbox(px - 1, py - 5, px + 3, py + 5, 0, 8, C["carpet1"], C["floor0"], C["floor1"])   # 座面
         iso.pbox(px + 3, py - 4, px + 5, py + 4, 0, 5, C["carpet0"], C["floor0"], C["floor1"])   # 足のせ
@@ -1459,9 +1506,9 @@ def _theater(o, game, fac, w, d, font):
     pyxel.elli(top[0] - 12, top[1] - 3, 25, 9, C["metal1"])
     pyxel.elli(top[0] - 12, top[1] - 5, 25, 9, C["metal2"])
     pyxel.rect(top[0] - 1, top[1] + 4, 3, 3, C["metal0"])
-    if getattr(game, "staff", {}).get("aufguss"):  # 熱波師（塔のわきでタオルをふる）
+    if getattr(game, "staff", {}).get("aufguss") and not o.b.animated and _master_home(game, fac):  # 熱波師（塔のわき。動く画面では live が描く）
         m = p(cx - 1.7, cy + 0.2, 0)
-        _master(m[0], m[1], "towel", game.staff["aufguss"].get("nick"))
+        _master(m[0], m[1], _style(game, fac).get("move", "towel"), game.staff["aufguss"].get("nick"))
     o.box(w - 0.9, 2.85, w - 0.2, 3.5, 0, 9, C["metal1"], C["metal0"], C["metal0"], C["metal2"])  # ウーハー
     o.box(0, d, w + 0.15, d + 0.15, 0, 6, C["cap"], C["wall1"], C["wall0"])  # 手前と右の低い壁（切り口）
     o.box(w, 0, w + 0.15, d, 0, 6, C["cap"], C["wall1"], C["wall0"])
@@ -1736,7 +1783,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[edge])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
-    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss"):  # 熱波師（ストーブの前でタオルをかかげる）
+    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated and _master_home(game, fac):  # 熱波師（動く画面では live が描く）
         _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"),
                 game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
@@ -1805,7 +1852,8 @@ def _warm_extras(iso, st, fac, x0, y0, x1, y1):
     if st.get("sound") == "tv":  # 壁かけのテレビ
         ax, ay = iso.plan(tx, fy, z)
         pyxel.rect(ax, ay - 8, 14, 9, C["metal0"])
-        pyxel.rect(ax + 1, ay - 7, 12, 7, C["water2"] if (pyxel.frame_count // 30) % 2 else C["water1"])
+        pyxel.rect(ax + 1, ay - 7, 12, 7, C["water1"])
+        iso.live.append(("tv", ax, ay))
     elif st.get("sound") == "bgm":  # スピーカー
         ax, ay = iso.plan(tx, fy, z - 2)
         pyxel.rect(ax, ay - 7, 6, 8, C["metal0"])
@@ -1828,6 +1876,7 @@ def _stones(iso, sx0, sy0, z, n=6):
 def _stove(iso, kind, sx0, sy0):
     """ストーブの絵（種類ごと）。まわりの床と壁に、火のあかりがにじむ。"""
     gx, gy = iso.plan(sx0 + 4, sy0 + 4, 4)
+    iso.live.append(("stove", kind, sx0, sy0))
     radius = 10
     pyxel.dither(0.5)
     pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
@@ -1872,10 +1921,8 @@ def _water(iso, game, fac, x0, y0, x1, y1, font):
     if st.get("flow") == "kakenagashi":  # かけ流し: 湯口から水がざあざあ落ちる
         ax, ay = iso.plan(x0 + 4, y0 + 4, 14)
         pyxel.rect(ax - 1, ay - 2, 6, 3, C["metal1"])  # 湯口
-        step = (pyxel.frame_count // 3) % 3
-        for k in range(1, 11):
-            pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
-        pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])  # しぶき
+        _spout(ax, ay, 0)
+        iso.live.append(("spout", ax, ay))
     if fac.side == "up":
         _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
@@ -2276,8 +2323,409 @@ def feet(cu):
     return cu.x + c.SPRITE / 2, cu.y + c.SPRITE - 1
 
 
+MAT_CYCLE, MAT_STEP = 900, 26  # マットの交換: 30 秒ごとに回ってきて、1 枚に 1 秒弱（絵だけ）
+
+
+def _fan_spin(cx, cy, r, f):
+    """回る羽根と、流れる風の線。(cx, cy) はガードの真ん中、r は羽根の長さ。"""
+    pyxel.circ(cx, cy, r, C["tile3"])
+    for k in range(3):
+        ang = f * 0.5 + k * 2 * math.pi / 3
+        dx, dy = round(r * math.sin(ang)), round(-r * math.cos(ang))
+        pyxel.line(cx, cy, cx + dx, cy + dy, C["water2"])
+        if r > 4:
+            pyxel.line(cx + 1, cy, cx + 1 + dx, cy + dy, C["water1"])
+    pyxel.rect(cx - (r > 4), cy - (r > 4), 1 + 2 * (r > 4), 1 + 2 * (r > 4), C["metal1"])
+    for i in range(3):  # 風: 短い線が、右下へ流れて消える
+        t0 = (f + i * 11) % 33
+        if t0 < 18:
+            wx, wy = cx + r + 3 + t0, cy - r + 1 + i * r + t0 // 5 + round(math.sin((f + i * 9) / 6))
+            pyxel.line(wx, wy, wx + 3, wy, C["towel0"])
+
+
+def _cleaner(sx, sy, carry=True):
+    """清掃スタッフ（足もとが sx, sy）: 水色のシャツに白いはちまき。carry: 黄色いマットの束をかかえる。"""
+    staff(sx, sy)
+    pyxel.rect(sx - 4, sy - 16, 9, 9, C["water2"])
+    pyxel.line(sx - 4, sy - 8, sx + 4, sy - 8, C["water1"])
+    if carry:
+        pyxel.rect(sx - 4, sy - 13, 9, 4, C["towel4"])
+        pyxel.line(sx - 4, sy - 11, sx + 4, sy - 11, C["ui3"])
+        pyxel.rect(sx - 6, sy - 12, 2, 3, C["skin0"])
+        pyxel.rect(sx + 5, sy - 12, 2, 3, C["skin0"])
+
+
+def _mat_change(iso, fac, f):
+    """清掃スタッフが、あいている席のマットを 1 枚ずつ取りかえて回る（絵だけ）。"""
+    free = sorted(((sx + c.SPRITE / 2, sy + c.SPRITE - 1, h)
+                   for i, ((sx, sy), h) in enumerate(zip(fac.spots, fac.heights)) if fac.occupants[i] is None),
+                  key=lambda q: (q[2], q[0]))  # 低い段から、左から順に
+    k = (f + fac.id * 131) % MAT_CYCLE
+    if not free or k >= (len(free) + 1) * MAT_STEP:
+        return
+    dx, dy = fac.inside_door
+    door = (dx + c.SPRITE / 2, dy + c.SPRITE - 1, 0)
+    stops = [door] + free + [door]
+    j, t0 = divmod(k, MAT_STEP)
+    (ax, ay, az), (bx, by, bz) = stops[j], stops[j + 1]
+    move = min(1.0, t0 / 9)                      # はじめの 9 フレームで次の席へ、ぴょんと移る
+    px, py, pz = ax + (bx - ax) * move, ay + (by - ay) * move, az + (bz - az) * move
+    sx, sy = iso.plan(px, py + 1.5, pz)
+    sy -= round(3 * math.sin(math.pi * move)) if move < 1 else 0
+    _cleaner(sx, sy, carry=j < len(free))
+    if j >= len(free) or move < 1:               # 出口へ戻るとき・移っているあいだは、取りかえない
+        return
+    u = (t0 - 9) / (MAT_STEP - 9)                # 0 → 1: 古いマットが、ひょいと上がる → 新しいマットが、きらっと光る
+    if u < 0.5:
+        my = sy - 27 - round(8 * math.sin(math.pi * u))
+        pyxel.rect(sx - 3, my, 7, 2, C["ui3"])
+    else:
+        for i in range(3):
+            ang = i * 2.1 + f / 5
+            qx, qy = sx + round(7 * math.cos(ang)), sy - 2 + round(3 * math.sin(ang))
+            pyxel.pset(qx, qy, C["white0"])
+            if (f + i) % 4 < 2:
+                pyxel.line(qx - 1, qy, qx + 1, qy, C["gold"])
+
+
+def _spout(ax, ay, f):
+    """かけ流しの湯口から落ちる水と、しぶき。"""
+    step = (f // 3) % 3
+    for k in range(1, 11):
+        pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
+    pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])
+
+
+def _onsen_steam(iso, x0, x1, y, f):
+    """屋上のネオン（温泉マーク）の湯気 3 本。f でゆらぐ。"""
+    mx = (x0 + x1) / 2
+    iso.quad(iso.p(mx - 1.2, y, 33), iso.p(mx + 1.2, y, 33), iso.p(mx + 1.2, y, 46), iso.p(mx - 1.2, y, 46), C["night0"])
+    for k in (-1, 0, 1):
+        for z in range(34, 45):
+            pyxel.pset(*iso.p(mx + k * 0.55 + 0.12 * math.sin(z / 1.6 + f / 12), y, z), C["neon1"])
+
+
+def _live_spot(iso, spot, f):
+    """draw_building が控えた置き場所（iso.live）の 1 つを動かす。"""
+    kind = spot[0]
+    if kind == "tv":      # テレビ: 画面の色が切りかわり、ときどき白い帯が走る
+        _, ax, ay = spot
+        pyxel.rect(ax + 1, ay - 7, 12, 7, C[("water1", "water2", "water3", "water2")[(f // 18 + ax) % 4]])
+        pyxel.rect(ax + 2 + (f // 6 + ax) % 9, ay - 5, 3, 3, C[("gold", "towel2", "towel3")[(f // 54 + ax) % 3]])
+    elif kind == "spout":
+        _spout(spot[1], spot[2], f)
+    elif kind == "neon":  # 壁の上のネオンの線を、白い光が走る（上の線は奥へ、下の線は手前へ）
+        span = spot[1] - 0.6
+        for z, t0 in ((WALL_H - 3, (f % 100) / 100), (WALL_H - 6, 1 - ((f + 50) % 100) / 100)):
+            y = 0.3 + span * t0
+            pyxel.line(*iso.p(0, y, z), *iso.p(0, min(spot[1] - 0.3, y + 0.5), z), C["white0"])
+    elif kind == "onsen":
+        _onsen_steam(iso, spot[1], spot[2], spot[3], f)
+    elif kind == "milk":  # 自販機: 赤い帯のランプが、順番に光る
+        _, px, py = spot
+        for k in range(3):
+            lx, ly = iso.plan(px + 3, py - 4.5 + k * 4.5, 23)
+            pyxel.pset(lx, ly, C["gold" if k == (f // 12) % 3 else "rred0"])
+    elif kind == "massage":  # マッサージチェア: もみ玉が上下し、ボタンが光り、ぶるぶるの線が出る
+        _, px, py = spot
+        mx, my = iso.plan(px - 1, py, 12 + 4 * ((f // 10) % 2))
+        pyxel.rect(mx - 1, my - 1, 3, 2, C["metal2"])
+        cx, cy = iso.plan(px + 2, py + 6, 13)
+        pyxel.rect(cx - 1, cy - 2, 2, 2, C["lime" if (f // 15) % 2 else "gold"])
+        hx, hy = iso.plan(px - 1, py, 27)
+        if (f // 4) % 2:
+            pyxel.line(hx - 7, hy, hx - 5, hy - 2, C["white0"])
+            pyxel.line(hx + 5, hy - 2, hx + 7, hy, C["white0"])
+    elif kind == "stove":  # ストーブ: 石がじんわり赤くなり、火がゆらぐ
+        _, stove, sx0, sy0 = spot
+        top = {"electric": 15, "wood": 13, "stone": 19}.get(stove)
+        if stove == "gas":
+            pyxel.rect(*iso.plan(sx0 + 9, sy0 + 3, 7), 3, 3, C["water3" if (f // 5) % 3 else "water2"])
+            return
+        for i in range(4):  # 石のすきまの赤い火（ゆっくり点いたり消えたり）
+            if (f // 12 + i * 3) % 5 < 2:
+                ex, ey = iso.plan(sx0 + 2 + (i * 3) % 7, sy0 + 2 + (i * 5) % 7, top)
+                pyxel.pset(ex, ey, C["fire1" if (f // 6 + i) % 2 else "fire0"])
+        if stove == "wood":
+            fx, fy = iso.plan(sx0 + 9, sy0 + 3, 5)
+            pyxel.rect(fx, fy - 1, 4, 3, C["fire0"])
+            pyxel.pset(fx + (f // 4) % 3, fy - (f // 7) % 2, C["glow"])
+            pyxel.pset(fx + 1 + (f // 5) % 2, fy + 1, C["fire1"])
+        elif stove == "electric":
+            pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 6), 2, 2, C["red" if (f // 20) % 3 else "fire1"])
+
+
+MASTER_WALK, MASTER_AFTER = 40, 30  # 熱波師: 入ってくる・出ていくのにかけるフレーム、終わってから汗をぬぐうフレーム
+
+
+def loyly_cycle(game):
+    """オートロウリュの蒸気の間隔（フレーム）。「なし」なら None。"""
+    return LOYLY_CYCLES.get(getattr(game, "loyly", 0))
+
+
+def aufguss_cycle(game):
+    """熱波師の出番の間隔（フレーム）。熱波師がいない・回数が「なし」なら None。"""
+    if not getattr(game, "staff", {}).get("aufguss"):
+        return None
+    return AUFGUSS_CYCLES.get(getattr(game, "aufguss", 0))
+
+
+def _master_rooms(game):
+    """熱波師が出られる部屋（ロウリュできるストーブのロウリュサウナと、サウナシアター）。階をまたいで、id の順。"""
+    rooms = [fac for fac in game.world.facilities if fac.kind in fa.LOYLY_KINDS
+             and (fac.kind == "theater" or c.STOVE[fac.stove]["loyly"] > 0)]
+    return sorted(rooms, key=lambda fac: fac.id)
+
+
+def _master_home(game, fac):
+    """止まった絵で、熱波師を描く部屋か（熱波師は 1 人なので、出られる部屋のうち最初の 1 つだけ）。"""
+    if getattr(game, "world", None) is None:
+        return True
+    rooms = _master_rooms(game)
+    return not rooms or rooms[0].id == fac.id
+
+
+def _aufguss_turn(game, f):
+    """いまの出番: (始まってからのフレーム数, {部屋の id: だれか = 0 か 1})。1 人は 1 回に 1 部屋だけ。出番がなければ None。
+
+    1 人なら、部屋を順にまわる。2 人で部屋が 1 つなら、出番の分け方どおりに交代で（4:2 なら 3 回に 1 回が 2 人目）。
+    2 人で部屋が 2 つ以上なら、別々の部屋に同時に出る（4:2 なら、出番の少ないほうは 2 回に 1 回だけ）。
+    """
+    cyc, rooms = aufguss_cycle(game), _master_rooms(game)
+    if cyc is None or not rooms:
+        return None
+    n = (f + MASTER_WALK) // cyc  # 入ってくるところから、次の出番
+    if not game.staff.get("aufguss2"):
+        return f % cyc, {rooms[n % len(rooms)].id: 0}
+    a, b = c.MASTER_SHARES[getattr(game, "share", 1)]
+    if len(rooms) == 1:
+        order = (0, 1) if a == b else ((0, 0, 1) if a > b else (0, 1, 1))
+        return f % cyc, {rooms[0].id: order[n % len(order)]}
+    cast = {}
+    if a >= b or n % 2 == 0:
+        cast[rooms[n % len(rooms)].id] = 0
+    if b >= a or n % 2 == 0:
+        cast[rooms[(n + 1) % len(rooms)].id] = 1
+    return f % cyc, cast
+
+
+def _aufguss_k(game, fac, f):
+    """その部屋で、熱波師の出番が始まってからのフレーム数。その部屋の出番でなければ None。"""
+    turn = _aufguss_turn(game, f)
+    return turn[0] if turn and fac.id in turn[1] else None
+
+
+def _master_stage(fac):
+    """熱波師が立つ場所と、ストーブのある向き（平面図の px）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    if fac.kind == "theater":
+        cx, cy = fa.THEATER_STOVE
+        return (fac.x + cx - 1.7) * c.CELL, (cy + 0.2) * c.CELL
+    return x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3
+
+
+def _shop_towel(game):
+    """熱波師のタオルの色: グッズのタオルを作った店（在庫がある・売れたことがある）は店の色、なければ白（None）。"""
+    made = getattr(game, "stock", {}).get("towel", 0) or getattr(game, "goods_total", {}).get("towel", 0)
+    return brand_colors(game) if made else None
+
+
+def _master_live(iso, game, fac, f):
+    """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
+    move = _style(game, fac).get("move", "towel")
+    cyc = aufguss_cycle(game)
+    who = game.staff["aufguss"].get("nick")
+    tx, ty = _master_stage(fac)
+    if cyc is None:  # アウフグースなし: いちばん手前の部屋のストーブの前で、手を休めて立っている
+        if _master_rooms(game)[0].id == fac.id:
+            sx, sy = iso.plan(tx, ty)
+            _master(sx, sy, move, who, prop=False)
+        return
+    k, cast = _aufguss_turn(game, f)
+    if fac.id not in cast:  # この回は、ほかの部屋に出ている
+        return
+    if cast[fac.id]:
+        who = game.staff["aufguss2"].get("nick")
+    dx, dy = fac.inside_door
+    dx, dy = dx + c.SPRITE / 2, dy + c.SPRITE - 1
+    out0 = LOYLY_BURST + MASTER_AFTER
+    if k >= cyc - MASTER_WALK:      # 入ってくる（桶を下げて、とことこ）
+        t0 = (k - (cyc - MASTER_WALK)) / MASTER_WALK
+    elif k < out0:                  # 出番
+        t0 = 1.0
+    elif k < out0 + MASTER_WALK:    # 出ていく
+        t0 = 1 - (k - out0) / MASTER_WALK
+    else:                           # 休けい中（部屋にいない）
+        return
+    sx, sy = iso.plan(dx + (tx - dx) * t0, dy + (ty - dy) * t0)
+    if t0 < 1:
+        sy -= (f // 4) % 2
+        _master(sx, sy, move, who, prop=False)
+        pyxel.rect(sx + 6, sy - 9, 4, 4, C["cedar3"])       # 桶
+        pyxel.line(sx + 6, sy - 10, sx + 9, sy - 10, C["cedar0"])
+    elif k < 24:                    # ひしゃくで水をかける
+        _master(sx, sy, move, who, prop=False)
+        pyxel.line(sx + 6, sy - 13, sx + 12, sy - 16 + (k // 6) % 2 * 3, C["cedar0"])
+        pyxel.rect(sx + 12, sy - 17 + (k // 6) % 2 * 3, 3, 2, C["cedar3"])
+        for i in range(3):
+            pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
+    elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f, brand=_shop_towel(game))
+    else:                           # 汗をぬぐって、おじぎ
+        bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
+        _master(sx, sy + bow, move, who, prop=False)
+        pyxel.rect(sx - 3, sy - 23 + bow, 7, 2, C["towel0"])
+        pyxel.pset(sx + 6, sy - 20 + (f // 4) % 4, C["water3"])
+        pyxel.pset(sx - 6, sy - 18 + (f // 5) % 4, C["water3"])
+
+
+def _locker_doors(iso, fac):
+    """更衣室: 着替えている客の前のロッカーが、とびらを開けている（絵だけ）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    fy, left = y0 + 8, x0 + 8                    # ロッカーの手前の面と、2 つ目の列のはじまり（_locker と同じ割りつけ）
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        mid = fac.spots[i][0] + c.SPRITE + 2     # 客の体に隠れないように、となりの列（手の届くところ）を開ける
+        a = x0 + 4 if mid < left else left + 5 * int((mid - left) // 5)
+        a = max(x0 + 4, min(a, x1 - 8))
+        b = min(a + (4 if a < left else 5), x1 - 3)
+        z0 = 10                                  # 上の段（下の段は、客とベンチのかげになる）
+        iso.quad(iso.plan(a + 0.5, fy, z0 + 1), iso.plan(b - 0.5, fy, z0 + 1),
+                 iso.plan(b - 0.5, fy, z0 + 9), iso.plan(a + 0.5, fy, z0 + 9), C["line"])   # 開いた口（中は暗い）
+        hook = iso.plan((a + b) / 2, fy, z0 + 5)
+        pyxel.rect(hook[0] - 1, hook[1] - 1, 2, 3, C[("towel1", "towel2", "red")[i % 3]])     # 中にかけた服
+        iso.quad(iso.plan(a + 0.5, fy, z0 + 1), iso.plan(a + 0.5, fy + 4, z0 + 1),
+                 iso.plan(a + 0.5, fy + 4, z0 + 9), iso.plan(a + 0.5, fy, z0 + 9), C["tile2"])  # 手前に開いたとびら（客の側にちょうつがい）
+        pyxel.line(*iso.plan(a + 0.5, fy + 4, z0 + 1), *iso.plan(a + 0.5, fy + 4, z0 + 9), C["metal1"])
+
+
+POOL_LIGHT = {"soda": "soda1", "jet": "towel0"}   # 水面の明るい色（ほかは water3）
+POOL_KINDS = ("water", "single", "bath", "open_bath", "soda", "jet")
+
+
+def _pool_live(iso, fac, f):
+    """水まわりの動き（絵だけ）: 入っている客のまわりの波紋、ジェットの泡、炭酸泉の細かい泡、お湯の湯気、水面のきらめき。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    light = C[POOL_LIGHT.get(fac.kind, "water3")]
+    w, d = max(1, int(x1 - x0 - 14)), max(1, int(y1 - y0 - 14))
+    for i, cu in enumerate(fac.occupants):       # 波紋: 入っている客のまわりに、輪が広がって消える
+        if cu is None or cu.state != "use":
+            continue
+        sx, sy = fac.spots[i]
+        cx, cy = iso.plan(sx + 4, sy + 6, 6)
+        r = (f // 5 + i * 3) % 7
+        if 1 <= r <= 5:
+            pyxel.ellib(cx - r - 2, cy - r // 2 - 1, 2 * r + 5, r + 3, light)
+    if fac.kind == "jet":                        # ジェット: 席ごとに、白い泡がぼこぼこ
+        for i, (sx, sy) in enumerate(fac.spots):
+            cx, cy = iso.plan(sx + 4, sy + 6, 6)
+            for k in range(5):
+                h = (f // 2 + k * 5 + i * 3) % 9
+                pyxel.pset(cx - 3 + (k * 3 + h) % 7, cy - 1 + (k + h // 3) % 3 - h // 6, C["towel0" if (k + h) % 3 else "water3"])
+    elif fac.kind == "soda":                     # 炭酸泉: 細かい泡が、あちこちでゆっくり上がって消える
+        for k in range(int((x1 - x0) * (y1 - y0) / 40)):
+            h = (f // 6 + k * 7) % 12
+            if h < 5:
+                a = iso.plan(x0 + 7 + (k * 11) % w, y0 + 7 + (k * 5) % d, 6)
+                pyxel.pset(a[0], a[1] - h // 2, C["towel0" if h < 3 else "soda1"])
+    elif fac.kind in ("bath", "open_bath"):      # お湯: 水面から湯気がゆらゆら立つ
+        for k in range(3 + int((x1 - x0) / 12)):
+            h = (f // 3 + k * 9) % 22
+            a = iso.plan(x0 + 7 + (k * 13) % w, y0 + 7 + (k * 7) % d, 7)
+            pyxel.pset(a[0] + int(2 * math.sin(k + f / 12)), a[1] - h, C["towel0" if k % 2 else "tile3"])
+    else:                                        # 水風呂: 水面の光が、ゆっくり流れる
+        for k in range(2 + int((x1 - x0) / 16)):
+            t0 = (f // 4 + k * 23) % 60
+            if t0 < 14:
+                a = iso.plan(x0 + 7 + (k * 17 + f // 20) % w, y0 + 7 + (k * 9) % d, 6)
+                n = 2 + min(t0, 13 - t0) // 2
+                pyxel.line(a[0], a[1], a[0] + n, a[1], C["towel0"])
+
+
+def _wash_live(iso, fac, f):
+    """洗い場: 使っている席だけ、カランからお湯が出て、湯気が立つ（絵だけ）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    fy = _far_edge(fac, y0, y1)
+    ky = fy + 1 if fac.side == "up" else fy - 4
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        mid = fac.spots[i][0] + c.SPRITE / 2
+        k = min(range(int(x0) + 4, max(int(x0) + 5, int(x1) - 3), 6), key=lambda v: abs(v + 2 - mid))   # いちばん近いカラン
+        ax, ay = iso.plan(k + 2, ky + 2, 7)
+        for j in range(4):                       # お湯のすじ
+            h = (f + j * 2) % 7
+            pyxel.pset(ax + 1 + j % 2, ay + h, C["water3" if j % 2 else "water2"])
+        for j in range(3):                       # 湯気
+            h = (f // 3 + j * 5) % 12
+            pyxel.pset(ax + 3 + int(2 * math.sin(j + f / 10)), ay - h, C["towel0"])
+
+
+def _restaurant_live(iso, game, fac, f):
+    """食事処: 食べている客のテーブルに丼が出て、湯気が立つ。調理スタッフがいれば、奥のすみで鍋をふる（絵だけ）。"""
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        sx, sy = fac.spots[i]
+        ax, ay = iso.plan(sx + 9, sy + 5, 6)
+        pyxel.rect(ax - 2, ay - 2, 5, 3, C["towel0"])           # 丼
+        pyxel.line(ax - 1, ay - 2, ax + 1, ay - 2, C["fire1"])   # 中身
+        for j in range(3):                                       # 湯気
+            h = (f // 3 + j * 4 + i * 5) % 10
+            pyxel.pset(ax - 1 + j + int(1.5 * math.sin(j + f / 9)), ay - 3 - h, C["towel0" if h < 7 else "tile3"])
+    if getattr(game, "staff", {}).get("cook"):
+        x0, y0, x1, y1 = room_rect(fac)
+        sx, sy = iso.plan(x1 - 5, _far_edge(fac, y0, y1) + (5 if fac.side == "up" else -5))
+        toss = (f // 5) % 4                                      # 鍋を、ひょいとふる
+        staff(sx, sy, band=False)
+        pyxel.rect(sx - 4, sy - 16, 9, 9, C["towel0"])           # 白い調理着
+        pyxel.rect(sx - 4, sy - 27, 9, 3, C["towel0"])           # 白い帽子
+        py = sy - 11 - (1 if toss == 1 else 0)
+        pyxel.line(sx - 6, py, sx - 9, py, C["line"])            # 鍋の柄
+        pyxel.rect(sx - 15, py - 1, 6, 2, C["line"])             # 鍋
+        if toss in (1, 2):                                       # はねた具
+            pyxel.pset(sx - 13, py - 3 - toss, C["fire1"])
+            pyxel.pset(sx - 11, py - 2 - toss, C["gold"])
+        pyxel.pset(sx - 12 + (f // 4) % 3, py + 2, C["fire1"])   # 火
+
+
+def live(iso, game, floor):
+    """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
+    f = pyxel.frame_count
+    for spot in iso.live:
+        _live_spot(iso, spot, f)
+    for d in getattr(game, "decor", ()):
+        if d["kind"] == "fan" and d["floor"] == floor:
+            top, bottom = c.ZONES[d["side"]]
+            sx, sy = iso.plan((d["x"] + 0.5) * c.CELL, (top + bottom) / 2 * c.CELL)
+            _fan_spin(sx + 1, sy - 21, 6, f + d["x"] * 7)
+    items = getattr(game, "items", ())
+    clean = getattr(game, "staff", {}).get("clean")
+    for fac in game.world.facilities:
+        if fac.floor != floor:
+            continue
+        x0, y0, x1, y1 = room_rect(fac)
+        if fac.kind == "locker":
+            _locker_doors(iso, fac)
+        if fac.kind in POOL_KINDS and not (fac.outdoor and fac.kind in DRAW_OUTDOOR):
+            _pool_live(iso, fac, f)
+        if fac.kind == "wash":
+            _wash_live(iso, fac, f)
+        if fac.kind == "restaurant":
+            _restaurant_live(iso, game, fac, f)
+        if fac.kind == "indoor_rest":
+            fx, fy = iso.plan(x1 - 5, y0 + 6)
+            _fan_spin(fx, fy - 14, 3, f + fac.id * 5)
+        if "timer" in items and fac.kind in c.ITEMS["timer"]["rooms"]:
+            _timer(iso, fac, x0, y0, x1, y1)
+        if clean and "mat" in items and fac.kind in c.ITEMS["mat"]["rooms"]:
+            _mat_change(iso, fac, f)
+
+
 def steam(iso, game, floor):
     f = pyxel.frame_count
+    live(iso, game, floor)
     for fac in game.world.facilities:
         if fac.kind == "tent" and fac.floor == floor:  # 煙突のけむり
             x0, y0, x1, y1 = room_rect(fac)
@@ -2297,14 +2745,31 @@ def steam(iso, game, floor):
             continue
         if fac.kind == "theater" and fac.floor == floor:  # オートロウリュ: 天井の円盤から塔へ水が落ちて、蒸気が立つ
             cx, cy = fa.THEATER_STOVE
+            km = _aufguss_k(game, fac, f)
+            master = km is not None and km < 210       # 熱波師の出番のあいだは、ひしゃくの水で蒸気が立つ
+            k = km if master else (f + fac.id * 97) % LOYLY_CYCLES[2]  # 水が落ちる（2 秒）→ 蒸気が立つ（6 秒）→ 静か
             top = iso.p(fac.x + cx, cy, THEATER_H + 26)
-            for i in range(11):
-                h = (i * 4 + f) % 44
-                pyxel.pset(top[0] - 2 + (i * 3) % 5, top[1] + h, C["water3" if i % 2 else "water2"])
+            if k < 60 and not master:
+                for i in range(11):
+                    h = (i * 4 + f) % 44
+                    pyxel.pset(top[0] - 2 + (i * 3) % 5, top[1] + h, C["water3" if i % 2 else "water2"])
             sx, sy = iso.p(fac.x + cx, cy, 38)
-            for i in range(10):
-                h = (i * 7 + f // 2) % 30
+            strong = 20 <= k < 210
+            for i in range(10 if strong else 3):
+                h = (i * 7 + f // 2) % (30 if strong else 14)
                 pyxel.pset(sx + int(5 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
+            if strong:                                 # もくもく: ふくらんで、上へ流れて消える
+                grow = (k - 20) / 190
+                for i in range(6):
+                    t0 = max(0.0, grow - i * 0.06)
+                    r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))
+                    px, py = sx + 6 * math.sin(i * 2.1 + f / 14), sy - 6 - 26 * t0 - (i % 3) * 3
+                    pyxel.circ(px, py, r, C["stone2"])
+                    pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
+                if master and 30 < k < LOYLY_BURST:    # 熱波の風（熱波師から客席へ）
+                    for i in range(4):
+                        wx, wy = sx - 14 - ((f * 3 + i * 9) % 30), sy + 22 + i * 4
+                        pyxel.line(wx, wy, wx - 6, wy + 2, C["towel0"])
             continue
         if fac.kind != "loyly" or fac.floor != floor:
             continue
@@ -2313,19 +2778,36 @@ def steam(iso, game, floor):
         for i in range(8):
             h = (i * 7 + f // 2) % 26
             pyxel.pset(sx + int(3 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
-        _loyly_burst(iso, game, fac, sx, sy, f)
+        if c.STOVE[fac.stove]["loyly"] <= 0:
+            continue
+        km = _aufguss_k(game, fac, f)
+        if km is not None and km < LOYLY_BURST:        # 熱波師の出番（そのあいだ、オートロウリュは休む）
+            _loyly_burst(iso, fac, sx, sy, f, km, True)
+        elif loyly_cycle(game):
+            _loyly_burst(iso, fac, sx, sy, f, (f + fac.id * 97 + 150) % loyly_cycle(game), False)
+    if getattr(game, "staff", {}).get("aufguss"):  # 熱波師は蒸気の手前に（道具が蒸気に隠れないように）
+        for fac in _master_rooms(game):
+            if fac.floor == floor:
+                _master_live(iso, game, fac, f)
 
 
-LOYLY_CYCLE, LOYLY_BURST = 360, 110  # ロウリュの見せ場: 12 秒ごとに、4 秒ほど蒸気が部屋に広がる（絵だけ）
+LOYLY_BURST = 110                              # ロウリュの見せ場: 4 秒ほど、蒸気が部屋に広がる（絵だけ）
+LOYLY_CYCLES = {1: 480, 2: 360, 3: 240}        # オートロウリュの間隔: 60 分・30 分・15 分ごとで、16・12・8 秒ごと
+AUFGUSS_CYCLES = {1: 1800, 2: 1200, 3: 900}    # 熱波師の出番の間隔: 1 日 2・4・6 回で、60・40・30 秒ごと
 
 
-def _loyly_burst(iso, game, fac, sx, sy, f):
-    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師がいれば、熱波の風の線も。"""
-    if not game.loyly or c.STOVE[fac.stove]["loyly"] <= 0:
-        return
-    k = (f + fac.id * 97) % LOYLY_CYCLE
+def _loyly_burst(iso, fac, sx, sy, f, k, master):
+    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師の出番なら、熱波の風の線も。"""
     if k >= LOYLY_BURST:
         return
+    if not master and k < 28:   # オートロウリュ: 上のノズルから水が落ちて、石がジュッと光る
+        pyxel.rect(sx - 2, sy - 22, 5, 2, C["metal1"])
+        for i in range(5):
+            h = (i * 5 + f * 2) % 20
+            pyxel.pset(sx - 1 + i % 3, sy - 19 + h, C["water3" if i % 2 else "water2"])
+        if k > 8:
+            for i in range(4):
+                pyxel.pset(sx - 3 + (i * 5 + f) % 7, sy + 1 - (f + i) % 3, C["fire1" if i % 2 else "gold"])
     grow = k / LOYLY_BURST                       # 0 → 1
     x0, y0, x1, y1 = room_rect(fac)
     cx, cy = iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 14)
@@ -2338,7 +2820,7 @@ def _loyly_burst(iso, game, fac, sx, sy, f):
         r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))   # べた塗りで、大きさで消えていく
         pyxel.circ(px, py, r, C["stone2"])
         pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
-    if getattr(game, "staff", {}).get("aufguss") and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
+    if master and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
         for i in range(4):
             wx = sx - 8 - ((f * 3 + i * 9) % 30)
             wy = sy + 2 + i * 4 - 8
