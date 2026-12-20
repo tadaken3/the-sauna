@@ -2276,8 +2276,97 @@ def feet(cu):
     return cu.x + c.SPRITE / 2, cu.y + c.SPRITE - 1
 
 
+MAT_CYCLE, MAT_STEP = 900, 26  # マットの交換: 30 秒ごとに回ってきて、1 枚に 1 秒弱（絵だけ）
+
+
+def _fan_spin(cx, cy, r, f):
+    """回る羽根と、流れる風の線。(cx, cy) はガードの真ん中、r は羽根の長さ。"""
+    pyxel.circ(cx, cy, r, C["tile3"])
+    for k in range(3):
+        ang = f * 0.5 + k * 2 * math.pi / 3
+        dx, dy = round(r * math.sin(ang)), round(-r * math.cos(ang))
+        pyxel.line(cx, cy, cx + dx, cy + dy, C["water2"])
+        if r > 4:
+            pyxel.line(cx + 1, cy, cx + 1 + dx, cy + dy, C["water1"])
+    pyxel.rect(cx - (r > 4), cy - (r > 4), 1 + 2 * (r > 4), 1 + 2 * (r > 4), C["metal1"])
+    for i in range(3):  # 風: 短い線が、右下へ流れて消える
+        t0 = (f + i * 11) % 33
+        if t0 < 18:
+            wx, wy = cx + r + 3 + t0, cy - r + 1 + i * r + t0 // 5 + round(math.sin((f + i * 9) / 6))
+            pyxel.line(wx, wy, wx + 3, wy, C["towel0"])
+
+
+def _cleaner(sx, sy, carry=True):
+    """清掃スタッフ（足もとが sx, sy）: 水色のシャツに白いはちまき。carry: 黄色いマットの束をかかえる。"""
+    staff(sx, sy)
+    pyxel.rect(sx - 4, sy - 16, 9, 9, C["water2"])
+    pyxel.line(sx - 4, sy - 8, sx + 4, sy - 8, C["water1"])
+    if carry:
+        pyxel.rect(sx - 4, sy - 13, 9, 4, C["towel4"])
+        pyxel.line(sx - 4, sy - 11, sx + 4, sy - 11, C["ui3"])
+        pyxel.rect(sx - 6, sy - 12, 2, 3, C["skin0"])
+        pyxel.rect(sx + 5, sy - 12, 2, 3, C["skin0"])
+
+
+def _mat_change(iso, fac, f):
+    """清掃スタッフが、あいている席のマットを 1 枚ずつ取りかえて回る（絵だけ）。"""
+    free = sorted(((sx + c.SPRITE / 2, sy + c.SPRITE - 1, h)
+                   for i, ((sx, sy), h) in enumerate(zip(fac.spots, fac.heights)) if fac.occupants[i] is None),
+                  key=lambda q: (q[2], q[0]))  # 低い段から、左から順に
+    k = (f + fac.id * 131) % MAT_CYCLE
+    if not free or k >= (len(free) + 1) * MAT_STEP:
+        return
+    dx, dy = fac.inside_door
+    door = (dx + c.SPRITE / 2, dy + c.SPRITE - 1, 0)
+    stops = [door] + free + [door]
+    j, t0 = divmod(k, MAT_STEP)
+    (ax, ay, az), (bx, by, bz) = stops[j], stops[j + 1]
+    move = min(1.0, t0 / 9)                      # はじめの 9 フレームで次の席へ、ぴょんと移る
+    px, py, pz = ax + (bx - ax) * move, ay + (by - ay) * move, az + (bz - az) * move
+    sx, sy = iso.plan(px, py + 1.5, pz)
+    sy -= round(3 * math.sin(math.pi * move)) if move < 1 else 0
+    _cleaner(sx, sy, carry=j < len(free))
+    if j >= len(free) or move < 1:               # 出口へ戻るとき・移っているあいだは、取りかえない
+        return
+    u = (t0 - 9) / (MAT_STEP - 9)                # 0 → 1: 古いマットが、ひょいと上がる → 新しいマットが、きらっと光る
+    if u < 0.5:
+        my = sy - 27 - round(8 * math.sin(math.pi * u))
+        pyxel.rect(sx - 3, my, 7, 2, C["ui3"])
+    else:
+        for i in range(3):
+            ang = i * 2.1 + f / 5
+            qx, qy = sx + round(7 * math.cos(ang)), sy - 2 + round(3 * math.sin(ang))
+            pyxel.pset(qx, qy, C["white0"])
+            if (f + i) % 4 < 2:
+                pyxel.line(qx - 1, qy, qx + 1, qy, C["gold"])
+
+
+def live(iso, game, floor):
+    """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
+    f = pyxel.frame_count
+    for d in getattr(game, "decor", ()):
+        if d["kind"] == "fan" and d["floor"] == floor:
+            top, bottom = c.ZONES[d["side"]]
+            sx, sy = iso.plan((d["x"] + 0.5) * c.CELL, (top + bottom) / 2 * c.CELL)
+            _fan_spin(sx + 1, sy - 21, 6, f + d["x"] * 7)
+    items = getattr(game, "items", ())
+    clean = getattr(game, "staff", {}).get("clean")
+    for fac in game.world.facilities:
+        if fac.floor != floor:
+            continue
+        x0, y0, x1, y1 = room_rect(fac)
+        if fac.kind == "indoor_rest":
+            fx, fy = iso.plan(x1 - 5, y0 + 6)
+            _fan_spin(fx, fy - 14, 3, f + fac.id * 5)
+        if "timer" in items and fac.kind in c.ITEMS["timer"]["rooms"]:
+            _timer(iso, fac, x0, y0, x1, y1)
+        if clean and "mat" in items and fac.kind in c.ITEMS["mat"]["rooms"]:
+            _mat_change(iso, fac, f)
+
+
 def steam(iso, game, floor):
     f = pyxel.frame_count
+    live(iso, game, floor)
     for fac in game.world.facilities:
         if fac.kind == "tent" and fac.floor == floor:  # 煙突のけむり
             x0, y0, x1, y1 = room_rect(fac)
@@ -2297,14 +2386,25 @@ def steam(iso, game, floor):
             continue
         if fac.kind == "theater" and fac.floor == floor:  # オートロウリュ: 天井の円盤から塔へ水が落ちて、蒸気が立つ
             cx, cy = fa.THEATER_STOVE
+            k = (f + fac.id * 97) % LOYLY_CYCLES[2]   # 12 秒ごと: 水が落ちる（2 秒）→ 蒸気が立つ（5 秒）→ 静か
             top = iso.p(fac.x + cx, cy, THEATER_H + 26)
-            for i in range(11):
-                h = (i * 4 + f) % 44
-                pyxel.pset(top[0] - 2 + (i * 3) % 5, top[1] + h, C["water3" if i % 2 else "water2"])
+            if k < 60:
+                for i in range(11):
+                    h = (i * 4 + f) % 44
+                    pyxel.pset(top[0] - 2 + (i * 3) % 5, top[1] + h, C["water3" if i % 2 else "water2"])
             sx, sy = iso.p(fac.x + cx, cy, 38)
-            for i in range(10):
-                h = (i * 7 + f // 2) % 30
+            strong = 20 <= k < 210
+            for i in range(10 if strong else 3):
+                h = (i * 7 + f // 2) % (30 if strong else 14)
                 pyxel.pset(sx + int(5 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
+            if strong:                                 # もくもく: ふくらんで、上へ流れて消える
+                grow = (k - 20) / 190
+                for i in range(6):
+                    t0 = max(0.0, grow - i * 0.06)
+                    r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))
+                    px, py = sx + 6 * math.sin(i * 2.1 + f / 14), sy - 6 - 26 * t0 - (i % 3) * 3
+                    pyxel.circ(px, py, r, C["stone2"])
+                    pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
             continue
         if fac.kind != "loyly" or fac.floor != floor:
             continue
@@ -2316,16 +2416,25 @@ def steam(iso, game, floor):
         _loyly_burst(iso, game, fac, sx, sy, f)
 
 
-LOYLY_CYCLE, LOYLY_BURST = 360, 110  # ロウリュの見せ場: 12 秒ごとに、4 秒ほど蒸気が部屋に広がる（絵だけ）
+LOYLY_BURST = 110                              # ロウリュの見せ場: 4 秒ほど、蒸気が部屋に広がる（絵だけ）
+LOYLY_CYCLES = {1: 480, 2: 360, 3: 240}        # その間隔: ロウリュの回数（60 分・30 分・15 分ごと）で、16・12・8 秒ごと
 
 
 def _loyly_burst(iso, game, fac, sx, sy, f):
     """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師がいれば、熱波の風の線も。"""
     if not game.loyly or c.STOVE[fac.stove]["loyly"] <= 0:
         return
-    k = (f + fac.id * 97) % LOYLY_CYCLE
+    k = (f + fac.id * 97) % LOYLY_CYCLES.get(game.loyly, 360)
     if k >= LOYLY_BURST:
         return
+    if not getattr(game, "staff", {}).get("aufguss") and k < 28:   # オートロウリュ: 上のノズルから水が落ちて、石がジュッと光る
+        pyxel.rect(sx - 2, sy - 22, 5, 2, C["metal1"])
+        for i in range(5):
+            h = (i * 5 + f * 2) % 20
+            pyxel.pset(sx - 1 + i % 3, sy - 19 + h, C["water3" if i % 2 else "water2"])
+        if k > 8:
+            for i in range(4):
+                pyxel.pset(sx - 3 + (i * 5 + f) % 7, sy + 1 - (f + i) % 3, C["fire1" if i % 2 else "gold"])
     grow = k / LOYLY_BURST                       # 0 → 1
     x0, y0, x1, y1 = room_rect(fac)
     cx, cy = iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 14)

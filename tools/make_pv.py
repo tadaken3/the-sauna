@@ -287,11 +287,11 @@ run_quiet(500)
 # 5) ロウリュ: 熱波師のいるサウナ室に寄る
 CAP5 = "ロウリュの蒸気。熱波師にはファンがつく"
 room = g.room(lid)
-isov.LOYLY_CYCLE = 170           # 撮影のあいだは、蒸気をこまめに立てる（ゲームでは 12 秒ごと）
+isov.LOYLY_CYCLES = dict.fromkeys((1, 2, 3), 170)           # 撮影のあいだは、蒸気をこまめに立てる（ゲームでは 12 秒ごと）
 target = v.iso.p(room["x"] + room["w"] - 1, room["y"] + 1.5, 14)
 zoom_to(3.0, target, 30, CAP5)
 play(130, CAP5)
-isov.LOYLY_CYCLE = 360
+isov.LOYLY_CYCLES = {1: 480, 2: 360, 3: 240}
 zoom_to(2.0, v._focus_point(), 1, CAP5)
 v.zoom_free, v.center = None, None
 
