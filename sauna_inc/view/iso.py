@@ -2600,6 +2600,96 @@ def _locker_doors(iso, fac):
         pyxel.line(*iso.plan(a + 0.5, fy + 4, z0 + 1), *iso.plan(a + 0.5, fy + 4, z0 + 9), C["metal1"])
 
 
+POOL_LIGHT = {"soda": "soda1", "jet": "towel0"}   # 水面の明るい色（ほかは water3）
+POOL_KINDS = ("water", "single", "bath", "open_bath", "soda", "jet")
+
+
+def _pool_live(iso, fac, f):
+    """水まわりの動き（絵だけ）: 入っている客のまわりの波紋、ジェットの泡、炭酸泉の細かい泡、お湯の湯気、水面のきらめき。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    light = C[POOL_LIGHT.get(fac.kind, "water3")]
+    w, d = max(1, int(x1 - x0 - 14)), max(1, int(y1 - y0 - 14))
+    for i, cu in enumerate(fac.occupants):       # 波紋: 入っている客のまわりに、輪が広がって消える
+        if cu is None or cu.state != "use":
+            continue
+        sx, sy = fac.spots[i]
+        cx, cy = iso.plan(sx + 4, sy + 6, 6)
+        r = (f // 5 + i * 3) % 7
+        if 1 <= r <= 5:
+            pyxel.ellib(cx - r - 2, cy - r // 2 - 1, 2 * r + 5, r + 3, light)
+    if fac.kind == "jet":                        # ジェット: 席ごとに、白い泡がぼこぼこ
+        for i, (sx, sy) in enumerate(fac.spots):
+            cx, cy = iso.plan(sx + 4, sy + 6, 6)
+            for k in range(5):
+                h = (f // 2 + k * 5 + i * 3) % 9
+                pyxel.pset(cx - 3 + (k * 3 + h) % 7, cy - 1 + (k + h // 3) % 3 - h // 6, C["towel0" if (k + h) % 3 else "water3"])
+    elif fac.kind == "soda":                     # 炭酸泉: 細かい泡が、あちこちでゆっくり上がって消える
+        for k in range(int((x1 - x0) * (y1 - y0) / 40)):
+            h = (f // 6 + k * 7) % 12
+            if h < 5:
+                a = iso.plan(x0 + 7 + (k * 11) % w, y0 + 7 + (k * 5) % d, 6)
+                pyxel.pset(a[0], a[1] - h // 2, C["towel0" if h < 3 else "soda1"])
+    elif fac.kind in ("bath", "open_bath"):      # お湯: 水面から湯気がゆらゆら立つ
+        for k in range(3 + int((x1 - x0) / 12)):
+            h = (f // 3 + k * 9) % 22
+            a = iso.plan(x0 + 7 + (k * 13) % w, y0 + 7 + (k * 7) % d, 7)
+            pyxel.pset(a[0] + int(2 * math.sin(k + f / 12)), a[1] - h, C["towel0" if k % 2 else "tile3"])
+    else:                                        # 水風呂: 水面の光が、ゆっくり流れる
+        for k in range(2 + int((x1 - x0) / 16)):
+            t0 = (f // 4 + k * 23) % 60
+            if t0 < 14:
+                a = iso.plan(x0 + 7 + (k * 17 + f // 20) % w, y0 + 7 + (k * 9) % d, 6)
+                n = 2 + min(t0, 13 - t0) // 2
+                pyxel.line(a[0], a[1], a[0] + n, a[1], C["towel0"])
+
+
+def _wash_live(iso, fac, f):
+    """洗い場: 使っている席だけ、カランからお湯が出て、湯気が立つ（絵だけ）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    fy = _far_edge(fac, y0, y1)
+    ky = fy + 1 if fac.side == "up" else fy - 4
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        mid = fac.spots[i][0] + c.SPRITE / 2
+        k = min(range(int(x0) + 4, max(int(x0) + 5, int(x1) - 3), 6), key=lambda v: abs(v + 2 - mid))   # いちばん近いカラン
+        ax, ay = iso.plan(k + 2, ky + 2, 7)
+        for j in range(4):                       # お湯のすじ
+            h = (f + j * 2) % 7
+            pyxel.pset(ax + 1 + j % 2, ay + h, C["water3" if j % 2 else "water2"])
+        for j in range(3):                       # 湯気
+            h = (f // 3 + j * 5) % 12
+            pyxel.pset(ax + 3 + int(2 * math.sin(j + f / 10)), ay - h, C["towel0"])
+
+
+def _restaurant_live(iso, game, fac, f):
+    """食事処: 食べている客のテーブルに丼が出て、湯気が立つ。調理スタッフがいれば、奥のすみで鍋をふる（絵だけ）。"""
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        sx, sy = fac.spots[i]
+        ax, ay = iso.plan(sx + 9, sy + 5, 6)
+        pyxel.rect(ax - 2, ay - 2, 5, 3, C["towel0"])           # 丼
+        pyxel.line(ax - 1, ay - 2, ax + 1, ay - 2, C["fire1"])   # 中身
+        for j in range(3):                                       # 湯気
+            h = (f // 3 + j * 4 + i * 5) % 10
+            pyxel.pset(ax - 1 + j + int(1.5 * math.sin(j + f / 9)), ay - 3 - h, C["towel0" if h < 7 else "tile3"])
+    if getattr(game, "staff", {}).get("cook"):
+        x0, y0, x1, y1 = room_rect(fac)
+        sx, sy = iso.plan(x1 - 5, _far_edge(fac, y0, y1) + (5 if fac.side == "up" else -5))
+        toss = (f // 5) % 4                                      # 鍋を、ひょいとふる
+        staff(sx, sy, band=False)
+        pyxel.rect(sx - 4, sy - 16, 9, 9, C["towel0"])           # 白い調理着
+        pyxel.rect(sx - 4, sy - 27, 9, 3, C["towel0"])           # 白い帽子
+        py = sy - 11 - (1 if toss == 1 else 0)
+        pyxel.line(sx - 6, py, sx - 9, py, C["line"])            # 鍋の柄
+        pyxel.rect(sx - 15, py - 1, 6, 2, C["line"])             # 鍋
+        if toss in (1, 2):                                       # はねた具
+            pyxel.pset(sx - 13, py - 3 - toss, C["fire1"])
+            pyxel.pset(sx - 11, py - 2 - toss, C["gold"])
+        pyxel.pset(sx - 12 + (f // 4) % 3, py + 2, C["fire1"])   # 火
+
+
 def live(iso, game, floor):
     """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
     f = pyxel.frame_count
@@ -2618,6 +2708,12 @@ def live(iso, game, floor):
         x0, y0, x1, y1 = room_rect(fac)
         if fac.kind == "locker":
             _locker_doors(iso, fac)
+        if fac.kind in POOL_KINDS and not (fac.outdoor and fac.kind in DRAW_OUTDOOR):
+            _pool_live(iso, fac, f)
+        if fac.kind == "wash":
+            _wash_live(iso, fac, f)
+        if fac.kind == "restaurant":
+            _restaurant_live(iso, game, fac, f)
         if fac.kind == "indoor_rest":
             fx, fy = iso.plan(x1 - 5, y0 + 6)
             _fan_spin(fx, fy - 14, 3, f + fac.id * 5)
