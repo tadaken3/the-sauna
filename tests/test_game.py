@@ -866,6 +866,47 @@ def test_master_grows_with_shows_and_training_gets_cheaper():
         assert g.staff["aufguss"]["morale"] == after
 
 
+def test_second_master_shares_the_shows():
+    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。1 人目がいなくなると 2 人目が看板を継ぐ。"""
+    g = rich()
+    fac = g.world.by_id[add(g, "loyly")]
+    g.candidates["aufguss"] = [{"level": 1, "ask": 1000, "trait": "learner", "who": 3}]
+    assert not g.hire("aufguss2")                                       # 1 人目がいてから
+    g.staff["aufguss"] = dict(level=3, wage=1500, ask=1500, morale=50, trait=None, nick=0, name="")
+    g.fans, g.aufguss = 200.0, 3
+    solo = g.warm_quality(fac)
+    assert g.master_tired() == const.AUFGUSS_TIRED[3] and g.master_shows("aufguss") == 6
+    assert g.hire("aufguss2") and g.fans == 200.0 and g.candidates["aufguss"] == []
+    assert [seat for seat, _, _ in g.masters()] == list(const.MASTER_SEATS)
+    assert g.master_tired() == 0 and g.master_tired("aufguss2") == 0    # 2 人なら疲れない
+    assert g.share == const.START_SHARE and g.master_shows("aufguss") == g.master_shows("aufguss2") == 3
+    assert g.master_skill() == pytest.approx((g.skill("aufguss") + g.skill("aufguss2")) / 2)
+    half = g.warm_quality(fac)
+    g.change_share(-1)                                                  # ベテランに多く出す: 質が上がる
+    assert g.master_shows("aufguss") == 4 and half < g.warm_quality(fac) < solo
+    g.change_share(1); g.change_share(1); g.change_share(1)
+    assert g.share == 2 and g.warm_quality(fac) < half                  # 新人に多く出す: 質は下がるが、新人が早く育つ
+    assert g.master_exp_gain("aufguss2") == 12 and g.master_exp_gain("aufguss") == 6
+    assert g.master_months_left("aufguss2") == 3
+    g._master_grows(); g._master_grows(); g._master_grows()
+    assert g.staff["aufguss2"]["level"] == 2 and g.staff["aufguss"].get("exp") == 18
+    before = eco.monthly_costs(g)["wages"]
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(data)
+    assert back.share == 2 and back.staff["aufguss2"]["nick"] == 3
+    old = dict(data, staff={k: v for k, v in data["staff"].items() if k != "aufguss2"})
+    del old["share"]                                                    # 熱波師が 1 人だけだったころのセーブ
+    back = Game.from_dict(old)
+    assert back is not None and back.staff["aufguss2"] is None and back.share == const.START_SHARE
+    assert Game.from_dict(dict(data, share=7)) is None
+    assert g.train("aufguss2") and g.staff["aufguss2"]["level"] == 3
+    assert all(c["who"] not in (0, 3) for _ in range(20) for c in g._applicants("aufguss", (1, 1, 1), 2))  # 店にいる人は応募してこない
+    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が看板を継いで、ファンは残る
+    assert g.staff["aufguss"]["nick"] == 3 and g.staff["aufguss2"] is None
+    g._update_fans()
+    assert g.fans > 0 and eco.monthly_costs(g)["wages"] < before
+
+
 def test_loan_borrow_repay_and_monthly_payment():
     g = G(1)
     limit = g.loan_limit()

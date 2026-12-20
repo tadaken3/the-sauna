@@ -694,6 +694,17 @@ MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2�
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
 CARD_STYLE_WAITING = "熱波師Lv{n}から効く"
+MSG_FIRE_MASTER_NEXT = "解雇すると {name} が看板を継ぐ（ファンは残る）"
+BTN_MASTERS = "熱波師 >"
+BTN_MASTERS_2 = "熱波師2人"
+MASTER_SEATS = ("1人目", "2人目")
+MASTERS_TITLE = "熱波師（2人まで）"
+MASTERS_NOTE = "2人いれば、1日6回でも疲れない"
+MASTERS_SHARE = "出番"
+MASTERS_SOLO = "2人目をやとうと、出番を分けられる"
+MASTER_SHARES = ("1人目が多め", "半々", "2人目が多め")
+MASTERS_SHOWS = "{a}回・{b}回"
+MASTERS_NEXT = "{i}人目 あと{n}か月"
 MSG_FIRE_MASTER = "解雇するとファン{n}人がいなくなる（技は部屋に残る）"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 

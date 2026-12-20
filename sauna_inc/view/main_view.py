@@ -532,7 +532,7 @@ class MainView:
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
                 self.flash(fmt.format(name=name, n=amount), 150, "good")
             elif kind == "master_up":  # 熱波師のレベルが上がった（出番の経験か、研修）。覚えた流儀と技も
-                s = self.game.staff["aufguss"]
+                s = self.game.staff[c.MASTER_SEATS[x]]  # x: 何人目か
                 if s:
                     learned = "・".join(t.STYLE_NAMES[part][key] for part, key in self.game.master_learned(amount))
                     fmt = t.MSG_MASTER_UP_LEARN if learned else t.MSG_MASTER_UP

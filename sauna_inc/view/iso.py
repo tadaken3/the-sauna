@@ -2447,9 +2447,14 @@ def _master_stage(fac):
 
 def _master_live(iso, game, fac, f):
     """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
-    who = game.staff["aufguss"].get("nick")
     move = _style(game, fac).get("move", "towel")
     cyc = aufguss_cycle(game)
+    who = game.staff["aufguss"].get("nick")
+    second = game.staff.get("aufguss2")
+    if second and cyc:  # 2 人いれば、出番の分け方どおりに交代で出てくる（4:2 なら 3 回に 1 回が 2 人目）
+        order = {(4, 2): (0, 0, 1), (3, 3): (0, 1), (2, 4): (0, 1, 1)}[c.MASTER_SHARES[getattr(game, "share", 1)]]
+        if order[((f + fac.id * 97 + MASTER_WALK) // cyc) % len(order)]:  # 入ってくるところから、次の出番の人
+            who = second.get("nick")
     tx, ty = _master_stage(fac)
     if cyc is None:  # アウフグースなし: ストーブの前で、手を休めて立っている
         sx, sy = iso.plan(tx, ty)
