@@ -178,12 +178,16 @@ SETTINGS = (  # (設定の名前, 表示名)
     ("sauna_temp", "サウナ全室"),
     ("water_temp", "水風呂"),
     ("bath_temp", "お風呂"),
-    ("loyly", "ロウリュ"),
+    ("loyly", "オートロウリュ"),
+    ("aufguss", "アウフグース"),
 )
 FMT_PRICE = "¥{v:,}"  # 入浴料（1 人）
 FMT_TEMP = "{v}℃"
 FMT_LOYLY = "{v}分ごと"
 LOYLY_OFF = "なし"
+FMT_AUFGUSS = "1日{v}回"
+AUFGUSS_NEXT = "次のLvまで{n}か月"
+AUFGUSS_TIRED = "育つが疲れる"
 FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
 REVIEW_NONE = "まだ口コミがない"
@@ -674,12 +678,14 @@ def master_name(staff):
 CARD_MASTER = "熱波師 {name}"
 CARD_MASTER_FANS = "ファン{n}人 上限{limit}"
 CARD_MASTER_GROW = "のばす: {tips}"
-FANS_TIPS_SHORT = {"loyly": "回数", "train": "研修", "move": "技"}
-FANS_TIPS = {"loyly": "ロウリュの回数", "train": "研修", "move": "技"}
+FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
+FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
+MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
+MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を覚えた"
 MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
 CARD_MASTER_STAR = "名物 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
-MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"
+MASTER_HINT = "盛り上がるアウフグースでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
 CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
@@ -816,7 +822,7 @@ SCORE_HINTS = {  # 観点ごとの上げ方（2 行、1 行は全角 18 字ま�
     "food": ("食事処を建てる", "調理スタッフをやとって研修"),
     "goods": ("売店の品を切らさない（4品で満点）", "毎月の発注を入れると切れにくい"),
     "hosp": ("受付スタッフを育てる", "待たせない（受付・更衣室）"),
-    "fun": ("ロウリュの間隔を短く", "熱波師イベント・休憩ラウンジ"),
+    "fun": ("アウフグースの回数をふやす", "熱波師イベント・休憩ラウンジ"),
     "place": ("清掃スタッフで汚れをへらす", "黙浴などのルールでマナー"),
     "character": ("ロウリュやテントなど看板設備", "96℃・14℃など攻めた設定"),
 }
@@ -1011,6 +1017,8 @@ STATUS_BROKEN = "故障中"
 STATUS_STOVE = "{name}ストーブ"
 STATUS_LOYLY = "{m}分ごと"
 STATUS_LOYLY_OFF = "ロウリュ なし"
+STATUS_AUFGUSS = "1日{n}回"
+STATUS_AUFGUSS_OFF = "アウフグース なし"
 STATUS_QUALITY = "質{v}"
 STATUS_STYLE = "{part} {name}"
 STATUS_ITEM_NONE = "{name}なし"

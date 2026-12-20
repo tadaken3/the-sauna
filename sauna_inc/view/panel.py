@@ -726,9 +726,12 @@ class Panel:
             stove = room["stove"]
             chips += [("thermo", f"{room['temp']}℃", "main"),
                       ("warm", t.STOVE_NAMES[stove] if stove == "boiler" else t.STATUS_STOVE.format(name=t.STOVE_NAMES[stove]), "main")]
-            if kind in fa.LOYLY_KINDS:
+            if kind == "loyly" and not g.staff["aufguss"]:  # 熱波師がいなければ、オートロウリュの間隔
                 minutes = c.LOYLY_MINUTES[g.loyly]
                 chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
+            elif kind in fa.LOYLY_KINDS and g.staff["aufguss"]:  # いれば、アウフグースの回数
+                times = c.AUFGUSS_TIMES[g.aufguss]
+                chips.append(("ladle", t.STATUS_AUFGUSS.format(n=times) if times else t.STATUS_AUFGUSS_OFF, "main" if times else "off"))
             chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
         elif kind in fa.WATER_KINDS:  # 水風呂: 水温
             chips.append(("water", f"{g.water_temp_of(self.room_id)}℃", "main"))

@@ -17,7 +17,7 @@ from view.layout import hit
 from view.palette import C
 
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
-                 "loyly": "ladle"}
+                 "loyly": "ladle", "aufguss": "guest"}
 
 TAB_WIDTHS = (44, 26, 26, 38, 26, 38, 26)  # 料金・温度 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
 TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "brand"}  # 目標を進めると開くタブ（sim/goals.FEATURES）
@@ -851,6 +851,9 @@ class Manage:
         if name == "loyly":
             minutes = c.LOYLY_MINUTES[g.loyly]
             return t.FMT_LOYLY.format(v=minutes) if minutes else t.LOYLY_OFF
+        if name == "aufguss":
+            times = c.AUFGUSS_TIMES[g.aufguss]
+            return t.FMT_AUFGUSS.format(v=times) if times else t.LOYLY_OFF
         return t.FMT_TEMP.format(v=getattr(g, name))
 
     def _draw_settings(self):
@@ -858,7 +861,7 @@ class Manage:
         kinds = g.world.kinds()
         used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
-                "loyly": bool(g.loyly_room() and g.staff["aufguss"])}
+                "loyly": g.auto_loyly_room(), "aufguss": bool(g.loyly_room() and g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):
             y = TOP + row * ROW_H
             minus, plus = self._stepper(row)
@@ -872,6 +875,12 @@ class Manage:
         demand = g.demand()
         main = max(demand, key=demand.get)  # いちばん多い客層が納得する額を目安に出す
         self._text(ox + 218, TOP + 3, t.FAIR_HINT.format(v=round(g.fair_price(main))), c.LBLUE)
+        if used["aufguss"]:  # 熱波師の育ち方: いまの回数で、次のレベルまであと何か月か
+            row = [name for name, _ in t.SETTINGS].index("aufguss")
+            left = g.master_months_left()
+            tired = c.AUFGUSS_TIRED[g.aufguss] > 0
+            hint = t.AUFGUSS_TIRED if tired else (t.AUFGUSS_NEXT.format(n=left) if left else "")
+            self._text(ox + 218, TOP + row * ROW_H + 3, hint, c.PINK if tired else c.LBLUE)
 
         y = TOP + len(t.SETTINGS) * ROW_H + 4
         pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.DBLUE)

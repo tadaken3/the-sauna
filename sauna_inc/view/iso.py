@@ -2419,8 +2419,21 @@ MASTER_WALK, MASTER_AFTER = 40, 30  # 熱波師: 入ってくる・出ていく�
 
 
 def loyly_cycle(game):
-    """蒸気の見せ場の間隔（フレーム）。ロウリュの回数が「なし」なら None。"""
+    """オートロウリュの蒸気の間隔（フレーム）。「なし」なら None。"""
     return LOYLY_CYCLES.get(getattr(game, "loyly", 0))
+
+
+def aufguss_cycle(game):
+    """熱波師の出番の間隔（フレーム）。熱波師がいない・回数が「なし」なら None。"""
+    if not getattr(game, "staff", {}).get("aufguss"):
+        return None
+    return AUFGUSS_CYCLES.get(getattr(game, "aufguss", 0))
+
+
+def _aufguss_k(game, fac, f):
+    """熱波師の出番が始まってからのフレーム数。出番がなければ None。"""
+    cyc = aufguss_cycle(game)
+    return None if cyc is None else (f + fac.id * 97) % cyc
 
 
 def _master_stage(fac):
@@ -2436,9 +2449,9 @@ def _master_live(iso, game, fac, f):
     """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
     who = game.staff["aufguss"].get("nick")
     move = _style(game, fac).get("move", "towel")
-    cyc = loyly_cycle(game)
+    cyc = aufguss_cycle(game)
     tx, ty = _master_stage(fac)
-    if cyc is None:  # ロウリュなし: ストーブの前で、手を休めて立っている
+    if cyc is None:  # アウフグースなし: ストーブの前で、手を休めて立っている
         sx, sy = iso.plan(tx, ty)
         _master(sx, sy, move, who, prop=False)
         return
@@ -2526,11 +2539,11 @@ def steam(iso, game, floor):
             continue
         if fac.kind == "theater" and fac.floor == floor:  # オートロウリュ: 天井の円盤から塔へ水が落ちて、蒸気が立つ
             cx, cy = fa.THEATER_STOVE
-            master = getattr(game, "staff", {}).get("aufguss")
-            cyc = (loyly_cycle(game) if master else None) or LOYLY_CYCLES[2]  # 熱波師がいれば、ロウリュの回数の間隔で
-            k = (f + fac.id * 97) % cyc                # 水が落ちる（2 秒）→ 蒸気が立つ（6 秒）→ 静か
+            km = _aufguss_k(game, fac, f)
+            master = km is not None and km < 210       # 熱波師の出番のあいだは、ひしゃくの水で蒸気が立つ
+            k = km if master else (f + fac.id * 97) % LOYLY_CYCLES[2]  # 水が落ちる（2 秒）→ 蒸気が立つ（6 秒）→ 静か
             top = iso.p(fac.x + cx, cy, THEATER_H + 26)
-            if k < 60:
+            if k < 60 and not master:
                 for i in range(11):
                     h = (i * 4 + f) % 44
                     pyxel.pset(top[0] - 2 + (i * 3) % 5, top[1] + h, C["water3" if i % 2 else "water2"])
@@ -2559,21 +2572,25 @@ def steam(iso, game, floor):
         for i in range(8):
             h = (i * 7 + f // 2) % 26
             pyxel.pset(sx + int(3 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
-        _loyly_burst(iso, game, fac, sx, sy, f)
+        if c.STOVE[fac.stove]["loyly"] <= 0:
+            continue
+        km = _aufguss_k(game, fac, f)
+        if km is not None and km < LOYLY_BURST:        # 熱波師の出番（そのあいだ、オートロウリュは休む）
+            _loyly_burst(iso, fac, sx, sy, f, km, True)
+        elif loyly_cycle(game):
+            _loyly_burst(iso, fac, sx, sy, f, (f + fac.id * 97 + 150) % loyly_cycle(game), False)
 
 
 LOYLY_BURST = 110                              # ロウリュの見せ場: 4 秒ほど、蒸気が部屋に広がる（絵だけ）
-LOYLY_CYCLES = {1: 480, 2: 360, 3: 240}        # その間隔: ロウリュの回数（60 分・30 分・15 分ごと）で、16・12・8 秒ごと
+LOYLY_CYCLES = {1: 480, 2: 360, 3: 240}        # オートロウリュの間隔: 60 分・30 分・15 分ごとで、16・12・8 秒ごと
+AUFGUSS_CYCLES = {1: 1800, 2: 1200, 3: 900}    # 熱波師の出番の間隔: 1 日 2・4・6 回で、60・40・30 秒ごと
 
 
-def _loyly_burst(iso, game, fac, sx, sy, f):
-    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師がいれば、熱波の風の線も。"""
-    if not game.loyly or c.STOVE[fac.stove]["loyly"] <= 0:
-        return
-    k = (f + fac.id * 97) % LOYLY_CYCLES.get(game.loyly, 360)
+def _loyly_burst(iso, fac, sx, sy, f, k, master):
+    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師の出番なら、熱波の風の線も。"""
     if k >= LOYLY_BURST:
         return
-    if not getattr(game, "staff", {}).get("aufguss") and k < 28:   # オートロウリュ: 上のノズルから水が落ちて、石がジュッと光る
+    if not master and k < 28:   # オートロウリュ: 上のノズルから水が落ちて、石がジュッと光る
         pyxel.rect(sx - 2, sy - 22, 5, 2, C["metal1"])
         for i in range(5):
             h = (i * 5 + f * 2) % 20
@@ -2593,7 +2610,7 @@ def _loyly_burst(iso, game, fac, sx, sy, f):
         r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))   # べた塗りで、大きさで消えていく
         pyxel.circ(px, py, r, C["stone2"])
         pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
-    if getattr(game, "staff", {}).get("aufguss") and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
+    if master and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
         for i in range(4):
             wx = sx - 8 - ((f * 3 + i * 9) % 30)
             wy = sy + 2 + i * 4 - 8
