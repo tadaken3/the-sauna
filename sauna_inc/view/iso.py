@@ -35,6 +35,7 @@ class Iso:
         self.gw = gw  # 建物の幅（ステージで変わる）
         self.ox = screen_w // 2 - round((gw - GD) * TW / 2) if ox is None else ox
         self.oy, self.tw, self.th = oy, tw, th
+        self.live = []  # 動くものの置き場所の控え（draw_building が書き、live が毎フレーム読む）
 
     # --- 座標 ---------------------------------------------------------
     def p(self, x, y, z=0):
@@ -673,6 +674,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     """背景・建物・部屋（動かないもの）を描く。look: ためしに見る (テーマ, 外観)。
     clear に色の番号を渡すと、背景は描かずにその色でぬる（メイン画面が背景を別に描いて重ねる）。"""
     theme, facade = look or (getattr(game, "theme", "standard"), getattr(game, "facade", "standard"))
+    iso.live = []
     _THEME.clear()
     _THEME.update(THEMES.get(theme, {}))
     # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭）。2 階は手前がぜんぶベランダ。
@@ -830,9 +832,8 @@ def _roof_back(iso, width):
     for x in (x0, x1):
         pyxel.line(*p(x, y, 22), *p(x, y, 50), C["neon0"])
     mx = (x0 + x1) / 2
-    for k in (-1, 0, 1):  # 湯気 3 本
-        for z in range(34, 45):
-            pyxel.pset(*p(mx + k * 0.55 + 0.12 * math.sin(z / 1.6), y, z), C["neon1"])
+    _onsen_steam(iso, x0, x1, y, 0)
+    iso.live.append(("onsen", x0, x1, y))
     for t in range(-10, 11):  # 湯ぶねの弧
         pyxel.pset(*p(mx + t * 0.11, y, 27 + t * t / 18), C["neon1"])
     # 給水タンク: 右奥に、鉄の台と丸い胴
@@ -1006,6 +1007,7 @@ def _facade(iso, facade, cy0, cy1, wall_end):
         a = p(0, y1 - 0.3, z1 - 3)
         for i, ch in enumerate("SAUNA"):
             pyxel.text(a[0] + i * 4, a[1] - i * 2, ch, C["neon1"])
+        iso.live.append(("neon", wall_end))
 
 
 def _sento_roof(iso, cy0, cy1):
@@ -1095,7 +1097,9 @@ def _decor(iso, d):
                 bx, by = iso.plan(px + 3, py - 4.5 + k * 4.5, z)
                 pyxel.rect(bx - 1, by - 4, 3, 5, C["text"])
                 pyxel.rect(bx - 1, by - 6, 3, 2, C[cap])
+        iso.live.append(("milk", px, py))
     elif kind == "massage":  # マッサージチェア: 黒い大きなイス。背もたれと、ひじかけ、足のせ
+        iso.live.append(("massage", px, py))
         iso.pbox(px - 4, py - 5, px - 1, py + 5, 0, 24, C["carpet1"], C["floor0"], C["floor2"])  # 背もたれ
         iso.pbox(px - 1, py - 5, px + 3, py + 5, 0, 8, C["carpet1"], C["floor0"], C["floor1"])   # 座面
         iso.pbox(px + 3, py - 4, px + 5, py + 4, 0, 5, C["carpet0"], C["floor0"], C["floor1"])   # 足のせ
@@ -1805,7 +1809,8 @@ def _warm_extras(iso, st, fac, x0, y0, x1, y1):
     if st.get("sound") == "tv":  # 壁かけのテレビ
         ax, ay = iso.plan(tx, fy, z)
         pyxel.rect(ax, ay - 8, 14, 9, C["metal0"])
-        pyxel.rect(ax + 1, ay - 7, 12, 7, C["water2"] if (pyxel.frame_count // 30) % 2 else C["water1"])
+        pyxel.rect(ax + 1, ay - 7, 12, 7, C["water1"])
+        iso.live.append(("tv", ax, ay))
     elif st.get("sound") == "bgm":  # スピーカー
         ax, ay = iso.plan(tx, fy, z - 2)
         pyxel.rect(ax, ay - 7, 6, 8, C["metal0"])
@@ -1828,6 +1833,7 @@ def _stones(iso, sx0, sy0, z, n=6):
 def _stove(iso, kind, sx0, sy0):
     """ストーブの絵（種類ごと）。まわりの床と壁に、火のあかりがにじむ。"""
     gx, gy = iso.plan(sx0 + 4, sy0 + 4, 4)
+    iso.live.append(("stove", kind, sx0, sy0))
     radius = 10
     pyxel.dither(0.5)
     pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
@@ -1872,10 +1878,8 @@ def _water(iso, game, fac, x0, y0, x1, y1, font):
     if st.get("flow") == "kakenagashi":  # かけ流し: 湯口から水がざあざあ落ちる
         ax, ay = iso.plan(x0 + 4, y0 + 4, 14)
         pyxel.rect(ax - 1, ay - 2, 6, 3, C["metal1"])  # 湯口
-        step = (pyxel.frame_count // 3) % 3
-        for k in range(1, 11):
-            pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
-        pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])  # しぶき
+        _spout(ax, ay, 0)
+        iso.live.append(("spout", ax, ay))
     if fac.side == "up":
         _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
@@ -2341,9 +2345,78 @@ def _mat_change(iso, fac, f):
                 pyxel.line(qx - 1, qy, qx + 1, qy, C["gold"])
 
 
+def _spout(ax, ay, f):
+    """かけ流しの湯口から落ちる水と、しぶき。"""
+    step = (f // 3) % 3
+    for k in range(1, 11):
+        pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
+    pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])
+
+
+def _onsen_steam(iso, x0, x1, y, f):
+    """屋上のネオン（温泉マーク）の湯気 3 本。f でゆらぐ。"""
+    mx = (x0 + x1) / 2
+    iso.quad(iso.p(mx - 1.2, y, 33), iso.p(mx + 1.2, y, 33), iso.p(mx + 1.2, y, 46), iso.p(mx - 1.2, y, 46), C["night0"])
+    for k in (-1, 0, 1):
+        for z in range(34, 45):
+            pyxel.pset(*iso.p(mx + k * 0.55 + 0.12 * math.sin(z / 1.6 + f / 12), y, z), C["neon1"])
+
+
+def _live_spot(iso, spot, f):
+    """draw_building が控えた置き場所（iso.live）の 1 つを動かす。"""
+    kind = spot[0]
+    if kind == "tv":      # テレビ: 画面の色が切りかわり、ときどき白い帯が走る
+        _, ax, ay = spot
+        pyxel.rect(ax + 1, ay - 7, 12, 7, C[("water1", "water2", "water3", "water2")[(f // 18 + ax) % 4]])
+        pyxel.rect(ax + 2 + (f // 6 + ax) % 9, ay - 5, 3, 3, C[("gold", "towel2", "towel3")[(f // 54 + ax) % 3]])
+    elif kind == "spout":
+        _spout(spot[1], spot[2], f)
+    elif kind == "neon":  # 壁の上のネオンの線を、白い光が走る（上の線は奥へ、下の線は手前へ）
+        span = spot[1] - 0.6
+        for z, t0 in ((WALL_H - 3, (f % 100) / 100), (WALL_H - 6, 1 - ((f + 50) % 100) / 100)):
+            y = 0.3 + span * t0
+            pyxel.line(*iso.p(0, y, z), *iso.p(0, min(spot[1] - 0.3, y + 0.5), z), C["white0"])
+    elif kind == "onsen":
+        _onsen_steam(iso, spot[1], spot[2], spot[3], f)
+    elif kind == "milk":  # 自販機: 赤い帯のランプが、順番に光る
+        _, px, py = spot
+        for k in range(3):
+            lx, ly = iso.plan(px + 3, py - 4.5 + k * 4.5, 23)
+            pyxel.pset(lx, ly, C["gold" if k == (f // 12) % 3 else "rred0"])
+    elif kind == "massage":  # マッサージチェア: もみ玉が上下し、ボタンが光り、ぶるぶるの線が出る
+        _, px, py = spot
+        mx, my = iso.plan(px - 1, py, 12 + 4 * ((f // 10) % 2))
+        pyxel.rect(mx - 1, my - 1, 3, 2, C["metal2"])
+        cx, cy = iso.plan(px + 2, py + 6, 13)
+        pyxel.rect(cx - 1, cy - 2, 2, 2, C["lime" if (f // 15) % 2 else "gold"])
+        hx, hy = iso.plan(px - 1, py, 27)
+        if (f // 4) % 2:
+            pyxel.line(hx - 7, hy, hx - 5, hy - 2, C["white0"])
+            pyxel.line(hx + 5, hy - 2, hx + 7, hy, C["white0"])
+    elif kind == "stove":  # ストーブ: 石がじんわり赤くなり、火がゆらぐ
+        _, stove, sx0, sy0 = spot
+        top = {"electric": 15, "wood": 13, "stone": 19}.get(stove)
+        if stove == "gas":
+            pyxel.rect(*iso.plan(sx0 + 9, sy0 + 3, 7), 3, 3, C["water3" if (f // 5) % 3 else "water2"])
+            return
+        for i in range(4):  # 石のすきまの赤い火（ゆっくり点いたり消えたり）
+            if (f // 12 + i * 3) % 5 < 2:
+                ex, ey = iso.plan(sx0 + 2 + (i * 3) % 7, sy0 + 2 + (i * 5) % 7, top)
+                pyxel.pset(ex, ey, C["fire1" if (f // 6 + i) % 2 else "fire0"])
+        if stove == "wood":
+            fx, fy = iso.plan(sx0 + 9, sy0 + 3, 5)
+            pyxel.rect(fx, fy - 1, 4, 3, C["fire0"])
+            pyxel.pset(fx + (f // 4) % 3, fy - (f // 7) % 2, C["glow"])
+            pyxel.pset(fx + 1 + (f // 5) % 2, fy + 1, C["fire1"])
+        elif stove == "electric":
+            pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 6), 2, 2, C["red" if (f // 20) % 3 else "fire1"])
+
+
 def live(iso, game, floor):
     """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
     f = pyxel.frame_count
+    for spot in iso.live:
+        _live_spot(iso, spot, f)
     for d in getattr(game, "decor", ()):
         if d["kind"] == "fan" and d["floor"] == floor:
             top, bottom = c.ZONES[d["side"]]
