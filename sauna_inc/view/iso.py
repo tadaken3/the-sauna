@@ -2579,6 +2579,27 @@ def _master_live(iso, game, fac, f):
         pyxel.pset(sx - 6, sy - 18 + (f // 5) % 4, C["water3"])
 
 
+def _locker_doors(iso, fac):
+    """更衣室: 着替えている客の前のロッカーが、とびらを開けている（絵だけ）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    fy, left = y0 + 8, x0 + 8                    # ロッカーの手前の面と、2 つ目の列のはじまり（_locker と同じ割りつけ）
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use":
+            continue
+        mid = fac.spots[i][0] + c.SPRITE + 2     # 客の体に隠れないように、となりの列（手の届くところ）を開ける
+        a = x0 + 4 if mid < left else left + 5 * int((mid - left) // 5)
+        a = max(x0 + 4, min(a, x1 - 8))
+        b = min(a + (4 if a < left else 5), x1 - 3)
+        z0 = 10                                  # 上の段（下の段は、客とベンチのかげになる）
+        iso.quad(iso.plan(a + 0.5, fy, z0 + 1), iso.plan(b - 0.5, fy, z0 + 1),
+                 iso.plan(b - 0.5, fy, z0 + 9), iso.plan(a + 0.5, fy, z0 + 9), C["line"])   # 開いた口（中は暗い）
+        hook = iso.plan((a + b) / 2, fy, z0 + 5)
+        pyxel.rect(hook[0] - 1, hook[1] - 1, 2, 3, C[("towel1", "towel2", "red")[i % 3]])     # 中にかけた服
+        iso.quad(iso.plan(a + 0.5, fy, z0 + 1), iso.plan(a + 0.5, fy + 4, z0 + 1),
+                 iso.plan(a + 0.5, fy + 4, z0 + 9), iso.plan(a + 0.5, fy, z0 + 9), C["tile2"])  # 手前に開いたとびら（客の側にちょうつがい）
+        pyxel.line(*iso.plan(a + 0.5, fy + 4, z0 + 1), *iso.plan(a + 0.5, fy + 4, z0 + 9), C["metal1"])
+
+
 def live(iso, game, floor):
     """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
     f = pyxel.frame_count
@@ -2595,6 +2616,8 @@ def live(iso, game, floor):
         if fac.floor != floor:
             continue
         x0, y0, x1, y1 = room_rect(fac)
+        if fac.kind == "locker":
+            _locker_doors(iso, fac)
         if fac.kind == "indoor_rest":
             fx, fy = iso.plan(x1 - 5, y0 + 6)
             _fan_spin(fx, fy - 14, 3, f + fac.id * 5)
