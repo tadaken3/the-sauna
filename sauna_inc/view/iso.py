@@ -644,16 +644,28 @@ def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
         pyxel.rect(sx - 8, sy - 15 + oy, 17, 5, ink)
         pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, bg)
         pyxel.rect(sx - 1, sy - 14 + oy, 3, 3, fg)
-    else:  # タオル回し: 頭の上で、ぐるぐる回す
-        a = f / 3
-        cx, cy = sx + 2 + round(9 * math.cos(a)), sy - 31 + round(3 * math.sin(a))
-        pyxel.line(sx + 5, sy - 14, sx + 3, sy - 26, C["skin0"])
-        pyxel.line(sx + 3, sy - 26, cx, cy, ink)
-        pyxel.rect(cx - 6, cy - 4, 12, 7, ink)
-        pyxel.rect(cx - 5, cy - 3, 10, 5, bg)
-        pyxel.line(cx - 5, cy - 3, cx - 5, cy + 1, fg)      # 両はしの線と、まん中のマーク
-        pyxel.line(cx + 4, cy - 3, cx + 4, cy + 1, fg)
-        pyxel.rect(cx - 1, cy - 2, 2, 3, fg)
+    else:  # タオル回し: 大きなタオルの下の辺を両手で持って、頭の上で大きくはためかせる
+        rows, base = 13, sy - 30
+
+        def row(r):  # その段の (左, 右): 上の段ほど大きく左右にたなびき、まん中がふくらむ
+            r = max(0, min(rows - 1, r))
+            o = round(6 * math.sin(f / 5 + r * 0.3) * r / (rows - 1))
+            half = 10 + round(2 * math.sin(math.pi * r / (rows - 1)))
+            return sx - half + o, sx + half + o
+
+        for d in (-1, 1):  # 両うでを、まっすぐ上へ
+            pyxel.line(sx + 5 * d, sy - 15, sx + 9 * d, base + 1, C["skin0"])
+            pyxel.line(sx + 6 * d, sy - 15, sx + 10 * d, base + 1, C["skin0"])
+        for r in range(-1, rows + 1):  # ふち取り
+            a, b = row(r)
+            pyxel.line(a - 1, base - r, b + 1, base - r, ink)
+        for r in range(rows):
+            a, b = row(r)
+            pyxel.line(a, base - r, b, base - r, bg)
+        a, b = row(0)
+        pyxel.line(a, base, b, base, fg)                     # 下の辺の線
+        a, b = row(4)
+        pyxel.rect((a + b) // 2 - 1, base - 5, 3, 2, fg)     # 小さなマーク
 
 
 # =========================================================================
