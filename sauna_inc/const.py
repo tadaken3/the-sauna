@@ -261,6 +261,7 @@ STYLES = {
 }
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
     "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
+    "theater": ("ladle", "move"),  # サウナシアター: 熱波師の流儀と技だけ（木や音は、名物のつくりのまま）
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
     "rest": ("chair", "view"), "indoor_rest": ("chair",),
 }

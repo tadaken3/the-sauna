@@ -36,6 +36,7 @@ class Iso:
         self.ox = screen_w // 2 - round((gw - GD) * TW / 2) if ox is None else ox
         self.oy, self.tw, self.th = oy, tw, th
         self.live = []  # 動くものの置き場所の控え（draw_building が書き、live が毎フレーム読む）
+        self.animated = False  # live を毎フレーム呼ぶ画面か（お店の画面）。False なら、熱波師は止まった絵で描く（思い出など）
 
     # --- 座標 ---------------------------------------------------------
     def p(self, x, y, z=0):
@@ -584,7 +585,7 @@ def master_portrait(x, y, who, u=3, look=None):
         box(7, 9, 2, 1, "line")                           # 口
 
 
-def _master(sx, sy, move, who=None):
+def _master(sx, sy, move, who=None, prop=True):
     """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。who: 名前のある人の見た目。"""
     staff(sx, sy)
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
@@ -611,6 +612,8 @@ def _master(sx, sy, move, who=None):
             pyxel.rect(sx - 4, sy - 16, 9, 2, C[band])
         pyxel.pset(sx - 1, sy - 19, C["line"])
         pyxel.pset(sx + 2, sy - 19, C["line"])
+    if not prop:
+        return
     if move == "fan":  # 大うちわ
         pyxel.line(sx + 6, sy - 14, sx + 9, sy - 26, C["cedar0"])
         pyxel.circ(sx + 10, sy - 29, 5, C["fire1"])
@@ -1463,9 +1466,9 @@ def _theater(o, game, fac, w, d, font):
     pyxel.elli(top[0] - 12, top[1] - 3, 25, 9, C["metal1"])
     pyxel.elli(top[0] - 12, top[1] - 5, 25, 9, C["metal2"])
     pyxel.rect(top[0] - 1, top[1] + 4, 3, 3, C["metal0"])
-    if getattr(game, "staff", {}).get("aufguss"):  # 熱波師（塔のわきでタオルをふる）
+    if getattr(game, "staff", {}).get("aufguss") and not o.b.animated:  # 熱波師（塔のわき。動く画面では live が描く）
         m = p(cx - 1.7, cy + 0.2, 0)
-        _master(m[0], m[1], "towel", game.staff["aufguss"].get("nick"))
+        _master(m[0], m[1], _style(game, fac).get("move", "towel"), game.staff["aufguss"].get("nick"))
     o.box(w - 0.9, 2.85, w - 0.2, 3.5, 0, 9, C["metal1"], C["metal0"], C["metal0"], C["metal2"])  # ウーハー
     o.box(0, d, w + 0.15, d + 0.15, 0, 6, C["cap"], C["wall1"], C["wall0"])  # 手前と右の低い壁（切り口）
     o.box(w, 0, w + 0.15, d, 0, 6, C["cap"], C["wall1"], C["wall0"])
@@ -1740,7 +1743,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[edge])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
-    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss"):  # 熱波師（ストーブの前でタオルをかかげる）
+    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated:  # 熱波師（動く画面では live が描く）
         _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"),
                 game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
@@ -2412,6 +2415,67 @@ def _live_spot(iso, spot, f):
             pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 6), 2, 2, C["red" if (f // 20) % 3 else "fire1"])
 
 
+MASTER_WALK, MASTER_AFTER = 40, 30  # 熱波師: 入ってくる・出ていくのにかけるフレーム、終わってから汗をぬぐうフレーム
+
+
+def loyly_cycle(game):
+    """蒸気の見せ場の間隔（フレーム）。ロウリュの回数が「なし」なら None。"""
+    return LOYLY_CYCLES.get(getattr(game, "loyly", 0))
+
+
+def _master_stage(fac):
+    """熱波師が立つ場所と、ストーブのある向き（平面図の px）。"""
+    x0, y0, x1, y1 = room_rect(fac)
+    if fac.kind == "theater":
+        cx, cy = fa.THEATER_STOVE
+        return (fac.x + cx - 1.7) * c.CELL, (cy + 0.2) * c.CELL
+    return x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3
+
+
+def _master_live(iso, game, fac, f):
+    """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
+    who = game.staff["aufguss"].get("nick")
+    move = _style(game, fac).get("move", "towel")
+    cyc = loyly_cycle(game)
+    tx, ty = _master_stage(fac)
+    if cyc is None:  # ロウリュなし: ストーブの前で、手を休めて立っている
+        sx, sy = iso.plan(tx, ty)
+        _master(sx, sy, move, who, prop=False)
+        return
+    k = (f + fac.id * 97) % cyc
+    dx, dy = fac.inside_door
+    dx, dy = dx + c.SPRITE / 2, dy + c.SPRITE - 1
+    out0 = LOYLY_BURST + MASTER_AFTER
+    if k >= cyc - MASTER_WALK:      # 入ってくる（桶を下げて、とことこ）
+        t0 = (k - (cyc - MASTER_WALK)) / MASTER_WALK
+    elif k < out0:                  # 出番
+        t0 = 1.0
+    elif k < out0 + MASTER_WALK:    # 出ていく
+        t0 = 1 - (k - out0) / MASTER_WALK
+    else:                           # 休けい中（部屋にいない）
+        return
+    sx, sy = iso.plan(dx + (tx - dx) * t0, dy + (ty - dy) * t0)
+    if t0 < 1:
+        sy -= (f // 4) % 2
+        _master(sx, sy, move, who, prop=False)
+        pyxel.rect(sx + 6, sy - 9, 4, 4, C["cedar3"])       # 桶
+        pyxel.line(sx + 6, sy - 10, sx + 9, sy - 10, C["cedar0"])
+    elif k < 24:                    # ひしゃくで水をかける
+        _master(sx, sy, move, who, prop=False)
+        pyxel.line(sx + 6, sy - 13, sx + 12, sy - 16 + (k // 6) % 2 * 3, C["cedar0"])
+        pyxel.rect(sx + 12, sy - 17 + (k // 6) % 2 * 3, 3, 2, C["cedar3"])
+        for i in range(3):
+            pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
+    elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who)
+    else:                           # 汗をぬぐって、おじぎ
+        bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
+        _master(sx, sy + bow, move, who, prop=False)
+        pyxel.rect(sx - 3, sy - 23 + bow, 7, 2, C["towel0"])
+        pyxel.pset(sx + 6, sy - 20 + (f // 4) % 4, C["water3"])
+        pyxel.pset(sx - 6, sy - 18 + (f // 5) % 4, C["water3"])
+
+
 def live(iso, game, floor):
     """毎フレーム動かす演出（絵だけ。効き目はない）: 扇風機の羽根、12 分計の針、清掃スタッフのマット交換。"""
     f = pyxel.frame_count
@@ -2435,6 +2499,9 @@ def live(iso, game, floor):
             _timer(iso, fac, x0, y0, x1, y1)
         if clean and "mat" in items and fac.kind in c.ITEMS["mat"]["rooms"]:
             _mat_change(iso, fac, f)
+        if fac.kind in fa.LOYLY_KINDS and getattr(game, "staff", {}).get("aufguss") and (
+                fac.kind == "theater" or c.STOVE[fac.stove]["loyly"] > 0):
+            _master_live(iso, game, fac, f)
 
 
 def steam(iso, game, floor):
@@ -2459,7 +2526,9 @@ def steam(iso, game, floor):
             continue
         if fac.kind == "theater" and fac.floor == floor:  # オートロウリュ: 天井の円盤から塔へ水が落ちて、蒸気が立つ
             cx, cy = fa.THEATER_STOVE
-            k = (f + fac.id * 97) % LOYLY_CYCLES[2]   # 12 秒ごと: 水が落ちる（2 秒）→ 蒸気が立つ（5 秒）→ 静か
+            master = getattr(game, "staff", {}).get("aufguss")
+            cyc = (loyly_cycle(game) if master else None) or LOYLY_CYCLES[2]  # 熱波師がいれば、ロウリュの回数の間隔で
+            k = (f + fac.id * 97) % cyc                # 水が落ちる（2 秒）→ 蒸気が立つ（6 秒）→ 静か
             top = iso.p(fac.x + cx, cy, THEATER_H + 26)
             if k < 60:
                 for i in range(11):
@@ -2478,6 +2547,10 @@ def steam(iso, game, floor):
                     px, py = sx + 6 * math.sin(i * 2.1 + f / 14), sy - 6 - 26 * t0 - (i % 3) * 3
                     pyxel.circ(px, py, r, C["stone2"])
                     pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
+                if master and 30 < k < LOYLY_BURST:    # 熱波の風（熱波師から客席へ）
+                    for i in range(4):
+                        wx, wy = sx - 14 - ((f * 3 + i * 9) % 30), sy + 22 + i * 4
+                        pyxel.line(wx, wy, wx - 6, wy + 2, C["towel0"])
             continue
         if fac.kind != "loyly" or fac.floor != floor:
             continue

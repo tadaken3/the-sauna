@@ -858,7 +858,7 @@ class Manage:
         kinds = g.world.kinds()
         used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
-                "loyly": "loyly" in kinds and bool(g.staff["aufguss"])}
+                "loyly": bool(g.loyly_room() and g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):
             y = TOP + row * ROW_H
             minus, plus = self._stepper(row)

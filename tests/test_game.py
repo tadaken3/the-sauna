@@ -4205,6 +4205,23 @@ def test_theater_runs_auto_loyly_without_a_master():
     assert Game.from_dict(game.to_dict()) is not None
 
 
+def test_theater_hosts_aufguss_like_a_loyly_room():
+    """サウナシアターは、ロウリュサウナと同じ扱い: 熱波師のファンがふえ、流儀と技をえらべる。"""
+    game = Game(1, "tokyo")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    assert game.loyly_room() is None and game._fans_gain() is None
+    rid = game.build("theater", 0, game.width, "hall")
+    fac = game.world.by_id[rid]
+    assert game.loyly_room()["id"] == rid and game.style_parts(rid) == ("ladle", "move")
+    assert game._fans_gain() is None  # 熱波師がいなければ、ファンはふえない
+    game.staff["aufguss"] = game._new_staff(3, 300_000, None)
+    assert game._fans_gain() > 0
+    assert game.warm_quality(fac) > (fac.quality + const.STOVE["stone"]["quality"]) * (1 + const.THEATER_LOYLY)
+    assert Game.from_dict(game.to_dict()).style_parts(rid) == ("ladle", "move")
+
+
 def test_pier_swims_in_the_lake_without_a_chiller():
     game = Game(1, "mountain")
     game.funds = 10 ** 9

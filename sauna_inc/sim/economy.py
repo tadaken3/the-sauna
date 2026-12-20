@@ -62,7 +62,7 @@ def monthly_costs(game):
     attendants = c.ATTENDANTS_PER_ROOM * sum(r["kind"] != "locker" for r in game.rooms)
     wages += round(monthly_wage(game.stage["wage"], game.hours) * attendants)
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
-    if "loyly" in game.kinds and game.staff["aufguss"]:
+    if game.loyly_room() and game.staff["aufguss"]:
         supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
     supplies += c.SALT_COST * sum(r["kind"] == "salt" for r in game.rooms)  # 塩サウナの塩
     storage = game.goods_storage()  # グッズの保管代

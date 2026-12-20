@@ -156,6 +156,7 @@ class MainView:
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
         self.iso = isov.Iso(screen_w, gw=game.full_width)
+        self.iso.animated = True
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
@@ -1288,6 +1289,7 @@ class MainView:
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
             self.iso = isov.Iso(self.screen_w, gw=g.full_width)
+            self.iso.animated = True
             self.scene_key = None
         lake_h = self._bg_lake()
         bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox, lake_h)

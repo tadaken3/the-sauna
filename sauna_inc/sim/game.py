@@ -321,7 +321,7 @@ class Game:
             out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span)) + icy))
         if any(r.get("stove") in ("wood", "stone") for r in self.rooms):
             out.append(("stove", 0, k["stove"]))
-        if "loyly" in self.kinds and self.staff["aufguss"]:
+        if self.loyly_room() and self.staff["aufguss"]:
             out.append(("loyly", 0, k["loyly"] * self.loyly / (len(const.LOYLY_BONUS) - 1)))
             out.append(("fans", int(self.fans), k["fans"] * min(1.0, self.fans / const.FANS["star"])))
         if self.rules["silent"]:
@@ -771,6 +771,14 @@ class Game:
                 ticks *= const.TRAIT["quick"]
         return max(1, round(ticks))
 
+    def loyly_room(self):
+        """熱波師がアウフグースをする部屋（ロウリュサウナ。なければサウナシアター）。どちらもなければ None。"""
+        for kind in fa.LOYLY_KINDS:
+            room = next((r for r in self.rooms if r["kind"] == kind), None)
+            if room is not None:
+                return room
+        return None
+
     def loyly_bonus(self):
         """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
         power = const.TRAIT["power"] if self.trait("aufguss") == "power" else 1.0
@@ -879,8 +887,8 @@ class Game:
         return bool(self.staff["aufguss"]) and self.fans >= const.FANS["star"]
 
     def _fans_gain(self):
-        """熱波師のファンが 1 か月にふえる数。熱波師かロウリュサウナがなければ None。"""
-        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        """熱波師のファンが 1 か月にふえる数。熱波師か、アウフグースをする部屋がなければ None。"""
+        loyly = self.loyly_room()
         if not self.staff["aufguss"] or loyly is None:
             return None
         move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
@@ -894,7 +902,7 @@ class Game:
 
     def fans_tips(self):
         """ファンをもっとふやせる手: loyly（ロウリュの回数）・train（研修）・move（技）。もう打ってある手は出さない。"""
-        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        loyly = self.loyly_room()
         if not self.staff["aufguss"] or loyly is None:
             return []
         tips = []

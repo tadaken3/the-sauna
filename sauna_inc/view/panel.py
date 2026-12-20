@@ -726,7 +726,7 @@ class Panel:
             stove = room["stove"]
             chips += [("thermo", f"{room['temp']}℃", "main"),
                       ("warm", t.STOVE_NAMES[stove] if stove == "boiler" else t.STATUS_STOVE.format(name=t.STOVE_NAMES[stove]), "main")]
-            if kind == "loyly":
+            if kind in fa.LOYLY_KINDS:
                 minutes = c.LOYLY_MINUTES[g.loyly]
                 chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
             chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
