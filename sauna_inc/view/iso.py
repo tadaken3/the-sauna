@@ -2450,21 +2450,33 @@ def _master_home(game, fac):
 
 
 def _aufguss_turn(game, f):
-    """いまの出番: (部屋の id, 始まってからのフレーム数, だれか = 0 か 1)。熱波師は 1 回に 1 部屋だけ。出番がなければ None。"""
+    """いまの出番: (始まってからのフレーム数, {部屋の id: だれか = 0 か 1})。1 人は 1 回に 1 部屋だけ。出番がなければ None。
+
+    1 人なら、部屋を順にまわる。2 人で部屋が 1 つなら、出番の分け方どおりに交代で（4:2 なら 3 回に 1 回が 2 人目）。
+    2 人で部屋が 2 つ以上なら、別々の部屋に同時に出る（4:2 なら、出番の少ないほうは 2 回に 1 回だけ）。
+    """
     cyc, rooms = aufguss_cycle(game), _master_rooms(game)
     if cyc is None or not rooms:
         return None
-    order = (0,)
-    if game.staff.get("aufguss2"):  # 2 人いれば、出番の分け方どおりに交代で（4:2 なら 3 回に 1 回が 2 人目）
-        order = {(4, 2): (0, 0, 1), (3, 3): (0, 1), (2, 4): (0, 1, 1)}[c.MASTER_SHARES[getattr(game, "share", 1)]]
     n = (f + MASTER_WALK) // cyc  # 入ってくるところから、次の出番
-    return rooms[(n // len(order)) % len(rooms)].id, f % cyc, order[n % len(order)]
+    if not game.staff.get("aufguss2"):
+        return f % cyc, {rooms[n % len(rooms)].id: 0}
+    a, b = c.MASTER_SHARES[getattr(game, "share", 1)]
+    if len(rooms) == 1:
+        order = (0, 1) if a == b else ((0, 0, 1) if a > b else (0, 1, 1))
+        return f % cyc, {rooms[0].id: order[n % len(order)]}
+    cast = {}
+    if a >= b or n % 2 == 0:
+        cast[rooms[n % len(rooms)].id] = 0
+    if b >= a or n % 2 == 0:
+        cast[rooms[(n + 1) % len(rooms)].id] = 1
+    return f % cyc, cast
 
 
 def _aufguss_k(game, fac, f):
     """その部屋で、熱波師の出番が始まってからのフレーム数。その部屋の出番でなければ None。"""
     turn = _aufguss_turn(game, f)
-    return turn[1] if turn and turn[0] == fac.id else None
+    return turn[0] if turn and fac.id in turn[1] else None
 
 
 def _master_stage(fac):
@@ -2487,10 +2499,10 @@ def _master_live(iso, game, fac, f):
             sx, sy = iso.plan(tx, ty)
             _master(sx, sy, move, who, prop=False)
         return
-    room, k, second = _aufguss_turn(game, f)
-    if room != fac.id:  # この回は、ほかの部屋に出ている
+    k, cast = _aufguss_turn(game, f)
+    if fac.id not in cast:  # この回は、ほかの部屋に出ている
         return
-    if second:
+    if cast[fac.id]:
         who = game.staff["aufguss2"].get("nick")
     dx, dy = fac.inside_door
     dx, dy = dx + c.SPRITE / 2, dy + c.SPRITE - 1
