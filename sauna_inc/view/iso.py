@@ -2512,6 +2512,12 @@ def _master_stage(fac):
     return x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3
 
 
+def _shop_towel(game):
+    """熱波師のタオルの色: グッズのタオルを作った店（在庫がある・売れたことがある）は店の色、なければ白（None）。"""
+    made = getattr(game, "stock", {}).get("towel", 0) or getattr(game, "goods_total", {}).get("towel", 0)
+    return brand_colors(game) if made else None
+
+
 def _master_live(iso, game, fac, f):
     """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
     move = _style(game, fac).get("move", "towel")
@@ -2552,7 +2558,7 @@ def _master_live(iso, game, fac, f):
         for i in range(3):
             pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
     elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
-        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f, brand=brand_colors(game))
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f, brand=_shop_towel(game))
     else:                           # 汗をぬぐって、おじぎ
         bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
         _master(sx, sy + bow, move, who, prop=False)
