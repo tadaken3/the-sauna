@@ -247,7 +247,7 @@ def do(game, action):
                 return False
         return game.expand(room_id, "w")
     if kind == "loyly":
-        game.loyly = action[1]
+        game.loyly = game.aufguss = action[1]
         return True
     if kind == "style":
         return game.set_style(first_room(game, action[1])["id"], action[2], action[3])

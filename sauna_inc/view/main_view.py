@@ -156,6 +156,7 @@ class MainView:
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
         self.iso = isov.Iso(screen_w, gw=game.full_width)
+        self.iso.animated = True
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
@@ -530,6 +531,12 @@ class MainView:
                 name = t.master_name(self.game.staff["aufguss"])
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
                 self.flash(fmt.format(name=name, n=amount), 150, "good")
+            elif kind == "master_up":  # 熱波師のレベルが上がった（出番の経験か、研修）。覚えた流儀と技も
+                s = self.game.staff[c.MASTER_SEATS[x]]  # x: 何人目か
+                if s:
+                    learned = "・".join(t.STYLE_NAMES[part][key] for part, key in self.game.master_learned(amount))
+                    fmt = t.MSG_MASTER_UP_LEARN if learned else t.MSG_MASTER_UP
+                    self.flash(fmt.format(name=t.master_name(s), n=amount, learned=learned), 180, "good")
             elif kind == "fans_stuck":
                 tips = "・".join(t.FANS_TIPS[k] for k in self.game.fans_tips())
                 self.flash(t.MSG_FANS_STUCK.format(n=amount, tips=tips), 180)
@@ -1288,6 +1295,7 @@ class MainView:
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
             self.iso = isov.Iso(self.screen_w, gw=g.full_width)
+            self.iso.animated = True
             self.scene_key = None
         lake_h = self._bg_lake()
         bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox, lake_h)

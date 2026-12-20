@@ -93,6 +93,7 @@ BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WATER_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "water")  # 水風呂・シングル・湖の桟橋
 WARM_KINDS = ("theater", "loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
 MILD_KINDS = tuple(k for k, f in FACILITIES.items() if "fixed_temp" in f)  # 低温のサウナ（スチーム・塩）
+LOYLY_KINDS = ("loyly", "theater")  # 熱波師がアウフグースをする部屋（ロウリュの回数・ファン・流儀と技が効く）
 CONVERT = {"sauna": "loyly"}  # 改修: ドライサウナ → ロウリュサウナ（広さ・グレード・こだわりはそのまま）
 # 大浴場の湯ぶね: ((左, 奥, 右, 手前。部屋の左奥からのマス), 入れる人数)。絵（view/iso.py）と同じ場所
 GRAND_BATH_TUBS = (((0.3, 0.3, 4.7, 2.5), 11), ((4.9, 0.3, 6.7, 2.5), 4), ((0.3, 5.3, 2.5, 7.6), 5))

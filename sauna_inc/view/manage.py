@@ -17,7 +17,7 @@ from view.layout import hit
 from view.palette import C
 
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
-                 "loyly": "ladle"}
+                 "loyly": "ladle", "aufguss": "guest"}
 
 TAB_WIDTHS = (44, 26, 26, 38, 26, 38, 26)  # 料金・温度 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
 TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "brand"}  # 目標を進めると開くタブ（sim/goals.FEATURES）
@@ -48,6 +48,7 @@ class Manage:
         self.contact_result = None    # 「お問い合わせ」を押した結果（開けた True / だめ False。MainView が見て知らせる）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
+        self.masters = False          # 熱波師 2 人の画面（スタッフのタブ）
         self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
         self.goods_view = None        # 大きな見本を出しているグッズ（見本をタップで開く。どこかをタップで閉じる）
@@ -58,6 +59,7 @@ class Manage:
 
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
+        self.masters = False
         self.guests, self.goods_view = False, None
 
     def open_sameshi(self):
@@ -93,7 +95,12 @@ class Manage:
         x, y = self.lay.ox, TOP + row * STAFF_ROW_H
         return {"minus": (x + 100, y + 4, 16, 18), "plus": (x + 162, y + 4, 16, 18),
                 "train": (x + 182, y + 1, 42, 24), "fire": (x + 228, y + 1, 26, 24),
-                "hire": (x + 182, y + 1, 72, 24)}
+                "hire": (x + 182, y + 1, 72, 24), "masters": (x + 3, y, 38, 13)}
+
+    def _masters_buttons(self):
+        """熱波師 2 人の画面: もどる と、出番の分け方の [−] [＋]。人の行は _staff_buttons(1)・(2)。"""
+        x, y = self.lay.ox, TOP + 3 * STAFF_ROW_H
+        return {"back": (x + 206, TOP + 1, 48, 15), "minus": (x + 60, y + 4, 16, 18), "plus": (x + 162, y + 4, 16, 18)}
 
     def _pick_buttons(self):
         """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
@@ -123,6 +130,7 @@ class Manage:
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
                 self.tab, self.armed, self.pick, self.goods, self.meal = i, None, None, False, None
+                self.masters = False
                 self.guests = False
                 self.fresh.discard(feature)
                 return
@@ -719,7 +727,7 @@ class Manage:
         game = self.game
         if self.pick:  # 応募者をえらぶ画面
             b = self._pick_buttons()
-            cands = game.candidates.get(self.pick) or []
+            cands = game.applicants(self.pick)
             if hit(b["back"], px, py) or game.staff[self.pick] or not cands:
                 self.pick = None
                 return
@@ -738,12 +746,28 @@ class Manage:
                 if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
                     self.pick = None
             return
-        for row, role in enumerate(c.STAFF_ROLES):
+        if self.masters:  # 熱波師 2 人の画面
+            b = self._masters_buttons()
+            if hit(b["back"], px, py) or not game.staff["aufguss"]:
+                self.masters, self.armed = False, None
+                return
+            if game.staff["aufguss2"]:
+                if hit(b["minus"], px, py):
+                    game.change_share(-1)
+                elif hit(b["plus"], px, py):
+                    game.change_share(1)
+            rows = tuple(enumerate(c.MASTER_SEATS, 1))
+        else:
+            rows = tuple(enumerate(c.STAFF_ROLES))
+        for row, role in rows:
             b = self._staff_buttons(row)
             if not game.staff[role]:
-                if hit(b["hire"], px, py) and game.candidates.get(role) and game.can_recruit(role):
+                if hit(b["hire"], px, py) and game.applicants(role) and game.can_recruit(role):
                     self.pick, self.armed = role, None  # 応募者の特徴を見て、えらぶ
                 continue
+            if role == "aufguss" and not self.masters and hit(b["masters"], px, py):
+                self.masters, self.armed = True, None
+                return
             if hit(b["minus"], px, py):
                 game.change_wage(role, -1)
             elif hit(b["plus"], px, py):
@@ -761,7 +785,8 @@ class Manage:
                 if self.armed != (action, role):
                     self.armed = (action, role)
                     if action == "fire" and role == "aufguss" and int(game.fans):  # 失うものを、決める前に見せる
-                        self.flash(t.MSG_FIRE_MASTER.format(n=int(game.fans)))
+                        fmt = t.MSG_FIRE_MASTER_NEXT if game.staff["aufguss2"] else t.MSG_FIRE_MASTER
+                        self.flash(fmt.format(n=int(game.fans), name=t.master_name(game.staff["aufguss2"])))
                     return
                 self.armed = None
                 game.train(role) if action == "train" else game.fire(role)
@@ -851,6 +876,9 @@ class Manage:
         if name == "loyly":
             minutes = c.LOYLY_MINUTES[g.loyly]
             return t.FMT_LOYLY.format(v=minutes) if minutes else t.LOYLY_OFF
+        if name == "aufguss":
+            times = c.AUFGUSS_TIMES[g.aufguss]
+            return t.FMT_AUFGUSS.format(v=times) if times else t.LOYLY_OFF
         return t.FMT_TEMP.format(v=getattr(g, name))
 
     def _draw_settings(self):
@@ -858,7 +886,7 @@ class Manage:
         kinds = g.world.kinds()
         used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
-                "loyly": "loyly" in kinds and bool(g.staff["aufguss"])}
+                "loyly": g.auto_loyly_room(), "aufguss": bool(g.loyly_room() and g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):
             y = TOP + row * ROW_H
             minus, plus = self._stepper(row)
@@ -872,6 +900,12 @@ class Manage:
         demand = g.demand()
         main = max(demand, key=demand.get)  # いちばん多い客層が納得する額を目安に出す
         self._text(ox + 218, TOP + 3, t.FAIR_HINT.format(v=round(g.fair_price(main))), c.LBLUE)
+        if used["aufguss"]:  # 熱波師の育ち方: いまの回数で、次のレベルまであと何か月か
+            row = [name for name, _ in t.SETTINGS].index("aufguss")
+            left = g.master_months_left()
+            tired = g.master_tired() > 0
+            hint = t.AUFGUSS_TIRED if tired else (t.AUFGUSS_NEXT.format(n=left) if left else "")
+            self._text(ox + 218, TOP + row * ROW_H + 3, hint, c.PINK if tired else c.LBLUE)
 
         y = TOP + len(t.SETTINGS) * ROW_H + 4
         pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.DBLUE)
@@ -970,19 +1004,20 @@ class Manage:
         """応募者をえらぶ画面: 1 人ずつの札に、特徴・腕・希望の時給・効き目。"""
         g, ox = self.game, self.lay.ox
         b = self._pick_buttons()
-        self._text(ox + 6, TOP + 3, t.STAFF_PICK_TITLE.format(role=t.ROLES[self.pick]), c.WHITE)
+        role = "aufguss" if self.pick in c.MASTER_SEATS else self.pick
+        self._text(ox + 6, TOP + 3, t.STAFF_PICK_TITLE.format(role=t.ROLES[role]), c.WHITE)
         self._button(b["back"], t.BTN_BACK)
         if goals.is_open(g, "ads"):  # 気に入らなければ、求人広告で入れかえられる（宣伝が開いてから）
             armed = self.armed == ("jobs", self.pick)
             label = t.BTN_AGAIN if armed else t.BTN_JOBS_AD.format(cost=t.yen_short(g.ad_cost("jobs")))
             self._button(b["jobs"], label, g.can_run_ad("jobs"), armed)
-        for i, cand in enumerate(g.candidates.get(self.pick) or []):
+        for i, cand in enumerate(g.applicants(self.pick)):
             x, y, w, h = b["cards"][i]
             uikit.panel((x, y, w, h), shadow=False)
             name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
             who = cand.get("who")
             monthly = t.STAFF_MONTHLY.format(v=t.yen(g.staff_monthly(cand["ask"])))  # 雇うと毎月いくらかかるか
-            if who is not None and self.pick != "aufguss":  # 受付・清掃・調理: 名前と顔、腕と時給、特徴
+            if who is not None and self.pick not in c.MASTER_SEATS:  # 受付・清掃・調理: 名前と顔、腕と時給、特徴
                 isov.staff_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, self.pick, who)
                 self._text(x + 6, y + 4, t.staff_name(self.pick, who), c.YELLOW)
                 self._text(x + 6, y + 16, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
@@ -1005,19 +1040,31 @@ class Manage:
 
     def _draw_staff(self):
         g, ox = self.game, self.lay.ox
-        if self.pick and (g.staff[self.pick] or not g.candidates.get(self.pick)):
+        if self.pick and (g.staff[self.pick] or not g.applicants(self.pick)):
             self.pick = None  # 月が変わって応募者がいなくなった
         if self.pick:
             return self._draw_pick()
-        for row, role in enumerate(c.STAFF_ROLES):
+        if self.masters and not g.staff["aufguss"]:
+            self.masters = False  # 熱波師がいなくなった
+        if self.masters:
+            self._draw_masters()
+            rows = tuple(enumerate(c.MASTER_SEATS, 1))
+        else:
+            rows = tuple(enumerate(c.STAFF_ROLES))
+        for row, role in rows:
             y = TOP + row * STAFF_ROW_H
             b = self._staff_buttons(row)
             s = g.staff[role]
             if row:
                 pyxel.line(ox + 4, y - 1, ox + c.CORE_W - 5, y - 1, c.NAVY)
-            self._text(ox + 6, y + 2, t.ROLES[role], c.WHITE)
+            if self.masters:
+                self._text(ox + 6, y + 2, t.MASTER_SEATS[row - 1], c.WHITE)
+            elif role == "aufguss" and s:  # 熱波師の札: タップで 2 人の画面へ
+                self._button(b["masters"], t.BTN_MASTERS_2 if g.staff["aufguss2"] else t.BTN_MASTERS)
+            else:
+                self._text(ox + 6, y + 2, t.ROLES[role], c.WHITE)
             if not s:
-                cands = g.candidates.get(role) or []
+                cands = g.applicants(role)
                 self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
                 if not g.can_recruit(role):  # 調理は、食事処が建ってから
                     self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
@@ -1028,7 +1075,7 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                names = "・".join((t.MASTER_NAMES[cd["who"]] if role == "aufguss" else t.staff_name(role, cd["who"]))
+                names = "・".join((t.MASTER_NAMES[cd["who"]] if role in c.MASTER_SEATS else t.staff_name(role, cd["who"]))
                                  if cd.get("who") is not None
                                  else t.TRAITS.get(cd.get("trait"), (t.STAFF_NO_TRAIT,))[0] for cd in cands)
                 self._text(ox + 6, y + 14, t.STAFF_APPLICANTS.format(n=len(cands)), c.LBLUE)
@@ -1036,11 +1083,12 @@ class Manage:
                 self._button(b["hire"], t.BTN_CHOOSE)
                 continue
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
-            if role == "aufguss":  # 熱波師は呼び名も
+            if role in c.MASTER_SEATS:  # 熱波師は呼び名も
                 self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
             elif s.get("nick") is not None:  # 受付・清掃・調理: 応募のときの名前
                 self._text(ox + 62, y + 2, t.staff_name(role, s["nick"]).replace(" ", "")[:6], c.LBLUE)
-            self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
+            resting = self.masters and g.master_rest(role)  # 出番が少なくて休めている熱波師
+            self._text(ox + 6, y + 14, t.MASTERS_REST if resting else t.STAFF_MORALE, c.LIME if resting else c.GRAY)
             m = s["morale"]
             trait = t.TRAITS.get(s.get("trait"))
             uikit.bar((ox + 34, y + 16, 26 if trait else 56, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
@@ -1059,6 +1107,32 @@ class Manage:
                 self._button(b["train"], t.BTN_TRAIN, cost <= g.funds, armed_train,
                              t.BTN_AGAIN if armed_train else t.yen(cost))
             self._button(b["fire"], t.BTN_FIRE, True, armed_fire)
+
+    def _draw_masters(self):
+        """熱波師 2 人の画面: 上に見出しともどる、まん中に 2 人の行、下に出番の分け方。"""
+        g, ox = self.game, self.lay.ox
+        b = self._masters_buttons()
+        self._text(ox + 6, TOP + 3, t.MASTERS_TITLE, c.WHITE)
+        self._text(ox + 6, TOP + 14, t.MASTERS_NOTE, c.GRAY)
+        self._button(b["back"], t.BTN_BACK)
+        y = TOP + 3 * STAFF_ROW_H
+        pyxel.line(ox + 4, y - 1, ox + c.CORE_W - 5, y - 1, c.NAVY)
+        two = bool(g.staff["aufguss2"])
+        self._text(ox + 6, y + 2, t.MASTERS_SHARE, c.WHITE if two else c.GRAY)
+        times = c.AUFGUSS_TIMES[g.aufguss]
+        self._text(ox + 6, y + 14, t.FMT_AUFGUSS.format(v=times) if times else t.STATUS_AUFGUSS_OFF, c.GRAY)
+        if not two:
+            self._text(ox + 60, y + 8, t.MASTERS_SOLO, c.GRAY)
+            return
+        self._button(b["minus"], "-")
+        self._button(b["plus"], "+")
+        self._center((ox + 76, y + 1, 86, 12), t.MASTER_SHARES[g.share], c.YELLOW)
+        shows = [g.master_shows(seat) for seat in c.MASTER_SEATS]
+        self._center((ox + 76, y + 13, 86, 12), t.MASTERS_SHOWS.format(a=round(shows[0]), b=round(shows[1])), c.GRAY)
+        left = [g.master_months_left(seat) for seat in c.MASTER_SEATS]  # 育ち方: 次のレベルまで
+        for i, n in enumerate(left):
+            self._text(ox + 182, y + 2 + i * 12, t.MASTERS_NEXT.format(i=i + 1, n=n) if n else "", c.LBLUE)
+
 
     def _draw_bank(self):
         g, ox = self.game, self.lay.ox

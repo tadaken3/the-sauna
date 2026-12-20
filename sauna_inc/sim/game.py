@@ -58,12 +58,14 @@ class Game:
         self.sauna_temp = const.START_SAUNA_TEMP
         self.water_temp = const.START_WATER_TEMP
         self.bath_temp = const.START_BATH_TEMP
-        self.loyly = const.START_LOYLY        # const.LOYLY_MINUTES の何番目か
+        self.loyly = const.START_LOYLY        # オートロウリュ: const.LOYLY_MINUTES の何番目か
+        self.aufguss = const.START_AUFGUSS    # アウフグース: const.AUFGUSS_TIMES の何番目か
         self.reviews = []        # 直近の口コミ（★の数）
         self.review_keys = []    # 上と同じ順の、一言のキー
         self.sales = dict.fromkeys(SALES_KEYS, 0)  # 今月の売上
         self.history = []        # 過去の月の損益（新しいものが後ろ）
-        self.staff = dict.fromkeys(const.STAFF_ROLES)
+        self.staff = dict.fromkeys(const.STAFF_ROLES + const.MASTER_SEATS[1:])
+        self.share = const.START_SHARE        # 熱波師が 2 人のときの、出番の分け方（const.MASTER_SHARES の何番目か）
         self.staff["front"] = self._new_staff(1, loc.STAGES[location]["wage"])  # 時給
         self.candidates = {}
         self.loan = 0
@@ -288,7 +290,7 @@ class Game:
         if "staff" in spec:  # 求人広告: すぐ全役職に応募が来る
             weights = [a + b for a, b in zip(self.stage["staff"], spec["staff"])]
             for role in const.STAFF_ROLES:
-                if not self.staff[role]:
+                if not self.staff[role] or (role == "aufguss" and not self.staff["aufguss2"]):
                     self.candidates[role] = self._applicants(role, weights, const.CANDIDATES_MAX)
         return True
 
@@ -321,8 +323,8 @@ class Game:
             out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span)) + icy))
         if any(r.get("stove") in ("wood", "stone") for r in self.rooms):
             out.append(("stove", 0, k["stove"]))
-        if "loyly" in self.kinds and self.staff["aufguss"]:
-            out.append(("loyly", 0, k["loyly"] * self.loyly / (len(const.LOYLY_BONUS) - 1)))
+        if self.loyly_room() and self.staff["aufguss"]:
+            out.append(("loyly", 0, k["loyly"] * self.aufguss / (len(const.AUFGUSS_BONUS) - 1)))
             out.append(("fans", int(self.fans), k["fans"] * min(1.0, self.fans / const.FANS["star"])))
         if self.rules["silent"]:
             out.append(("silent", 0, k["silent"]))
@@ -756,6 +758,42 @@ class Game:
         a, b = const.MORALE_PERFORMANCE
         return s["level"] * (a + b * s["morale"] / 100)
 
+    def masters(self):
+        """いる熱波師と、出番の割合 [(席, スタッフ, 割合)]。1 人なら 1.0、2 人なら出番の分け方どおり。"""
+        first, second = (self.staff[seat] for seat in const.MASTER_SEATS)
+        if not first:
+            return []
+        if not second:
+            return [(const.MASTER_SEATS[0], first, 1.0)]
+        a, b = const.MASTER_SHARES[self.share]
+        return [(const.MASTER_SEATS[0], first, a / (a + b)), (const.MASTER_SEATS[1], second, b / (a + b))]
+
+    def master_skill(self):
+        """アウフグースの腕: 出番の割合でならした、熱波師の実力。"""
+        return sum(w * self.skill(seat) for seat, _, w in self.masters())
+
+    def _master_trait(self, name):
+        """熱波師の特徴の効き目（倍率）を、出番の割合でならす。"""
+        return sum(w * (const.TRAIT[name] if s.get("trait") == name else 1.0) for _, s, w in self.masters()) or 1.0
+
+    def master_shows(self, seat):
+        """その熱波師の、1 日の出番の数。"""
+        return next((const.AUFGUSS_TIMES[self.aufguss] * w for st, _, w in self.masters() if st == seat), 0)
+
+    def change_share(self, direction):
+        self.share = max(0, min(len(const.MASTER_SHARES) - 1, self.share + direction))
+
+    def applicants(self, role):
+        """その席に応募している人（2 人目の熱波師は、熱波師の応募者から）。"""
+        return self.candidates.get("aufguss" if role in const.MASTER_SEATS else role) or []
+
+    def _leave(self, role):
+        """その席の人がいなくなる。1 人目の熱波師がいなくなったら、2 人目が看板を継ぐ（ファンは残る）。"""
+        first, second = const.MASTER_SEATS
+        self.staff[role] = None
+        if role == first and self.staff[second]:
+            self.staff[first], self.staff[second] = self.staff[second], None
+
     def trait(self, role):
         """その役職のスタッフの特徴（const.STAFF_TRAITS）。いない・特徴がなければ None。"""
         s = self.staff[role]
@@ -771,17 +809,36 @@ class Game:
                 ticks *= const.TRAIT["quick"]
         return max(1, round(ticks))
 
+    def loyly_room(self):
+        """熱波師がアウフグースをする部屋（ロウリュサウナ。なければサウナシアター）。どちらもなければ None。"""
+        for kind in fa.LOYLY_KINDS:
+            room = next((r for r in self.rooms if r["kind"] == kind), None)
+            if room is not None:
+                return room
+        return None
+
+    def auto_loyly_room(self):
+        """オートロウリュが動く部屋（ロウリュができるストーブのロウリュサウナ）があるか。シアターは自前なので数えない。"""
+        return any(r["kind"] == "loyly" and const.STOVE[r["stove"]]["loyly"] > 0 for r in self.rooms)
+
+    def auto_loyly_bonus(self):
+        """オートロウリュによるサウナの質の上乗せ（熱波師がいなくても付く）。"""
+        return const.AUTO_LOYLY_BONUS[self.loyly]
+
+    def aufguss_bonus(self):
+        """アウフグースによるサウナの質の上乗せ（熱波師がいて、回数が「なし」でないとき）。"""
+        return const.AUFGUSS_BONUS[self.aufguss] * min(1.0, self.master_skill() / 3) * self._master_trait("power")
+
     def loyly_bonus(self):
-        """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
-        power = const.TRAIT["power"] if self.trait("aufguss") == "power" else 1.0
-        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3) * power
+        """ロウリュサウナの質の上乗せ: オートロウリュ + アウフグース。"""
+        return self.auto_loyly_bonus() + self.aufguss_bonus()
 
     def aufguss_show(self):
-        """アウフグースの盛り上がり（0〜1）: ロウリュの間隔の短さ × 熱波師の腕。熱波師がいなければ 0。"""
+        """アウフグースの盛り上がり（0〜1）: 1 日の回数 × 熱波師の腕。熱波師がいなければ 0。"""
         if not self.staff["aufguss"]:
             return 0.0
-        often = const.LOYLY_BONUS[self.loyly] / max(const.LOYLY_BONUS)
-        return often * (0.4 + 0.6 * min(1.0, self.skill("aufguss") / 3))
+        often = const.AUFGUSS_BONUS[self.aufguss] / max(const.AUFGUSS_BONUS)
+        return often * (0.4 + 0.6 * min(1.0, self.master_skill() / 3))
 
     # --- サウナ室のこだわり ----------------------------------------------
     def style_parts(self, room_id):
@@ -879,12 +936,12 @@ class Game:
         return bool(self.staff["aufguss"]) and self.fans >= const.FANS["star"]
 
     def _fans_gain(self):
-        """熱波師のファンが 1 か月にふえる数。熱波師かロウリュサウナがなければ None。"""
-        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        """熱波師のファンが 1 か月にふえる数。熱波師か、アウフグースをする部屋がなければ None。"""
+        loyly = self.loyly_room()
         if not self.staff["aufguss"] or loyly is None:
             return None
         move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
-        gain = const.FANS["gain"] * (const.TRAIT["show"] if self.trait("aufguss") == "show" else 1.0)
+        gain = const.FANS["gain"] * self._master_trait("show")
         return gain * self.aufguss_show() * (1 + move)
 
     def fans_limit(self):
@@ -893,14 +950,14 @@ class Game:
         return 0 if gain is None else int(min(const.FANS["cap"], gain / const.FANS["decay"]))
 
     def fans_tips(self):
-        """ファンをもっとふやせる手: loyly（ロウリュの回数）・train（研修）・move（技）。もう打ってある手は出さない。"""
-        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        """ファンをもっとふやせる手: aufguss（アウフグースの回数）・train（研修）・move（技）。もう打ってある手は出さない。"""
+        loyly = self.loyly_room()
         if not self.staff["aufguss"] or loyly is None:
             return []
         tips = []
-        if self.loyly < len(const.LOYLY_BONUS) - 1:
-            tips.append("loyly")
-        if self.skill("aufguss") < 3 and self.staff["aufguss"]["level"] < const.STAFF_MAX_LEVEL:
+        if self.aufguss < len(const.AUFGUSS_BONUS) - 1:
+            tips.append("aufguss")
+        if self.master_skill() < 3 and any(s["level"] < const.STAFF_MAX_LEVEL for _, s, _ in self.masters()):
             tips.append("train")
         best = max(spec.get("fun", 0.0) for spec in const.STYLES["move"].values())
         if self.style_spec(loyly["id"], "move").get("fun", 0.0) < best:
@@ -940,13 +997,13 @@ class Game:
         base += self.style_quality(fac)  # 木のこだわり
         if stove["keeper"] and not (self.staff["aufguss"] or self.staff["clean"]):
             base -= const.WOOD_NO_KEEPER  # 薪の世話をする人がいない
-        if fac.kind == "theater":  # オートロウリュ: 熱波師がいなくても上乗せがある。いれば、腕のぶんまで上がる
-            return base * (1 + max(const.THEATER_LOYLY, self.loyly_bonus() * stove["loyly"]))
+        if fac.kind == "theater":  # オートロウリュがいつも最大で付いている。熱波師がいれば、アウフグースのぶんが乗る
+            return base * (1 + const.THEATER_LOYLY + self.aufguss_bonus() * stove["loyly"])
         if fac.kind != "loyly":
             return base
         if stove["loyly"] == 0:  # ガスストーブではロウリュできない
             return base * const.LOYLY_NO_STAFF
-        if not self.staff["aufguss"]:  # 熱波師がいなくても、セルフロウリュができれば質は落ちない
+        if not self.staff["aufguss"] and not self.loyly:  # 熱波師もオートロウリュもなくても、セルフロウリュができれば質は落ちない
             return base * (1.0 if self.rules["self_loyly"] else const.LOYLY_NO_STAFF)
         return base * (1 + self.loyly_bonus() * stove["loyly"])
 
@@ -1021,9 +1078,11 @@ class Game:
 
     # --- 設定 ---------------------------------------------------------
     def change(self, name, direction):
-        """設定を 1 段階うごかす。name: price / sauna_temp / water_temp / bath_temp / loyly"""
+        """設定を 1 段階うごかす。name: price / sauna_temp / water_temp / bath_temp / loyly / aufguss"""
         if name == "loyly":
             self.loyly = max(0, min(len(const.LOYLY_MINUTES) - 1, self.loyly + direction))
+        elif name == "aufguss":
+            self.aufguss = max(0, min(len(const.AUFGUSS_TIMES) - 1, self.aufguss + direction))
         elif name == "sauna_temp":  # 全室まとめて。部屋ごとの温度はそろう
             self.sauna_temp = _step_value(self.sauna_temp, const.SAUNA_RANGE, direction)
             for room in self.rooms:
@@ -1064,8 +1123,9 @@ class Game:
         """その役職の応募者 n 人（腕・希望の時給・特徴。特徴は重ならない）。"""
         n = min(n, const.CANDIDATES_MAX)
         if role == "aufguss":  # 熱波師は名前のある人が来る（特徴は人ごとに決まっている。2 人の特徴は重ならない）
-            who = [self.rng.randrange(len(const.MASTER_TRAITS))]
-            others = [i for i, tr in enumerate(const.MASTER_TRAITS) if tr != const.MASTER_TRAITS[who[0]]]
+            here = {s.get("nick") for _, s, _ in self.masters()}  # いま店にいる人は、応募してこない
+            who = [self.rng.choice([i for i in range(len(const.MASTER_TRAITS)) if i not in here])]
+            others = [i for i, tr in enumerate(const.MASTER_TRAITS) if tr != const.MASTER_TRAITS[who[0]] and i not in here]
             who += self.rng.sample(others, n - 1)
             picks = [(const.MASTER_TRAITS[i], i) for i in who]
         else:
@@ -1083,21 +1143,24 @@ class Game:
 
     def can_recruit(self, role):
         """その役職を募集できるか（調理は、食事処が建ってから）。"""
+        if role == const.MASTER_SEATS[1]:  # 2 人目の熱波師は、1 人目がいてから
+            return bool(self.staff["aufguss"])
         need = const.ROLE_NEEDS.get(role)
         return need is None or need in self.kinds
 
     def hire(self, role, index=0):
         """応募者（index 番目）を雇う。"""
-        cands = self.candidates.get(role) or []
+        cands = self.applicants(role)
         if self.staff[role] or not 0 <= index < len(cands) or not self.can_recruit(role):
             return False
         cand = cands[index]
         self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
-        self.candidates[role] = []
-        if role == "aufguss":  # 熱波師には呼び名がつく（あとで変えられる）
+        self.candidates["aufguss" if role in const.MASTER_SEATS else role] = []
+        if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく（あとで変えられる）
             who = cand.get("who")
             self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
-            self.fans = 0.0
+            if role == "aufguss":  # ファンは看板（1 人目）につく。2 人目を雇っても変わらない
+                self.fans = 0.0
         elif cand.get("who") is not None:  # 受付・清掃・調理: 応募のときの名前と顔のまま
             self.staff[role]["nick"] = cand["who"]
         return True
@@ -1105,7 +1168,7 @@ class Game:
     def fire(self, role):
         if not self.staff[role]:
             return False
-        self.staff[role] = None
+        self._leave(role)
         return True
 
     def train_cost(self, role):
@@ -1113,7 +1176,73 @@ class Game:
         if not s or s["level"] >= const.STAFF_MAX_LEVEL:
             return None
         cost = const.TRAIN_COST_PER_LEVEL * s["level"]
+        if role in const.MASTER_SEATS:  # 出番でたまった経験のぶん、研修が安くなる（1 万円きざみ）
+            left = 1 - min(1.0, self.master_exp(role) / self.master_exp_need(role))
+            cost = max(10_000, round(cost * left / 10_000) * 10_000)
         return round(cost * const.TRAIT["learner"]) if s.get("trait") == "learner" else cost
+
+    def master_exp(self, seat="aufguss"):
+        """その熱波師が、いまのレベルになってからためた経験。"""
+        s = self.staff[seat]
+        return s.get("exp", 0) if s else 0
+
+    def master_exp_need(self, seat="aufguss"):
+        """その熱波師が次のレベルに上がるのに要る経験。"""
+        s = self.staff[seat]
+        return const.AUFGUSS_EXP_NEED * (s["level"] if s else 1)
+
+    def master_exp_gain(self, seat="aufguss"):
+        """その熱波師の経験が 1 か月にたまる量（アウフグースをする部屋があって、出番があるとき。出番の割合ぶん）。"""
+        if self.loyly_room() is None:
+            return 0
+        return next((round(const.AUFGUSS_EXP[self.aufguss] * w) for st, _, w in self.masters() if st == seat), 0)
+
+    def master_months_left(self, seat="aufguss"):
+        """いまの回数を続けたとき、次のレベルまであと何か月か。上がらない（最高・出番なし）なら None。"""
+        s, gain = self.staff[seat], self.master_exp_gain(seat)
+        if not s or s["level"] >= const.STAFF_MAX_LEVEL or not gain:
+            return None
+        return max(1, -(-(self.master_exp_need(seat) - self.master_exp(seat)) // gain))
+
+    def master_tired(self, seat="aufguss"):
+        """出番が多くて疲れる量（毎月のやる気）。1 人で回しているときだけ。"""
+        if len(self.masters()) != 1 or seat != "aufguss" or self.loyly_room() is None:
+            return 0
+        return const.AUFGUSS_TIRED[self.aufguss]
+
+    def master_rest(self, seat="aufguss"):
+        """出番が少なくて休めている熱波師の、毎月のやる気の回復。"""
+        shows, gain = const.AUFGUSS_REST
+        if not any(st == seat for st, _, _ in self.masters()):
+            return 0
+        return gain if self.master_shows(seat) <= shows else 0
+
+    def _level_up(self, role):
+        s = self.staff[role]
+        s["level"] += 1
+        s["ask"] += const.WAGE_LEVEL_STEP  # 腕が上がると希望の時給も上がる
+        if role in const.MASTER_SEATS:
+            s["exp"] = 0
+            self._emit(("master_up", const.MASTER_SEATS.index(role), 0, s["level"]))  # レベルと、覚えた技・流儀を知らせる
+
+    @staticmethod
+    def master_learned(level):
+        """熱波師がそのレベルで覚える流儀と技 [(選び方, 選ぶもの)]。"""
+        return [(part, key) for part in ("ladle", "move") for key, spec in const.STYLES[part].items()
+                if spec.get("level", 0) == level]
+
+    def _master_grows(self):
+        """月末: アウフグースの出番で経験がたまり、たまりきるとレベルが上がる。"""
+        for seat in const.MASTER_SEATS:
+            s, gain = self.staff[seat], self.master_exp_gain(seat)
+            if not s or not gain or s["level"] >= const.STAFF_MAX_LEVEL:
+                continue
+            s["exp"] = s.get("exp", 0) + gain
+            if s["exp"] >= self.master_exp_need(seat):
+                paid = s["wage"] >= s["ask"]
+                self._level_up(seat)
+                if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
+                    s["wage"] = s["ask"]
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -1121,8 +1250,7 @@ class Game:
             return False
         s = self.staff[role]
         self.funds -= cost
-        s["level"] += 1
-        s["ask"] += const.WAGE_LEVEL_STEP  # 腕が上がると希望の時給も上がる
+        self._level_up(role)
         if role == "cook" and s["level"] in (const.SAMESHI["level"], const.SAMESHI["extra_level"],
                                              const.SAMESHI["second_level"]):
             self.action_events.append(("sameshi_open", 0, 0, s["level"]))  # サ飯でできることが増えた（時間が止まっていても知らせる）
@@ -2232,20 +2360,26 @@ class Game:
         self._check_unlocks()
 
         low, high = const.MORALE_CHANGE
-        for role, s in self.staff.items():
+        for role, s in list(self.staff.items()):
             if not s:
                 continue
             delta = (s["wage"] / s["ask"] - 1) * 100 - const.HOURS_MORALE[self.hours]  # 深夜営業は疲れる
+            # 1 人でアウフグースを回すと、回数が多いときに疲れる（それだけで、やめるほどは下がらない）
+            delta -= min(self.master_tired(role), max(0, s["morale"] - const.AUFGUSS_TIRED_FLOOR))
+            if role in const.MASTER_SEATS:  # 出番が少ない熱波師は休めて、やる気が回復する
+                delta += self.master_rest(role)
             change = max(low, min(high, delta))
             if change < 0 and s.get("trait") == "steady":  # まじめな人は、不満があってもやる気が落ちにくい
                 change *= const.TRAIT["steady"]
             s["morale"] = max(0, min(100, s["morale"] + change))
+            shown = "aufguss" if role in const.MASTER_SEATS else role  # 知らせは、役職の名前で
             if s["morale"] <= 0:
-                self.staff[role] = None
-                self.events.append(("quit", 0, 0, role))
+                self._leave(role)
+                self.events.append(("quit", 0, 0, shown))
             elif s["morale"] < 30:
-                self.events.append(("low_morale", 0, 0, role))
+                self.events.append(("low_morale", 0, 0, shown))
         self._update_fans()
+        self._master_grows()
         self._refresh_candidates()
 
     # --- ライバル ------------------------------------------------------
@@ -2273,8 +2407,8 @@ class Game:
             if not low:
                 return
             role = self.rng.choice(low)
-            self.staff[role] = None
-            self.events.append(("rival", index, role, "poach"))
+            self._leave(role)
+            self.events.append(("rival", index, "aufguss" if role in const.MASTER_SEATS else role, "poach"))
             return
         self.events.append(("rival", index, 0, action))
 
@@ -2360,7 +2494,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2552,6 +2686,8 @@ class Game:
             for name in cls._SAVED + cls._SAVED_V6 + cls._SAVED_V7:
                 default = getattr(game, name)
                 if name in cls._SAVED_V7 and name not in data:
+                    if name == "aufguss":  # 設定が 1 つだったころのセーブ: ロウリュの回数を、そのままアウフグースの回数に写す
+                        game.aufguss = game.loyly
                     continue
                 value = data[name]
                 if type(value) is not type(default):
@@ -2588,6 +2724,9 @@ class Game:
             return None
         if type(game.shark) is not int or not 0 <= game.shark <= const.SHARK["limit"]:
             return None
+        for picked in game.styles.values():  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
+            if isinstance(picked, dict) and picked.get("move") == "show":
+                picked["move"] = "blower"
         try:
             ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
                      for k, v in game.styles.items())
@@ -2656,13 +2795,25 @@ class Game:
             return None
         game.candidates = cls._read_candidates(game.candidates)
         for role, s in game.staff.items():  # 知らない特徴は「特徴なし」として読む
-            if isinstance(s, dict) and s.get("trait") not in const.STAFF_TRAITS.get(role, ()):
+            if isinstance(s, dict) and s.get("trait") not in const.STAFF_TRAITS.get("aufguss" if role in const.MASTER_SEATS else role, ()):
                 s.pop("trait", None)
         if isinstance(game.sales, dict):  # サ飯ができる前のセーブには、サ飯の売上の行がない
             game.sales.setdefault("sameshi", 0)
         game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2]  # 形がおかしい品は捨てる
-        if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
+        if isinstance(game.staff, dict):  # 熱波師が 1 人だけだったころのセーブには、2 人目の席がない
+            game.staff.setdefault("aufguss2", None)
+        if set(game.staff) != set(const.STAFF_ROLES + const.MASTER_SEATS[1:]) or set(game.sales) != set(SALES_KEYS):
             return None
+        if not 0 <= game.share < len(const.MASTER_SHARES):
+            return None
+        if game.staff["aufguss2"] and not game.staff["aufguss"]:  # 2 人目だけがいる形はない: 看板にくり上げる
+            game._leave("aufguss")
+        if not 0 <= game.aufguss < len(const.AUFGUSS_TIMES):
+            return None
+        for seat in const.MASTER_SEATS:
+            master = game.staff.get(seat)
+            if isinstance(master, dict) and not (type(master.get("exp", 0)) is int and master.get("exp", 0) >= 0):
+                master.pop("exp", None)  # 経験の値がおかしければ、0 から
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
