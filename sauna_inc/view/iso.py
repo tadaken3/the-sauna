@@ -585,7 +585,7 @@ def master_portrait(x, y, who, u=3, look=None):
         box(7, 9, 2, 1, "line")                           # 口
 
 
-def _master(sx, sy, move, who=None, prop=True, f=0):
+def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
     """熱波師。得意技でかかげる物が変わる（タオル / うちわ / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
     skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
     for dx in (-3, 1):  # 足（はだし）と、短いパンツ
@@ -619,6 +619,7 @@ def _master(sx, sy, move, who=None, prop=True, f=0):
     if not prop:
         return
     ink = C["line"]
+    bg, fg = brand or (C["towel0"], C["water2"])  # タオルは店の色（グッズのタオルと同じ: 地の色に、マークの色の線）
     if move == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
         ox = round(4 * math.sin(f / 4))
         pyxel.line(sx + 6, sy - 14, sx + 8 + ox, sy - 25, C["cedar0"])
@@ -641,15 +642,18 @@ def _master(sx, sy, move, who=None, prop=True, f=0):
     elif move == "calm":  # 胸の前で静かに、ゆっくり上下
         oy = (f // 10) % 2
         pyxel.rect(sx - 8, sy - 15 + oy, 17, 5, ink)
-        pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, C["towel0"])
+        pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, bg)
+        pyxel.rect(sx - 1, sy - 14 + oy, 3, 3, fg)
     else:  # タオル回し: 頭の上で、ぐるぐる回す
         a = f / 3
         cx, cy = sx + 2 + round(9 * math.cos(a)), sy - 31 + round(3 * math.sin(a))
         pyxel.line(sx + 5, sy - 14, sx + 3, sy - 26, C["skin0"])
         pyxel.line(sx + 3, sy - 26, cx, cy, ink)
         pyxel.rect(cx - 6, cy - 4, 12, 7, ink)
-        pyxel.rect(cx - 5, cy - 3, 10, 5, C["towel0"])
-        pyxel.line(cx - 5, cy - 1, cx + 4, cy - 1, C["water2"])
+        pyxel.rect(cx - 5, cy - 3, 10, 5, bg)
+        pyxel.line(cx - 5, cy - 3, cx - 5, cy + 1, fg)      # 両はしの線と、まん中のマーク
+        pyxel.line(cx + 4, cy - 3, cx + 4, cy + 1, fg)
+        pyxel.rect(cx - 1, cy - 2, 2, 3, fg)
 
 
 # =========================================================================
@@ -2548,7 +2552,7 @@ def _master_live(iso, game, fac, f):
         for i in range(3):
             pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
     elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
-        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f)
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f, brand=brand_colors(game))
     else:                           # 汗をぬぐって、おじぎ
         bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
         _master(sx, sy + bow, move, who, prop=False)
