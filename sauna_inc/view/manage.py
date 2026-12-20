@@ -1087,7 +1087,8 @@ class Manage:
                 self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
             elif s.get("nick") is not None:  # 受付・清掃・調理: 応募のときの名前
                 self._text(ox + 62, y + 2, t.staff_name(role, s["nick"]).replace(" ", "")[:6], c.LBLUE)
-            self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
+            resting = self.masters and g.master_rest(role)  # 出番が少なくて休めている熱波師
+            self._text(ox + 6, y + 14, t.MASTERS_REST if resting else t.STAFF_MORALE, c.LIME if resting else c.GRAY)
             m = s["morale"]
             trait = t.TRAITS.get(s.get("trait"))
             uikit.bar((ox + 34, y + 16, 26 if trait else 56, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
@@ -1131,6 +1132,7 @@ class Manage:
         left = [g.master_months_left(seat) for seat in c.MASTER_SEATS]  # 育ち方: 次のレベルまで
         for i, n in enumerate(left):
             self._text(ox + 182, y + 2 + i * 12, t.MASTERS_NEXT.format(i=i + 1, n=n) if n else "", c.LBLUE)
+
 
     def _draw_bank(self):
         g, ox = self.game, self.lay.ox

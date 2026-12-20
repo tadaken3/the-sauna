@@ -1210,6 +1210,13 @@ class Game:
             return 0
         return const.AUFGUSS_TIRED[self.aufguss]
 
+    def master_rest(self, seat="aufguss"):
+        """出番が少なくて休めている熱波師の、毎月のやる気の回復。"""
+        shows, gain = const.AUFGUSS_REST
+        if not any(st == seat for st, _, _ in self.masters()):
+            return 0
+        return gain if self.master_shows(seat) <= shows else 0
+
     def _level_up(self, role):
         s = self.staff[role]
         s["level"] += 1
@@ -2359,6 +2366,8 @@ class Game:
             delta = (s["wage"] / s["ask"] - 1) * 100 - const.HOURS_MORALE[self.hours]  # 深夜営業は疲れる
             # 1 人でアウフグースを回すと、回数が多いときに疲れる（それだけで、やめるほどは下がらない）
             delta -= min(self.master_tired(role), max(0, s["morale"] - const.AUFGUSS_TIRED_FLOOR))
+            if role in const.MASTER_SEATS:  # 出番が少ない熱波師は休めて、やる気が回復する
+                delta += self.master_rest(role)
             change = max(low, min(high, delta))
             if change < 0 and s.get("trait") == "steady":  # まじめな人は、不満があってもやる気が落ちにくい
                 change *= const.TRAIT["steady"]

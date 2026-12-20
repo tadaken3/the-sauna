@@ -890,6 +890,13 @@ def test_second_master_shares_the_shows():
     assert g.master_months_left("aufguss2") == 3
     g._master_grows(); g._master_grows(); g._master_grows()
     assert g.staff["aufguss2"]["level"] == 2 and g.staff["aufguss"].get("exp") == 18
+    # 休み: 出番が 1 日 2 回までの人は、毎月やる気が回復する（6 回を 2:4 に分けると、1 人目が休める）
+    assert g.master_rest("aufguss") == const.AUFGUSS_REST[1] and g.master_rest("aufguss2") == 0
+    for s in (g.staff["aufguss"], g.staff["aufguss2"]):
+        s["wage"], s["morale"] = s["ask"], 50
+    run(g, MONTH)
+    assert (g.staff["aufguss"]["morale"], g.staff["aufguss2"]["morale"]) == (50 + const.AUFGUSS_REST[1], 50)
+    g.staff["aufguss"]["exp"], g.staff["aufguss2"]["exp"] = 18, 0
     before = eco.monthly_costs(g)["wages"]
     data = json.loads(json.dumps(g.to_dict()))
     back = Game.from_dict(data)

@@ -587,6 +587,10 @@ def master_portrait(x, y, who, u=3, look=None):
 
 def _master(sx, sy, move, who=None, prop=True):
     """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。who: 名前のある人の見た目。"""
+    skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
+    for dx in (-3, 1):  # 足（はだし）と、短いパンツ
+        pyxel.rect(sx + dx, sy - 5, 3, 5, skin)
+    pyxel.rect(sx - 4, sy - 8, 9, 3, C["line"])
     staff(sx, sy)
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
     if who is not None:  # その人の服・肌・髪・はちまきの色に
@@ -1466,7 +1470,7 @@ def _theater(o, game, fac, w, d, font):
     pyxel.elli(top[0] - 12, top[1] - 3, 25, 9, C["metal1"])
     pyxel.elli(top[0] - 12, top[1] - 5, 25, 9, C["metal2"])
     pyxel.rect(top[0] - 1, top[1] + 4, 3, 3, C["metal0"])
-    if getattr(game, "staff", {}).get("aufguss") and not o.b.animated:  # 熱波師（塔のわき。動く画面では live が描く）
+    if getattr(game, "staff", {}).get("aufguss") and not o.b.animated and _master_home(game, fac):  # 熱波師（塔のわき。動く画面では live が描く）
         m = p(cx - 1.7, cy + 0.2, 0)
         _master(m[0], m[1], _style(game, fac).get("move", "towel"), game.staff["aufguss"].get("nick"))
     o.box(w - 0.9, 2.85, w - 0.2, 3.5, 0, 9, C["metal1"], C["metal0"], C["metal0"], C["metal2"])  # ウーハー
@@ -1743,7 +1747,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[edge])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
-    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated:  # 熱波師（動く画面では live が描く）
+    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated and _master_home(game, fac):  # 熱波師（動く画面では live が描く）
         _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"),
                 game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
@@ -2430,10 +2434,37 @@ def aufguss_cycle(game):
     return AUFGUSS_CYCLES.get(getattr(game, "aufguss", 0))
 
 
+def _master_rooms(game):
+    """熱波師が出られる部屋（ロウリュできるストーブのロウリュサウナと、サウナシアター）。階をまたいで、id の順。"""
+    rooms = [fac for fac in game.world.facilities if fac.kind in fa.LOYLY_KINDS
+             and (fac.kind == "theater" or c.STOVE[fac.stove]["loyly"] > 0)]
+    return sorted(rooms, key=lambda fac: fac.id)
+
+
+def _master_home(game, fac):
+    """止まった絵で、熱波師を描く部屋か（熱波師は 1 人なので、出られる部屋のうち最初の 1 つだけ）。"""
+    if getattr(game, "world", None) is None:
+        return True
+    rooms = _master_rooms(game)
+    return not rooms or rooms[0].id == fac.id
+
+
+def _aufguss_turn(game, f):
+    """いまの出番: (部屋の id, 始まってからのフレーム数, だれか = 0 か 1)。熱波師は 1 回に 1 部屋だけ。出番がなければ None。"""
+    cyc, rooms = aufguss_cycle(game), _master_rooms(game)
+    if cyc is None or not rooms:
+        return None
+    order = (0,)
+    if game.staff.get("aufguss2"):  # 2 人いれば、出番の分け方どおりに交代で（4:2 なら 3 回に 1 回が 2 人目）
+        order = {(4, 2): (0, 0, 1), (3, 3): (0, 1), (2, 4): (0, 1, 1)}[c.MASTER_SHARES[getattr(game, "share", 1)]]
+    n = (f + MASTER_WALK) // cyc  # 入ってくるところから、次の出番
+    return rooms[(n // len(order)) % len(rooms)].id, f % cyc, order[n % len(order)]
+
+
 def _aufguss_k(game, fac, f):
-    """熱波師の出番が始まってからのフレーム数。出番がなければ None。"""
-    cyc = aufguss_cycle(game)
-    return None if cyc is None else (f + fac.id * 97) % cyc
+    """その部屋で、熱波師の出番が始まってからのフレーム数。その部屋の出番でなければ None。"""
+    turn = _aufguss_turn(game, f)
+    return turn[1] if turn and turn[0] == fac.id else None
 
 
 def _master_stage(fac):
@@ -2450,17 +2481,17 @@ def _master_live(iso, game, fac, f):
     move = _style(game, fac).get("move", "towel")
     cyc = aufguss_cycle(game)
     who = game.staff["aufguss"].get("nick")
-    second = game.staff.get("aufguss2")
-    if second and cyc:  # 2 人いれば、出番の分け方どおりに交代で出てくる（4:2 なら 3 回に 1 回が 2 人目）
-        order = {(4, 2): (0, 0, 1), (3, 3): (0, 1), (2, 4): (0, 1, 1)}[c.MASTER_SHARES[getattr(game, "share", 1)]]
-        if order[((f + fac.id * 97 + MASTER_WALK) // cyc) % len(order)]:  # 入ってくるところから、次の出番の人
-            who = second.get("nick")
     tx, ty = _master_stage(fac)
-    if cyc is None:  # アウフグースなし: ストーブの前で、手を休めて立っている
-        sx, sy = iso.plan(tx, ty)
-        _master(sx, sy, move, who, prop=False)
+    if cyc is None:  # アウフグースなし: いちばん手前の部屋のストーブの前で、手を休めて立っている
+        if _master_rooms(game)[0].id == fac.id:
+            sx, sy = iso.plan(tx, ty)
+            _master(sx, sy, move, who, prop=False)
         return
-    k = (f + fac.id * 97) % cyc
+    room, k, second = _aufguss_turn(game, f)
+    if room != fac.id:  # この回は、ほかの部屋に出ている
+        return
+    if second:
+        who = game.staff["aufguss2"].get("nick")
     dx, dy = fac.inside_door
     dx, dy = dx + c.SPRITE / 2, dy + c.SPRITE - 1
     out0 = LOYLY_BURST + MASTER_AFTER
