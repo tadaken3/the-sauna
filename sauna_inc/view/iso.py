@@ -626,15 +626,17 @@ def _master(sx, sy, move, who=None, prop=True, f=0):
         pyxel.circ(sx + 9 + ox, sy - 31, 6, C["fire1"])
         pyxel.line(sx + 9 + ox, sy - 36, sx + 9 + ox, sy - 26, C["gold"])
         pyxel.line(sx + 4 + ox, sy - 31, sx + 14 + ox, sy - 31, C["gold"])
-    elif move == "blower":  # ブロワー: 肩の高さにかまえて、客席へ強い風を送る
-        pyxel.rect(sx - 17, sy - 21, 10, 7, ink)             # 本体（ふち）
-        pyxel.rect(sx - 16, sy - 20, 8, 5, C["fire1"])
-        pyxel.rect(sx - 13, sy - 23, 4, 2, ink)              # 持ち手
-        pyxel.rect(sx - 24, sy - 20, 8, 4, ink)              # 吹き出し口
-        pyxel.rect(sx - 23, sy - 19, 6, 2, C["metal1"])
-        pyxel.rect(sx - 8, sy - 16, 3, 3, C["skin0"])        # ささえる手
-        for i in range(4):                                    # 風の線が、口から客席へのびていく
-            wx = sx - 26 - (f * 2 + i * 7) % 26
+    elif move == "blower":  # ブロワー: 青緑の本体に、長い黒い筒。肩の高さにかまえて、客席へ強い風を送る
+        pyxel.rect(sx - 15, sy - 22, 9, 8, ink)              # 本体（ふち）
+        pyxel.rect(sx - 14, sy - 21, 7, 6, C["soda0"])
+        pyxel.line(sx - 14, sy - 21, sx - 9, sy - 21, C["soda1"])  # つや
+        pyxel.rect(sx - 12, sy - 24, 5, 2, ink)              # 持ち手
+        pyxel.rect(sx - 13, sy - 15, 5, 3, ink)              # バッテリー
+        pyxel.rect(sx - 27, sy - 21, 12, 5, ink)             # 長い筒
+        pyxel.line(sx - 26, sy - 20, sx - 16, sy - 20, C["stone2"])
+        pyxel.rect(sx - 7, sy - 16, 3, 3, C["skin0"])        # ささえる手
+        for i in range(4):                                    # 風の線が、筒の口から客席へのびていく
+            wx = sx - 29 - (f * 2 + i * 7) % 26
             pyxel.line(wx, sy - 22 + i * 2, wx - 5, sy - 21 + i * 2, C["water2" if i % 2 else "towel0"])
     elif move == "calm":  # 胸の前で静かに、ゆっくり上下
         oy = (f // 10) % 2
