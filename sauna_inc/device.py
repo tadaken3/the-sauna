@@ -149,11 +149,13 @@ def load_meta():
     asked = [k for k in rating_ask.MOMENTS if isinstance(asked, list) and k in asked]
     slot = meta.get("slot")  # さいごに遊んだセーブの枠（古い記録にはない: 1 つめ）
     slot = slot if type(slot) is int and 0 <= slot < SLOTS else 0
+    from sim import hat_log
+    hats = hat_log.clean(meta.get("hat_log"))  # これまでの店が取ったハット（古い記録にはない: 空）
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
-            "slot": slot}
+            "slot": slot, "hat_log": hats}
 
 
 def save_meta(meta):
