@@ -1243,7 +1243,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0}
+                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1251,7 +1251,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -4374,3 +4374,42 @@ def test_pier_swims_in_the_lake_without_a_chiller():
     assert abs(kw - const.LIGHT_KW_PER_CELL * 9) < 1e-9  # 冷やす電気はいらない
     assert game.upgrade_cost(rid) is None and game.find_space("pier") is None  # グレードなし、1 店に 1 つ
     assert Game.from_dict(game.to_dict()) is not None
+
+
+def test_hat_log_keeps_what_each_store_won():
+    """ハットの記録: 店ごとに発表の結果を残す。最初の 5 回まで・何度書いても同じ・古い思い出からも数える・壊れた値は捨てる。"""
+    from sim import hat_log
+    g = Game(location="tokyo", seed=7)
+    log = {}
+    assert not hat_log.update(log, g.store_id, hat_log.entry(g))   # 発表がまだの店は残さない
+    g.judgments = [{"hats": h, "awards": ["heat"] * a, "selected": s} for h, a, s in
+                   ((1, 0, False), (2, 1, False), (3, 2, True), (3, 0, True), (2, 0, False), (3, 3, True))]
+    g.ending = "legend"
+    assert hat_log.update(log, g.store_id, hat_log.entry(g))
+    assert not hat_log.update(log, g.store_id, hat_log.entry(g))   # 同じなら書かない
+    assert len(log[g.store_id]["results"]) == const.DEADLINE_YEARS  # 6 回目は数えない
+    assert hat_log.totals(log) == {"hats": 11, "awards": 3, "gold": 3}
+    old = [{"id": "aaaa", "stage": "city", "hats": 2, "awards": 1, "selected": False, "ending": ""},
+           {"id": "bbbb", "stage": "city", "hats": 0, "awards": 0, "selected": False},   # 取っていない店は足さない
+           {"id": g.store_id, "hats": 3, "awards": 9, "selected": True}]              # もうある店はそのまま
+    assert hat_log.backfill(log, old) and not hat_log.backfill(log, old)
+    assert log["aaaa"] == {"stage": "city", "results": [[2, 1, 0]], "ending": "", "approx": True} and "bbbb" not in log
+    assert hat_log.totals(log) == {"hats": 13, "awards": 4, "gold": 3}
+    assert hat_log.clean(log) == log
+    bad = {"x" * 20: log["aaaa"], "c": {"results": [[4, 0, 0]]}, "d": {"results": [[1, 0, 2]]}, "e": {"results": []},
+           "f": {"results": [[1, 0, 0]] * 6}, "g": "no", 3: log["aaaa"], "h": {"results": [[1, 0, 1]], "ending": "??"}}
+    assert hat_log.clean(bad) == {"h": {"stage": "", "results": [[1, 0, 1]], "ending": ""}}
+    assert hat_log.clean(None) == {} and hat_log.clean([1]) == {}
+
+
+def test_hat_log_survives_meta_save(tmp_path, monkeypatch):
+    import device
+    from sim import hat_log
+    monkeypatch.setattr(device, "js", None)
+    monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
+    log = {"ab12": {"stage": "tokyo", "results": [[1, 0, 0], [3, 2, 1]], "ending": ""}}
+    device.save_meta({"hat_log": log})
+    assert device.load_meta()["hat_log"] == log
+    device.save_meta({"hat_log": {"ab12": {"results": "broken"}}})
+    assert device.load_meta()["hat_log"] == {}
+    assert hat_log.totals(device.load_meta()["hat_log"]) == {"hats": 0, "awards": 0, "gold": 0}
