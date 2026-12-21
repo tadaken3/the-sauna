@@ -9,7 +9,7 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
-from sim import achievements, archive, goals, location, rating_ask
+from sim import achievements, archive, goals, hat_log, location, rating_ask
 from view.achievements import Achievements
 from view.licenses import Licenses
 from view.memories import Memories
@@ -40,6 +40,9 @@ class App:
         self.slot = self.meta.get("slot", 0)  # いま遊んでいるセーブの枠
         self.from_slots = False               # 立地えらびに、枠えらびから来た（「もどる」の行き先）
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
+        self.meta.setdefault("hat_log", {})
+        if hat_log.backfill(self.meta["hat_log"], self.archive):  # 1.0.4 より前の店のハットも、思い出から数えておく
+            plat.save_meta(self.meta)
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         plat.set_keep_awake(self.meta.get("awake", False))
         self.game = None
@@ -352,7 +355,12 @@ class App:
                     break
 
     def _record(self, game, closed=False):
-        """思い出（これまでのお店の記録）に、このお店をいまの姿で残す。"""
+        """思い出（これまでのお店の記録）に、このお店をいまの姿で残す。取ったハットの記録も書き直す。"""
+        try:
+            if hat_log.update(self.meta["hat_log"], game.store_id, hat_log.entry(game)):
+                plat.save_meta(self.meta)
+        except Exception:  # 記録に失敗しても、遊びは止めない
+            pass
         try:
             self.archive = archive.merge(self.archive, archive.entry(game, closed))
         except Exception:  # 記録に失敗しても、遊びは止めない
