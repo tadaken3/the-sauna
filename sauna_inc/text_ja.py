@@ -114,6 +114,20 @@ MSG_CANT_PLACE = "ここには置けない"
 ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）へ", "open": "浴場の手前（屋外）へ",
              "gate": "ロビーと浴場のあいだへ", "hall": "増築を最後まで済ませると建てられる"}
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
+# 名物設備の目標の画面（view/landmark.py）
+LANDMARK_TITLE = "目標: 名物『{name}』"
+LANDMARK_NOTES = {
+    "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
+    "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
+    "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
+}
+LANDMARK_NEEDS = "建てるのに要るもの"
+LANDMARK_ROWS = {"rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
+LANDMARK_OK = "OK"
+LANDMARK_CLOSE = "とじる"
+BAR_LANDMARK = "次は名物『{name}』"
+BAR_LANDMARK_READY = "『{name}』を建てよう"
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
 PLACE_LANDMARK = "建物の右どなりに建て増す"
 MSG_PUSH_HINT = "更衣室と浴場が右へずれる"  # ロビーに足すとき
@@ -1022,7 +1036,7 @@ BROKEN = "故障中"
 # --- M12: サウナ室のつくり込み ---------------------------------------------
 STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
 # 建てる一覧のジャンルのタブ
-GENRES = {"all": "すべて", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
+GENRES = {"all": "すべて", "star": "名物", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
 # 部屋をタップしたときの「いまの状況」の札
 STATUS_NOW = "{a}/{b}人"
 STATUS_BROKEN = "故障中"

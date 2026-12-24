@@ -3929,7 +3929,7 @@ def test_build_list_can_be_narrowed_by_genre_tabs():
     assert {k for _, k in panel._cards()} <= {"water", "single"} and panel.scroll == 0   # タブを変えたら、はじめから
     assert panel.point(("build", "shop")) and panel.genre == "all"                    # 案内がさすときは「すべて」に戻す
     assert panel._cards() == everything
-    shown = [card for key in tabs if key != "all" for card in (panel.set_genre(key) or panel._cards())]
+    shown = [card for key in tabs if key not in ("all", "star") for card in (panel.set_genre(key) or panel._cards())]
     assert sorted(shown) == sorted(everything)                                        # どのカードも、どこかのタブに入る
     panel.set_genre("bath")
     panel.close()
@@ -4413,3 +4413,44 @@ def test_hat_log_survives_meta_save(tmp_path, monkeypatch):
     device.save_meta({"hat_log": {"ab12": {"results": "broken"}}})
     assert device.load_meta()["hat_log"] == {}
     assert hat_log.totals(device.load_meta()["hat_log"]) == {"hats": 0, "awards": 0, "gold": 0}
+
+
+def test_landmark_goal_shows_what_is_missing(monkeypatch):
+    """名物設備の目標（7-200）: 条件がそろうまでは建てられず、何が足りないかが分かる。★は一度届けば済み。"""
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    import pyxel
+    import text_ja
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"grand_bath": 4.0, "theater": 4.0, "pier": 4.0})
+    for stage, kind, keys in (("tokyo", "theater", ["rating", "extend", "funds"]), ("city", "grand_bath", ["rating", "extend", "funds"]),
+                              ("mountain", "pier", ["rating", "funds"])):
+        g = Game(1, stage)
+        g.funds = 10_000_000
+        got, rows = g.landmark_goal()
+        assert got == kind and [r[0] for r in rows] == keys and not any(r[3] for r in rows)
+        opened = []
+        font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+        panel = Panel(g, Layout(256), font, lambda *a: None)
+        panel.on_landmark = lambda back: opened.append(back) or True
+        panel.open_empty(0, 5, None, False)
+        assert "star" in panel.genres()
+        panel.set_genre("star")
+        assert panel._cards() == [("build", kind)]
+        panel._tap_card(("build", kind))
+        assert opened == [True] and panel.place is None            # 足りないうちは、目標の画面だけ
+        g.funds = 10 ** 9
+        while g.extend():
+            pass
+        g.unlocked.append(kind)
+        assert g.rating < 4.0 and all(r[3] for r in g.landmark_goal()[1])
+        panel._tap_card(("build", kind))
+        assert opened == [True] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
+        assert g.build(kind, 0, panel.place["x"], panel.place["side"]) is not None
+        assert g.landmark_goal() is None
+        panel.open_empty(0, 5, None, False)
+        assert "star" not in panel.genres()                        # 建てたら、タブは消える
+        for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
+            assert font.text_width(line) <= 126
+        for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
+            assert font.text_width(bar.format(name=text_ja.FACILITIES[kind][0])) <= Layout(256).msg_area[2]
