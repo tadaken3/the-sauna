@@ -30,7 +30,6 @@ KINDS = ("hats", "gold")
 STAR_CHANCE = {"hats": 0.03, "gold": 0.30}   # 名店が出る確率。残りは県の 1 枚が同じ確率で
 SWAP = 3                                     # 交換にいるダブりの数
 COUNT_MAX = 9999
-STAGE_PREF = {"tokyo": "tokyo", "city": "saitama", "mountain": "nagano"}  # 自分の店の旗を立てる県
 
 
 def stickers(series):
@@ -95,15 +94,6 @@ def missing(state, series):
 
 def complete(state, series):
     return series in SERIES and not missing(state, series)
-
-
-def region_done(state, region):
-    """地図に金の枠が付くか。その地方のどれか 1 つの弾がそろえば付く（次の弾が出ても、枠は消えない）。"""
-    return any(SERIES[s]["region"] == region and complete(state, s) for s in SERIES)
-
-
-def region_open(region):
-    return any(s["region"] == region for s in SERIES.values())
 
 
 def prefs(state):

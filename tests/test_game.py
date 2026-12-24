@@ -4478,11 +4478,15 @@ def test_passport_clean_drops_broken_values():
 def test_passport_tables_fit_together():
     """県・地図・絵・文・貼る場所に、抜けがない。"""
     from sim import passport as pp
-    from view import passport as view, stickers
+    from view import japan, passport as view, stickers
     prefs = [p for region in pp.REGIONS.values() for p in region]
-    assert len(prefs) == len(set(prefs)) == 47 == len(set(view.CELLS.values()))
-    assert set(prefs) == set(view.CELLS) == set(_t.PASS_PREFS)
-    assert set(pp.REGIONS) == set(_t.PASS_REGIONS) == set(view.REGION_COL)
+    assert len(prefs) == len(set(prefs)) == 47
+    assert set(prefs) == set(japan.RUNS) == set(_t.PASS_PREFS)
+    dots = [(x + i, y) for runs in japan.RUNS.values() for x, y, w in (map(int, r.split(",")) for r in runs.split())
+            for i in range(w)]
+    assert len(dots) == len(set(dots)) and all(0 <= x < japan.W and 0 <= y < japan.H for x, y in dots)  # 重ならず、はみ出さない
+    assert all(len(runs.split()) >= 3 for runs in japan.RUNS.values())              # 小さな県も見える
+    assert set(pp.REGIONS) == set(_t.PASS_REGIONS)
     assert len(pp.keys()) == len(set(pp.keys()))                                    # 弾をまたいで名前が重ならない
     for series, s in pp.SERIES.items():
         pool = s["stickers"]
@@ -4493,11 +4497,10 @@ def test_passport_tables_fit_together():
             assert sorted(p for p in pool.values() if p) == sorted(pp.REGIONS[s["region"]])
     assert set(pp.keys()) == set(stickers.ART) == set(_t.PASS_STICKERS)
     assert set(stickers.RINGS) == {k for k in pp.keys() if pp.is_star(k)}
-    assert set(pp.STAGE_PREF) == set(loc.ORDER) - {"lab"}
 
 
 def test_passport_second_series_of_the_same_region(monkeypatch):
-    """関東の第 2 弾を足しても、集めたもの・金の枠はそのまま。県のかたよった弾でもよい。"""
+    """関東の第 2 弾を足しても、集めたもの・ぬった県はそのまま。県のかたよった弾でもよい。"""
     import random
     from sim import passport as pp
     state = pp.new()
@@ -4505,7 +4508,7 @@ def test_passport_second_series_of_the_same_region(monkeypatch):
     second = {"region": "kanto", "vol": 2, "stickers": {"a": "tokyo", "b": "tokyo", "c": "saitama", "d": None}}
     monkeypatch.setitem(pp.SERIES, "kanto2", second)
     log = _passport_log(5, 5)
-    assert pp.clean(state) == state and pp.region_done(state, "kanto") and not pp.complete(state, "kanto2")
+    assert pp.clean(state) == state and pp.prefs(state) == set(pp.REGIONS["kanto"]) and not pp.complete(state, "kanto2")
     assert not pp.can_draw(state, log, "kanto", "hats")
     key, first = pp.draw(state, log, "kanto2", "hats", random.Random(1))
     assert first and key in second["stickers"]
