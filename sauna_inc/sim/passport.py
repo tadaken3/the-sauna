@@ -76,12 +76,6 @@ def open_series(state, today):
     return [s for s in SERIES if SERIES[s].get("opens", "") <= today or s in state["opened"]]
 
 
-def next_opening(state, today):
-    """次に開く弾（なければ None）。"""
-    closed = set(SERIES) - set(open_series(state, today))
-    return min(closed, key=lambda s: SERIES[s]["opens"], default=None)
-
-
 def mark_open(state, today):
     """日付で新しく開いた弾を覚えて返す（知らせるのは 1 回だけ）。"""
     new_ones = [s for s in open_series(state, today) if "opens" in SERIES[s] and s not in state["opened"]]

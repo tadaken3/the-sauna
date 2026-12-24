@@ -140,7 +140,6 @@ class Passport:
         self.dev, self.toggle = dev, False        # 開発用のビルドの「新ガチャ」（オン・オフ。ふつうは None）と、押されたか
         self.page = "cover"
         self.open = rule.open_series(state, today)   # 回せる弾
-        self.coming = rule.next_opening(state, today)  # 日付を待っている次の弾
         self.series = self.open[0]   # いま見ている弾
         self.zoom = None          # 大きく見ているステッカー
         self.confirm_until = 0    # 交換の確かめの期限
@@ -479,12 +478,7 @@ class Passport:
         X = self.X
         self._center(X + LEFT + PAGE_W // 2, PAGE_Y + 8, t.PASS_GACHA_TITLE.format(series=self._series_name()))
         self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 28, 0)
-        note = t.PASS_GACHA_OTHERS
-        if self.coming:
-            s = rule.SERIES[self.coming]
-            y, m, d = map(int, s["opens"].split("-"))
-            note = t.PASS_GACHA_NEXT.format(region=t.PASS_REGIONS[s["region"]], y=y, m=m, d=d)
-        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, note, "muted", self.small)
+        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, t.PASS_GACHA_OTHERS, "muted", self.small)
         x, y = X + RIGHT + 10, PAGE_Y + 10
         left = rule.balance(self.state, self.log)
         for i, (kind, label) in enumerate((("hats", t.PASS_GACHA_HATS), ("gold", t.PASS_GACHA_GOLD))):

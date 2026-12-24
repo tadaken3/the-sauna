@@ -4508,10 +4508,10 @@ def test_passport_series_opens_on_its_day():
     from sim import passport as pp
     state = pp.new()
     assert all(datetime.date.fromisoformat(s["opens"]).isoformat() == s["opens"] for s in pp.SERIES.values() if "opens" in s)
-    assert pp.open_series(state, "2026-12-31") == ["kanto"] and pp.next_opening(state, "2026-12-31") == "kinki"
+    assert pp.open_series(state, "2026-12-31") == ["kanto"]
     assert pp.mark_open(state, "2026-12-31") == [] == state["opened"]
     assert pp.mark_open(state, "2027-01-01") == ["kinki"] and pp.mark_open(state, "2027-01-02") == []
-    assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"] and pp.next_opening(state, "2020-01-01") is None
+    assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"]
     assert pp.clean(json.loads(json.dumps(state))) == state
     old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
     assert pp.clean(old) == pp.new()
