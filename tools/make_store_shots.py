@@ -179,9 +179,15 @@ def passport_frames():
     take("result")
     p.result, p.page = None, "visa"
     take("visa")
-    book["got"].update(yuruyumu=1, kitadaimon=1, saunaz=1, ozeki=1, morizza=1)   # 地図は、ぬった県だけで絵は出ない
+    # 地図: 集めていった先の姿を見せる（地方を多めに。いま出ている弾だけでは、ここまでぬれない）
+    blank = {"iwate", "yamagata", "tochigi", "saitama", "fukui", "yamanashi", "gifu", "shiga", "wakayama",
+             "tottori", "yamaguchi", "tokushima", "saga", "miyazaki"}
+    filled = {pref for area in rule.REGIONS.values() for pref in area} - blank
+    book["got"] = {pref: 1 for pref in filled}      # 身分事項の枚数も、県の数にそろえる
+    keep, rule.prefs = rule.prefs, lambda state: filled
     p.page = "id"
     take("map")
+    rule.prefs = keep
     return frames
 
 
