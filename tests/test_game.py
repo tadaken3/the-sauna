@@ -4499,6 +4499,20 @@ def test_passport_tables_fit_together():
     assert set(stickers.RINGS) == {k for k in pp.keys() if pp.is_star(k)}
 
 
+def test_passport_help_matches_the_rules():
+    """「ハットのもらい方」の文と、実際の数え方が合っている（5 回目まで。6 回目からは増えない）。"""
+    import const
+    from sim import hat_log, judging
+    year = {"hats": 3, "awards": [], "selected": True}
+    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5})()
+    five = hat_log.totals({"a": hat_log.entry(game)})
+    game.judgments = [year] * 8
+    assert hat_log.totals({"a": hat_log.entry(game)}) == five == {"hats": 15, "awards": 0, "gold": 5}
+    assert const.DEADLINE_YEARS == 5 and const.JUDGING_MONTH == 7                    # 文の「5 年目」「11 月」
+    assert judging.ending([year] * 5, 0) == "legend"                                # 選出とハット 3 個で、金をもう 1 個
+    assert judging.ending([dict(year, selected=False)] * 5, 0) != "legend"
+
+
 def test_passport_second_series_of_the_same_region(monkeypatch):
     """関東の第 2 弾を足しても、集めたもの・ぬった県はそのまま。県のかたよった弾でもよい。"""
     import random

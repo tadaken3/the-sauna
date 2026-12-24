@@ -117,7 +117,8 @@ class App:
             shop = archive.entry(game) if game is not None else (self.archive[0] if self.archive else None)
         except Exception:  # 店の記録が作れなくても、帳面は開ける
             shop = None
-        self.scene = Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back)
+        self.scene = Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back,
+                              rounds=game.years_left if game is not None else None)
 
     def _show_select(self):
         self.game = None
