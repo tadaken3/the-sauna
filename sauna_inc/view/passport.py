@@ -390,7 +390,7 @@ class Passport:
 
     # --- ステッカーのページ ---
     def _visa(self):
-        X, pool = self.X + LEFT, rule.stickers(self.series)
+        X = self.X + LEFT
         left = rule.missing(self.state, self.series)
         self._text(X + 10, PAGE_Y + 5, self._series_name(), "muted")
         self._right(self.X + RIGHT + PAGE_W - 10, PAGE_Y + 5,
@@ -404,9 +404,7 @@ class Passport:
                 px.pset(x + i, y, C["muted"]), px.pset(x + i, y + h - 1, C["muted"])
             for i in range(0, h, 4):
                 px.pset(x, y + i, C["muted"]), px.pset(x + w - 1, y + i, C["muted"])
-            self._center(x + w // 2, y + h // 2 - 12, "?", "muted")
-            pref = pool[key]
-            self._center(x + w // 2, y + h // 2 + 2, t.PASS_PREFS[pref] if pref else t.PASS_STAR, "muted")
+            self._center(x + w // 2, y + h // 2 - 6, "?", "muted")   # どの県かは、取るまで分からない
         for key, (x, y) in SPOTS[self.series].items():
             if key in self.state["got"]:
                 stickers.draw(key, X + x, PAGE_Y + y)
@@ -418,7 +416,7 @@ class Passport:
         x, y = self.X + 86, 50
         px.rect(x + 4, y + 5, 364, 184, C["dark0"])
         px.rect(x, y, 364, 184, C["cap"])
-        px.rectb(x + 3, y + 3, 358, 178, C["gold" if rule.is_star(key) else "wall0"])
+        px.rectb(x + 3, y + 3, 358, 178, C["gold" if got and rule.is_star(key) else "wall0"])
         cx = x + 88
         if got:
             stickers.draw_center(key, cx, y + 92)
@@ -427,9 +425,9 @@ class Passport:
             px.rectb(cx - w // 2, y + 92 - h // 2, w, h, C["wall0"])
             self._center(cx, y + 86, "?", "muted")
         tx = x + 178
-        pref = rule.pref_of(key)
-        self._text(tx, y + 18, t.PASS_PREFS[pref] if pref else t.PASS_STAR, "muted" if pref else "accent0")
         if got:
+            pref = rule.pref_of(key)
+            self._text(tx, y + 18, t.PASS_PREFS[pref] if pref else t.PASS_STAR, "muted" if pref else "accent0")
             name, line1, line2 = t.PASS_STICKERS[key]
             self._text(tx, y + 34, name)
             self._text(tx, y + 62, line1, "sumi2")
