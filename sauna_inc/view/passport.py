@@ -40,6 +40,9 @@ REGION_COL = {"north": "soda0", "kanto": "accent1", "chubu": "tree2", "kinki": "
 SPOTS = {"kanto": {
     "yuruyumu": (6, 20), "kitadaimon": (124, 28), "daruma": (18, 126), "sora": (110, 142),
     "ozeki": (252, 20), "morizza": (366, 24), "saunaz": (258, 130), "hokuou": (368, 123),
+}, "kinki": {
+    "takeyu": (8, 20), "yanen": (120, 20), "genki": (10, 122), "sannomaru": (118, 132),
+    "doka": (252, 20), "taisho": (380, 20), "aeru": (252, 120), "spatt": (368, 121),
 }}
 # 表紙の題字（5×7 の点）
 GLYPHS = {

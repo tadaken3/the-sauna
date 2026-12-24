@@ -25,6 +25,9 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kanto": {"region": "kanto", "vol": 1, "stickers": {
               "yuruyumu": "ibaraki", "kitadaimon": "tochigi", "daruma": "gunma", "ozeki": "saitama",
               "morizza": "chiba", "saunaz": "tokyo", "sora": "kanagawa", "hokuou": None}},
+    "kinki": {"region": "kinki", "vol": 1, "stickers": {
+              "takeyu": "kyoto", "yanen": "osaka", "genki": "nara", "sannomaru": "wakayama",
+              "doka": "shiga", "taisho": "hyogo", "aeru": "mie", "spatt": None}},
 }
 KINDS = ("hats", "gold")
 STAR_CHANCE = {"hats": 0.03, "gold": 0.30}   # 名店が出る確率。残りは県の 1 枚が同じ確率で
