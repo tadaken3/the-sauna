@@ -50,33 +50,28 @@ def steam(im, x, y, h, col):
 
 # --- 8 枚の絵 ------------------------------------------------------------------
 def ibaraki(im):
-    """つくばロケットサウナ: ロケットの形に切ったもの。"""
-    cx = 62
-    for w, h, k in ((13, 30, "fire0"), (9, 23, "fire1"), (4, 14, "glow")):   # 噴射
-        im.tri(cx - w, 78, cx + w, 78, cx, 78 + h, C[k])
-    im.tri(cx - 17, 50, cx - 34, 84, cx - 14, 77, C["red"])
-    im.tri(cx + 17, 50, cx + 34, 84, cx + 14, 77, C["red"])
-    im.elli(cx - 19, 6, 39, 92, C["tile3"])
-    im.rect(cx - 19, 80, 39, 20, KEY)
-    for w, h, k in ((13, 30, "fire0"), (9, 23, "fire1"), (4, 14, "glow")):
-        im.tri(cx - w, 81, cx + w, 81, cx, 81 + h, C[k])
-    for y in range(6, 24):                                                    # 先の赤
-        for x in range(cx - 19, cx + 20):
-            if im.pget(x, y) == C["tile3"]:
-                im.pset(x, y, C["red"])
-    for y in range(24, 80):                                                   # 右がわの影
-        for x in range(cx + 11, cx + 20):
-            if im.pget(x, y) == C["tile3"]:
-                im.pset(x, y, C["tile1"])
-    im.rect(cx - 13, 77, 27, 5, C["metal1"])
-    im.circ(cx, 36, 10, C["metal1"])
-    im.circ(cx, 36, 8, C["night1"])
-    im.circ(cx, 38, 5, C["skin0"])                                            # 窓からのぞく人
-    im.rect(cx - 6, 30, 13, 3, C["felt1"])
-    im.rect(cx - 4, 28, 9, 3, C["felt1"])
-    im.pset(cx - 2, 37, INK), im.pset(cx + 2, 37, INK)
-    im.line(cx - 1, 40, cx + 1, 40, C["accent0"])
-    big(im, cx, 50, "熱", C["accent0"], 2, bold=1)
+    """SPA ゆるゆむ: 上の段ほど熱い、高いタワーサウナを横から見たところ。"""
+    im.rect(30, 14, 64, 76, C["cedar0"])                                      # 塔
+    im.tri(24, 15, 62, 0, 100, 15, C["roof0"])
+    im.rect(24, 14, 77, 3, C["cedar1"])
+    for i, k in enumerate(("red", "fire0", "fire1", "glow")):                 # 上ほど赤い
+        im.rect(34, 18 + i * 18, 56, 18, C[k])
+    for i in range(4):                                                        # ひな壇（左から右へ上がる）
+        x, y = 34 + i * 14, 80 - i * 15
+        im.rect(x, y, 14, 90 - y, C["cedar2"])
+        im.rect(x, y, 14, 2, C["cedar4"])
+        im.rect(x, y + 2, 1, 88 - y, C["cedar1"])
+        hx = x + 7                                                            # 座っている人
+        im.rect(hx - 3, y - 7, 7, 7, C["towel0"])
+        im.rect(hx - 3, y - 7, 7, 3, C["skin0"])
+        im.circ(hx, y - 10, 3, C["skin0"])
+        im.rect(hx - 3, y - 14, 7, 3, C[("felt1", "hatred", "towel1", "plant0")[i]])
+        im.rect(hx - 4, y - 11, 9, 1, C[("felt1", "hatred", "towel1", "plant0")[i]])
+    for x, y in ((40, 24), (50, 20), (60, 24)):                               # 湯気
+        steam(im, x, y, 14, WHITE)
+    im.rect(4, 88, 116, 24, C["soda0"])                                       # 名前の札
+    im.rectb(6, 90, 112, 20, C["cap"])
+    big(im, 62, 94, "SPA ゆるゆむ", WHITE, 1, FONT, bold=1)
 
 
 def tochigi(im):
@@ -103,7 +98,7 @@ def tochigi(im):
 
 
 def gunma(im):
-    """サウナ だるま湯: だるまがサウナハットをかぶる。"""
+    """まいばんサウナ: 毎晩通うだるま。サウナハットに三日月。"""
     cx = 62
     im.elli(cx - 40, 28, 81, 80, C["red"])
     im.elli(cx - 37, 78, 75, 28, C["rred0"])
@@ -117,10 +112,7 @@ def gunma(im):
         im.tri(cx + s * 3, 63, cx + s * 23, 61, cx + s * 21, 68, INK)          # ひげ
     im.elli(cx - 4, 56, 9, 6, C["skin1"])
     im.line(cx - 5, 69, cx + 5, 69, C["rred0"])
-    big(im, cx, 74, "湯", C["gold"], 2, bold=1)
-    for s in (-1, 1):
-        for r in (12, 9):
-            im.circb(cx + s * 27, 84, r - 3, C["gold"])
+    big(im, cx, 76, "毎晩", C["gold"], 2, bold=1)
     im.elli(cx - 24, 6, 49, 44, C["felt1"])                                   # ハット
     im.elli(cx - 28, 36, 57, 36, KEY)
     im.elli(cx - 28, 36, 57, 36, C["skin0"])
@@ -136,6 +128,8 @@ def gunma(im):
     im.elli(cx - 34, 25, 69, 12, C["felt1"])
     im.line(cx - 9, 12, cx - 11, 28, C["felt0"])
     im.line(cx + 9, 12, cx + 11, 28, C["felt0"])
+    im.circ(cx, 18, 5, C["gold"])
+    im.circ(cx + 2, 16, 4, C["felt1"])
 
 
 def saitama(im):
@@ -252,7 +246,7 @@ def hokuou(im, frame=0):
     big(im, cx, 73, "サウナ", C["glow"], 1, FONT, bold=1)
 
 
-STICKERS = (("茨城", "つくばロケットサウナ", ibaraki), ("栃木", "グランドスパ北大門", tochigi), ("群馬", "だるま湯サウナ", gunma),
+STICKERS = (("茨城", "SPA ゆるゆむ", ibaraki), ("栃木", "グランドスパ北大門", tochigi), ("群馬", "まいばんサウナ", gunma),
             ("埼玉", "サウナ大関", saitama), ("千葉", "スパ モリッツァ", chiba), ("東京", "渋谷SAUNAZ", tokyo),
             ("神奈川", "ソラスパ ヨコハマ", kanagawa), ("名店", "サウナ北王", hokuou))
 
