@@ -1244,7 +1244,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
                                   "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1253,7 +1253,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
                                   "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -4468,10 +4468,11 @@ def test_passport_swap_and_complete():
 
 def test_passport_clean_drops_broken_values():
     from sim import passport as pp
-    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1}
+    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"]}
     assert pp.clean(json.loads(json.dumps(good))) == good
-    bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9}
-    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0}
+    bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9,
+           "opened": ["kanto", "none", 3]}
+    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": []}
     assert pp.clean(None) == pp.clean([1]) == pp.clean({"got": 3, "spent": []}) == pp.new()
 
 
@@ -4499,6 +4500,21 @@ def test_passport_tables_fit_together():
     from view.palette import C
     assert len(set(view.MACHINES)) == len(view.MACHINES) and all(k in C for m in view.MACHINES for k in m)
     assert set(stickers.RINGS) == {k for k in pp.keys() if pp.is_star(k)}
+
+
+def test_passport_series_opens_on_its_day():
+    """近畿は 2027 年 1 月 1 日から。知らせは 1 回だけ。一度開いたら、日付をもどしても閉じない。"""
+    import datetime
+    from sim import passport as pp
+    state = pp.new()
+    assert all(datetime.date.fromisoformat(s["opens"]).isoformat() == s["opens"] for s in pp.SERIES.values() if "opens" in s)
+    assert pp.open_series(state, "2026-12-31") == ["kanto"] and pp.next_opening(state, "2026-12-31") == "kinki"
+    assert pp.mark_open(state, "2026-12-31") == [] == state["opened"]
+    assert pp.mark_open(state, "2027-01-01") == ["kinki"] and pp.mark_open(state, "2027-01-02") == []
+    assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"] and pp.next_opening(state, "2020-01-01") is None
+    assert pp.clean(json.loads(json.dumps(state))) == state
+    old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
+    assert pp.clean(old) == pp.new()
 
 
 def test_passport_help_matches_the_rules():

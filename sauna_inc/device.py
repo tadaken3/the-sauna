@@ -53,6 +53,12 @@ def took_hidden():
     return False
 
 
+def today():
+    """端末の日付（"2027-01-01" の形）。日付で開くガチャに使う。開発用のビルドでは、はじめから全部開く。"""
+    import datetime
+    return "9999-12-31" if is_dev() else datetime.date.today().isoformat()
+
+
 def is_dev():
     """開発用のビルドか（TestFlight・手元で SAUNA_DEV=1）。研修をいつでもはじめから受けられる、など。"""
     import os

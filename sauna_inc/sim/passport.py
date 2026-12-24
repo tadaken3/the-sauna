@@ -6,7 +6,10 @@
 - ダブり SWAP 枚で、まだ持っていない 1 枚をえらんで交換できる（いつか必ずそろう）。ダブりは、どの弾のものでも使える
 - そろった弾のガチャは回せない（ハットをむだにしない）
 
-持ち物（meta の passport）: {"spent": {"hats", "gold"}, "got": {ステッカー: 引いた数}, "swapped": 交換した回数}
+- "opens"（"年-月-日"）のある弾は、端末の日付がその日になるまで開かない。一度開いたら、日付をもどしても閉じない
+
+持ち物（meta の passport）: {"spent": {"hats", "gold"}, "got": {ステッカー: 引いた数}, "swapped": 交換した回数,
+"opened": [日付で開いて、もう知らせた弾]}
 ハットの残りは、取った数（sim/hat_log.py）から使った数を引いて出す。
 """
 
@@ -25,7 +28,7 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kanto": {"region": "kanto", "vol": 1, "stickers": {
               "yuruyumu": "ibaraki", "kitadaimon": "tochigi", "daruma": "gunma", "ozeki": "saitama",
               "morizza": "chiba", "saunaz": "tokyo", "sora": "kanagawa", "hokuou": None}},
-    "kinki": {"region": "kinki", "vol": 1, "stickers": {
+    "kinki": {"region": "kinki", "vol": 1, "opens": "2027-01-01", "stickers": {
               "takeyu": "kyoto", "yanen": "osaka", "genki": "nara", "sannomaru": "wakayama",
               "doka": "shiga", "taisho": "hyogo", "aeru": "mie", "spatt": None}},
 }
@@ -45,7 +48,7 @@ def keys():
 
 
 def new():
-    return {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0}
+    return {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}
 
 
 def clean(raw):
@@ -62,8 +65,28 @@ def clean(raw):
         out["spent"] = {k: count(spent.get(k)) for k in KINDS}
     if isinstance(got, dict):
         out["got"] = {k: count(got.get(k)) for k in keys() if count(got.get(k))}
+    opened = raw.get("opened")
+    out["opened"] = [s for s in SERIES if "opens" in SERIES[s] and isinstance(opened, list) and s in opened]
     out["swapped"] = min(count(raw.get("swapped")), _dupes(out) // SWAP)
     return out
+
+
+def open_series(state, today):
+    """回せる弾。today は端末の日付（"2027-01-01" の形。文字のまま比べられる）。"""
+    return [s for s in SERIES if SERIES[s].get("opens", "") <= today or s in state["opened"]]
+
+
+def next_opening(state, today):
+    """次に開く弾（なければ None）。"""
+    closed = set(SERIES) - set(open_series(state, today))
+    return min(closed, key=lambda s: SERIES[s]["opens"], default=None)
+
+
+def mark_open(state, today):
+    """日付で新しく開いた弾を覚えて返す（知らせるのは 1 回だけ）。"""
+    new_ones = [s for s in open_series(state, today) if "opens" in SERIES[s] and s not in state["opened"]]
+    state["opened"] += new_ones
+    return new_ones
 
 
 def _dupes(state):

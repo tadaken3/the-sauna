@@ -125,7 +125,7 @@ def small_book(x, y, w, h, ready=False):
 
 
 class Passport:
-    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None):
+    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None, today=""):
         self.w = screen_w
         self.X = (screen_w - c.CORE_W * S) // 2   # 基準 512 幅の左端（実際の画面）
         self.ox = self.X // S
@@ -138,7 +138,9 @@ class Passport:
         self.rounds = rounds                      # いまの店で、ハットをもらえる発表があと何回か（店がなければ None）
         self.help = False                         # 「ハットのもらい方」を出している
         self.page = "cover"
-        self.series = tuple(rule.SERIES)[0]   # いま見ている弾
+        self.open = rule.open_series(state, today)   # 回せる弾
+        self.coming = rule.next_opening(state, today)  # 日付を待っている次の弾
+        self.series = self.open[0]   # いま見ている弾
         self.zoom = None          # 大きく見ているステッカー
         self.confirm_until = 0    # 交換の確かめの期限
         self.result = None        # ガチャの結果: (ステッカー, はじめてか, 回したハット, そろったか)
@@ -158,7 +160,7 @@ class Passport:
         return self.ox + 174, 126, 22, 16
 
     def _can_turn(self):
-        return len(rule.SERIES) > 1 and self.page in ("visa", "gacha")
+        return len(self.open) > 1 and self.page in ("visa", "gacha")
 
     def _series_name(self):
         s = rule.SERIES[self.series]
@@ -208,8 +210,7 @@ class Passport:
                 self.page = name
                 return False
         if self._can_turn() and hit(self._next_button(), tx, ty):
-            order = tuple(rule.SERIES)
-            self.series = order[(order.index(self.series) + 1) % len(order)]
+            self.series = self.open[(self.open.index(self.series) + 1) % len(self.open)]
             return False
         if self.page == "visa":
             for key in reversed(tuple(SPOTS[self.series])):  # 重なっているところは、上に貼ったほう
@@ -468,7 +469,12 @@ class Passport:
         X = self.X
         self._center(X + LEFT + PAGE_W // 2, PAGE_Y + 8, t.PASS_GACHA_TITLE.format(series=self._series_name()))
         self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 28, 0)
-        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, t.PASS_GACHA_OTHERS, "muted", self.small)
+        note = t.PASS_GACHA_OTHERS
+        if self.coming:
+            s = rule.SERIES[self.coming]
+            y, m, d = map(int, s["opens"].split("-"))
+            note = t.PASS_GACHA_NEXT.format(region=t.PASS_REGIONS[s["region"]], y=y, m=m, d=d)
+        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, note, "muted", self.small)
         x, y = X + RIGHT + 10, PAGE_Y + 10
         left = rule.balance(self.state, self.log)
         for i, (kind, label) in enumerate((("hats", t.PASS_GACHA_HATS), ("gold", t.PASS_GACHA_GOLD))):
@@ -598,3 +604,37 @@ class Passport:
         px.rect(cx - w // 2, y - 4, w, 20, C["ui0"])
         px.rectb(cx - w // 2, y - 4, w, 20, C["ui2"])
         self._center(cx, y, s, col)
+
+
+class News:
+    """「新しいガチャができました」の知らせ。うしろの画面（back）に重ねて出す。book: 見にいく先のパスポート。"""
+
+    def __init__(self, book, series, back):
+        self.book, self.series, self.back = book, series, back
+        book.series = series
+
+    def _buttons(self):
+        x = self.book.ox
+        return {"go": (x + 134, 78, 78, 18), "later": (x + 134, 100, 78, 14)}
+
+    def tap(self, tx, ty):
+        """"go" / "later"。ボタンの外は何もしない（気づかずに消してしまわないように）。"""
+        return next((name for name, rect in self._buttons().items() if hit(rect, tx, ty)), None)
+
+    def draw(self):
+        self.back.draw()
+        b = self.book
+        b._dim()
+        x, y = b.X + 74, 24
+        px.rect(x + 4, y + 5, 364, 224, C["dark0"])
+        px.rect(x, y, 364, 224, C["cap"])
+        px.rectb(x + 3, y + 3, 358, 218, C["gold"])
+        b._machine(x + 92, y + 28, 0)
+        cx = x + 272
+        b._center(cx, y + 34, t.PASS_NEWS_HEAD, "accent0")
+        b._center(cx, y + 58, b._series_name())
+        for i, line in enumerate(t.PASS_NEWS_BODY):
+            b._center(cx, y + 88 + i * 14, line, "sumi2", b.small)
+        for name, rect in self._buttons().items():
+            uikit.button(rect, t.PASS_NEWS_GO if name == "go" else t.PASS_NEWS_LATER, b.font.font,
+                         "primary" if name == "go" else "normal")

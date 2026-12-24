@@ -203,7 +203,7 @@
 
 ### 3-3g. 次の弾: 近畿の 8 枚（2026-12-24 に仕込んだ）
 
-ブランチ `claude/passport-kinki` に、出せる形で入れてある（まだ配信しない）。絵は `docs/mock/stickers_kinki.png`。
+1.1.0 に入れて出し、2027 年 1 月 1 日に端末の日付で開く。絵は `docs/mock/stickers_kinki.png`。
 
 | 県 | 名前 | 絵 |
 |---|---|---|

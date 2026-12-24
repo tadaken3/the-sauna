@@ -14,7 +14,7 @@ from view.achievements import Achievements
 from view.licenses import Licenses
 from view.memories import Memories
 from view.naming import Naming
-from view.passport import Passport
+from view.passport import News, Passport
 from view.select import Select
 from view.slots import Slots
 from view.title import Title
@@ -104,21 +104,38 @@ class App:
             warm = [r["temp"] for r in saved.rooms if r["temp"] is not None]
             shop = (store_name(saved), max(warm, default=saved.sauna_temp), saved.water_temp)
         self.scene = Title(self.ui_w, self.font, saved is not None, shop, self._hats_ready())
+        self._announce(saved)
 
     def _hats_ready(self):
         """ガチャを回せるハットがあるか（旅券に金の点を付ける）。"""
         return any(passport.can_draw(self.meta["passport"], self.meta["hat_log"], s, k)
-                   for s in passport.SERIES for k in passport.KINDS)
+                   for s in passport.open_series(self.meta["passport"], plat.today()) for k in passport.KINDS)
+
+    def _announce(self, game):
+        """日付で開いたガチャがあれば、いまの画面に重ねて 1 回だけ知らせる。"""
+        new = passport.mark_open(self.meta["passport"], plat.today())
+        if not new:
+            return
+        plat.save_meta(self.meta)
+        if game is None and not self.meta["hat_log"] and not self.archive:  # はじめて遊ぶ人には、どれも新しい: 知らせない
+            return
+        here = self.scene
+        self.scene = News(self._passport(game, here if isinstance(here, MainView) else None), new[-1], here)
+        self.press = None
 
     def _show_passport(self, game=None, back=None):
-        """パスポート（ステッカーの帳面とガチャ）。game: 身分事項のページにのせる店（なければ、さいごに遊んだ店）。"""
         game = game or self._saved_game()
+        self.scene = self._passport(game, back)
+        self._announce(game)
+
+    def _passport(self, game, back):
+        """パスポート（ステッカーの帳面とガチャ）。game: 身分事項のページにのせる店。"""
         try:
             shop = archive.entry(game) if game is not None else (self.archive[0] if self.archive else None)
         except Exception:  # 店の記録が作れなくても、帳面は開ける
             shop = None
-        self.scene = Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back,
-                              rounds=game.years_left if game is not None else None)
+        return Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back,
+                        rounds=game.years_left if game is not None else None, today=plat.today())
 
     def _show_select(self):
         self.game = None
@@ -164,6 +181,9 @@ class App:
             return
         if self.waiting:  # このタップで音も鳴らし直される（index.html）
             self.waiting = not tapped
+            view = self.scene
+            if tapped and isinstance(view, MainView) and view.overlay is None and view.tutorial is None:
+                self._announce(self.game)  # 開いたまま日付が変わった
             return
         audio.update_bgm()
         if self.game is not None and pyxel.frame_count % const.AUTOSAVE_FRAMES == 0:
@@ -240,6 +260,13 @@ class App:
                     self.scene = scene.back
                 else:
                     self._show_title()
+        elif isinstance(scene, News):
+            choice = scene.tap(ux, uy) if tapped else None
+            if choice == "go":
+                self.scene = scene.book if scene.back.__class__ is not Passport else scene.back
+                self.scene.page, self.scene.series = "gacha", scene.series
+            elif choice == "later":
+                self.scene = scene.back
         elif isinstance(scene, Passport):
             closed = tapped and scene.tap(ux, uy)
             scene.update()
