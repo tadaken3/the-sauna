@@ -14,6 +14,7 @@ from sim import facilities as fa
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
+from view import landmark
 from view import share as sharev
 from view.ads import AdsMenu
 from view.scorecard import Scorecard
@@ -23,6 +24,7 @@ from view.layout import Layout, hit
 from view.focus import Focus
 from view.manage import Manage, TAB_FEATURES
 from view.panel import Panel
+from view.passport import small_book
 from sim.world import room_side
 
 
@@ -145,6 +147,8 @@ class MainView:
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
+        self.show_passport = False    # 旅券のボタンが押された（app が見て、パスポートの画面を出す）
+        self.hats_ready = False       # ガチャを回せるハットがある（app が入れる。旅券に金の点が付く）
         self.zoom_buttons = True      # ［＋］［－］［もどす］。ピンチがうまく効かないときのために、指で触る端末にも出す
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
@@ -177,6 +181,8 @@ class MainView:
         self.panel = Panel(game, self.lay, font, self.flash)
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
+        self.panel.on_landmark = self.open_landmark
+        self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
@@ -231,6 +237,8 @@ class MainView:
                 if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
                     self.manage.open()
                     self.manage.tab = t.TABS.index("銀行")
+                elif kind == "landmark" and self.landmark_back and not self.overlay:
+                    self._open_star()
                 elif kind == "quit" and not self.overlay:  # 「スタッフへ」: 新しい人をやとう画面へ（続きの知らせがあれば、そちらが先）
                     self.manage.open()
                     self.manage.tab = t.TABS.index("スタッフ")
@@ -291,6 +299,9 @@ class MainView:
             if self.guests_hidden:
                 self.focus.close()
             return self.flash(t.MSG_GUESTS_HIDDEN if self.guests_hidden else t.MSG_GUESTS_SHOWN, 90)
+        if self.zoom_buttons and hit(self._passport_button(), px, py):
+            self.show_passport = True
+            return None
         room_button = self.focus.room_button() if self.focus.is_open else None
         if room_button and hit(room_button, px, py):  # 客のカードの「（部屋）をひらく」
             self.open_room(self.focus.customer.lot.id)
@@ -411,11 +422,33 @@ class MainView:
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
+    def open_landmark(self, back=False):
+        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。"""
+        goal = self.game.landmark_goal()
+        if goal is None or self.tutorial is not None:
+            return False
+        landmark.picture(goal[0], self.small)
+        self.landmark_back = back
+        self._show_overlay("landmark", goal)
+        return True
+
+    def _open_star(self):
+        """建てる一覧の「名物」のタブを開く。"""
+        self.open_build()
+        if "star" in self.panel.genres():
+            self.panel.set_genre("star")
+
     def goal_guide(self):
         """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
         g = self.game
         goal, where = goals.current(g), goals.guide(g)
-        if goal is None:
+        if goal is None:  # 目標をぜんぶ終えた: 次は名物設備
+            left = g.landmark_goal()
+            if left and all(row[3] for row in left[1]):  # そろっている: 建てる一覧へ
+                self.floor = 0
+                self._open_star()
+            else:
+                self.open_landmark()
             return
         hint = t.GOAL_HINTS[goal[0]]
         self._close_panels()
@@ -1020,6 +1053,10 @@ class MainView:
         return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16),
                 "guests": (x, c.HUD_H + 58, 16, 16)}  # いちばん下は、客をうすくする切り替え
 
+    def _passport_button(self):
+        """［客］の下の、旅券（部品の座標）。"""
+        return self.lay.ox + c.CORE_W - 20, c.HUD_H + 77, 18, 23
+
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
         W, H = self.screen_w, c.SCREEN_H
@@ -1076,6 +1113,8 @@ class MainView:
         pyxel.rect(x - 3, y, 6, 6, col)        # 頭
         pyxel.rect(x - 5, y + 7, 10, 10, col)  # 体
         pyxel.dither(1.0)
+        x, y, w, h = self._passport_button()
+        small_book(x * c.UI_SCALE + 3, y * c.UI_SCALE + 3, 30, 40, self.hats_ready)
 
     def start_tutorial(self, index=0, replay=False):
         self.tutorial = tutorialv.Tutorial(self, index, replay)
@@ -1581,6 +1620,11 @@ class MainView:
                 text = t.GOALS[goal[0]]
             item = (t.BAR_GOAL_TIGHT, c.PINK) if goals.tight(g) else (text, c.YELLOW)  # 足りないときは投資をすすめない
             shown = [x for other in shown for x in (item, other)]
+        else:  # 目標をぜんぶ終えたあとは、名物設備をめざす（タップすると、何が足りないかが出る）
+            left = g.landmark_goal()
+            if left:
+                name = t.FACILITIES[left[0]][0]
+                shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))
         if self.panel.is_open:
             text = self.panel.description()
             col = c.PINK if self.panel.shortage() else c.WHITE  # 買うと月末に足りなくなる
@@ -1768,20 +1812,20 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":  # 題の下に一枚絵が入るぶん、縦に長い
             return self.lay.ox + 18, 12, 220, 126
-        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending", "landmark"):
             return self.lay.ox + 8, 12, 240, 120
         return self.lay.ox + 28, 30, 200, 84
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy", "awards"):
+        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy", "awards", "landmark"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy", "awards")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy", "awards", "landmark")
         key = (self.overlay, id(self.overlay_data))  # 出てからのフレーム数（お祝いの動き用）
         self.overlay_age = self.overlay_age + 1 if key == self.overlay_key else 0
         self.overlay_key = key
@@ -1791,6 +1835,10 @@ class MainView:
             self._draw_trophy(x, y, w, h, self.overlay_data)
             label = t.TROPHY_NEXT
             uikit.button(self._overlay_button(), label, self.font.font, "primary")
+            return
+        if self.overlay == "landmark":
+            landmark.draw((x, y, w, h), self.overlay_data, self.font)
+            uikit.button(self._overlay_button(), t.LANDMARK_CLOSE, self.font.font, "primary")
             return
         if self.overlay == "ending":
             self._draw_ending(x, y, w, h, self.overlay_data)

@@ -53,6 +53,12 @@ def took_hidden():
     return False
 
 
+def today():
+    """端末の日付（"2027-01-01" の形）。日付で開くガチャに使う。"""
+    import datetime
+    return datetime.date.today().isoformat()
+
+
 def is_dev():
     """開発用のビルドか（TestFlight・手元で SAUNA_DEV=1）。研修をいつでもはじめから受けられる、など。"""
     import os
@@ -151,11 +157,15 @@ def load_meta():
     slot = slot if type(slot) is int and 0 <= slot < SLOTS else 0
     from sim import hat_log
     hats = hat_log.clean(meta.get("hat_log"))  # これまでの店が取ったハット（古い記録にはない: 空）
-    return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
+    from sim import passport
+    book = passport.clean(meta.get("passport"))  # ガチャで集めたステッカー（古い記録にはない: 空）
+    # 開発用のビルドの切りかえ: 日付を待たずにガチャを開く（オンのときだけ残す）
+    dev = {"dev_open": True} if is_dev() and meta.get("dev_open") is True else {}
+    return {**dev, "best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
-            "slot": slot, "hat_log": hats}
+            "slot": slot, "hat_log": hats, "passport": book}
 
 
 def save_meta(meta):

@@ -1243,7 +1243,8 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {}}
+                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1251,7 +1252,8 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {}}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -3929,7 +3931,7 @@ def test_build_list_can_be_narrowed_by_genre_tabs():
     assert {k for _, k in panel._cards()} <= {"water", "single"} and panel.scroll == 0   # タブを変えたら、はじめから
     assert panel.point(("build", "shop")) and panel.genre == "all"                    # 案内がさすときは「すべて」に戻す
     assert panel._cards() == everything
-    shown = [card for key in tabs if key != "all" for card in (panel.set_genre(key) or panel._cards())]
+    shown = [card for key in tabs if key not in ("all", "star") for card in (panel.set_genre(key) or panel._cards())]
     assert sorted(shown) == sorted(everything)                                        # どのカードも、どこかのタブに入る
     panel.set_genre("bath")
     panel.close()
@@ -4413,3 +4415,174 @@ def test_hat_log_survives_meta_save(tmp_path, monkeypatch):
     device.save_meta({"hat_log": {"ab12": {"results": "broken"}}})
     assert device.load_meta()["hat_log"] == {}
     assert hat_log.totals(device.load_meta()["hat_log"]) == {"hats": 0, "awards": 0, "gold": 0}
+
+
+def _passport_log(hats=0, gold=0):
+    """ハットが hats 個、金のハットが gold 個ある記録。"""
+    return {f"s{i}": {"stage": "tokyo", "results": [[1 if i < hats else 0, 0, 1 if i < gold else 0]], "ending": ""}
+            for i in range(max(hats, gold))}
+
+
+def test_passport_draw_spends_a_hat_and_keeps_the_sticker():
+    import random
+    from sim import passport as pp
+    state, log, rng = pp.new(), _passport_log(2, 1), random.Random(1)
+    assert pp.balance(state, log) == {"hats": 2, "gold": 1}
+    key, first = pp.draw(state, log, "kanto", "hats", rng)
+    assert first and state["got"] == {key: 1} and pp.balance(state, log) == {"hats": 1, "gold": 1}
+    assert pp.draw(state, log, "kanto", "gold", rng) and pp.draw(state, log, "kanto", "hats", rng)
+    assert pp.balance(state, log) == {"hats": 0, "gold": 0}
+    before = json.dumps(state)
+    assert pp.draw(state, log, "kanto", "hats", rng) is None          # ハットがない
+    assert pp.draw(state, _passport_log(9), "north", "hats", rng) is None  # まだ出ていない弾
+    assert json.dumps(state) == before
+
+
+def test_passport_star_chance_matches_what_the_screen_says():
+    import random
+    from sim import passport as pp
+    log, rng = _passport_log(1, 1), random.Random(5)
+    for kind, chance in pp.STAR_CHANCE.items():
+        stars = sum(pp.is_star(pp.draw(pp.new(), log, "kanto", kind, rng)[0]) for _ in range(6000))
+        assert abs(stars / 6000 - chance) < 0.02
+
+
+def test_passport_swap_and_complete():
+    import random
+    from sim import passport as pp
+    state = pp.new()
+    state["got"] = {"ozeki": 4}
+    assert pp.points(state) == 3 and not pp.can_swap(state, "ozeki")   # 持っているものとは交換しない
+    assert pp.swap(state, "hokuou") and pp.points(state) == 0 and not pp.swap(state, "sora")
+    assert pp.prefs(state) == {"saitama"}
+    state["got"] = {k: 1 for k in pp.stickers("kanto")}
+    assert pp.complete(state, "kanto") and not pp.complete(state, "north")
+    assert not pp.can_draw(state, _passport_log(5, 5), "kanto", "hats")  # そろったら、ハットをむだにしない
+    # ダブりの交換があるので、必ずそろう
+    for seed in range(20):
+        state, log, rng = pp.new(), _passport_log(60), random.Random(seed)
+        while not pp.complete(state, "kanto"):
+            left = pp.missing(state, "kanto")
+            assert pp.swap(state, left[-1]) or pp.draw(state, log, "kanto", "hats", rng)
+
+
+def test_passport_clean_drops_broken_values():
+    from sim import passport as pp
+    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"]}
+    assert pp.clean(json.loads(json.dumps(good))) == good
+    bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9,
+           "opened": ["kanto", "none", 3]}
+    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": []}
+    assert pp.clean(None) == pp.clean([1]) == pp.clean({"got": 3, "spent": []}) == pp.new()
+
+
+def test_passport_tables_fit_together():
+    """県・地図・絵・文・貼る場所に、抜けがない。"""
+    from sim import passport as pp
+    from view import japan, passport as view, stickers
+    prefs = [p for region in pp.REGIONS.values() for p in region]
+    assert len(prefs) == len(set(prefs)) == 47
+    assert set(prefs) == set(japan.RUNS) == set(_t.PASS_PREFS)
+    dots = [(x + i, y) for runs in japan.RUNS.values() for x, y, w in (map(int, r.split(",")) for r in runs.split())
+            for i in range(w)]
+    assert len(dots) == len(set(dots)) and all(0 <= x < japan.W and 0 <= y < japan.H for x, y in dots)  # 重ならず、はみ出さない
+    assert all(len(runs.split()) >= 3 for runs in japan.RUNS.values())              # 小さな県も見える
+    assert set(pp.REGIONS) == set(_t.PASS_REGIONS)
+    assert len(pp.keys()) == len(set(pp.keys()))                                    # 弾をまたいで名前が重ならない
+    for series, s in pp.SERIES.items():
+        pool = s["stickers"]
+        assert set(view.SPOTS[series]) == set(pool) and s["region"] in pp.REGIONS
+        assert {p for p in pool.values() if p} <= set(pp.REGIONS[s["region"]])
+        assert None in pool.values() and any(pool.values())                         # 名店と、県の店の両方がある
+        if s["vol"] == 1:  # 第 1 弾は 1 県に 1 枚と、名店 1 枚
+            assert sorted(p for p in pool.values() if p) == sorted(pp.REGIONS[s["region"]])
+    assert set(pp.keys()) == set(stickers.ART) == set(_t.PASS_STICKERS)
+    from view.palette import C
+    assert len(set(view.MACHINES)) == len(view.MACHINES) and all(k in C for m in view.MACHINES for k in m)
+    assert set(stickers.RINGS) == {k for k in pp.keys() if pp.is_star(k)}
+
+
+def test_passport_series_opens_on_its_day():
+    """近畿は 2027 年 1 月 1 日から。知らせは 1 回だけ。一度開いたら、日付をもどしても閉じない。"""
+    import datetime
+    from sim import passport as pp
+    state = pp.new()
+    assert all(datetime.date.fromisoformat(s["opens"]).isoformat() == s["opens"] for s in pp.SERIES.values() if "opens" in s)
+    assert pp.open_series(state, "2026-12-31") == ["kanto"]
+    assert pp.mark_open(state, "2026-12-31") == [] == state["opened"]
+    assert pp.mark_open(state, "2027-01-01") == ["kinki"] and pp.mark_open(state, "2027-01-02") == []
+    assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"]
+    assert pp.clean(json.loads(json.dumps(state))) == state
+    old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
+    assert pp.clean(old) == pp.new()
+
+
+def test_passport_help_matches_the_rules():
+    """「ハットのもらい方」の文と、実際の数え方が合っている（5 回目まで。6 回目からは増えない）。"""
+    import const
+    from sim import hat_log, judging
+    year = {"hats": 3, "awards": [], "selected": True}
+    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5})()
+    five = hat_log.totals({"a": hat_log.entry(game)})
+    game.judgments = [year] * 8
+    assert hat_log.totals({"a": hat_log.entry(game)}) == five == {"hats": 15, "awards": 0, "gold": 5}
+    assert const.DEADLINE_YEARS == 5 and const.JUDGING_MONTH == 7                    # 文の「5 年目」「11 月」
+    assert judging.ending([year] * 5, 0) == "legend"                                # 選出とハット 3 個で、金をもう 1 個
+    assert judging.ending([dict(year, selected=False)] * 5, 0) != "legend"
+
+
+def test_passport_second_series_of_the_same_region(monkeypatch):
+    """関東の第 2 弾を足しても、集めたもの・ぬった県はそのまま。県のかたよった弾でもよい。"""
+    import random
+    from sim import passport as pp
+    state = pp.new()
+    state["got"] = {k: 2 for k in pp.stickers("kanto")}
+    second = {"region": "kanto", "vol": 2, "stickers": {"a": "tokyo", "b": "tokyo", "c": "saitama", "d": None}}
+    monkeypatch.setitem(pp.SERIES, "kanto2", second)
+    log = _passport_log(5, 5)
+    assert pp.clean(state) == state and pp.prefs(state) == set(pp.REGIONS["kanto"]) and not pp.complete(state, "kanto2")
+    assert not pp.can_draw(state, log, "kanto", "hats")
+    key, first = pp.draw(state, log, "kanto2", "hats", random.Random(1))
+    assert first and key in second["stickers"]
+    assert pp.swap(state, next(k for k in "abcd" if k != key))   # 第 1 弾のダブりを、第 2 弾に使える
+
+
+def test_landmark_goal_shows_what_is_missing(monkeypatch):
+    """名物設備の目標（7-200）: 条件がそろうまでは建てられず、何が足りないかが分かる。★は一度届けば済み。"""
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    import pyxel
+    import text_ja
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"grand_bath": 4.0, "theater": 4.0, "pier": 4.0})
+    for stage, kind, keys in (("tokyo", "theater", ["rating", "extend", "funds"]), ("city", "grand_bath", ["rating", "extend", "funds"]),
+                              ("mountain", "pier", ["rating", "funds"])):
+        g = Game(1, stage)
+        g.funds = 10_000_000
+        got, rows = g.landmark_goal()
+        assert got == kind and [r[0] for r in rows] == keys and not any(r[3] for r in rows)
+        opened = []
+        font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+        panel = Panel(g, Layout(256), font, lambda *a: None)
+        panel.on_landmark = lambda back: opened.append(back) or True
+        panel.open_empty(0, 5, None, False)
+        assert "star" in panel.genres()
+        panel.set_genre("star")
+        assert panel._cards() == [("build", kind)]
+        panel._tap_card(("build", kind))
+        assert opened == [True] and panel.place is None            # 足りないうちは、目標の画面だけ
+        g.funds = 10 ** 9
+        while g.extend():
+            pass
+        g.unlocked.append(kind)
+        assert g.rating < 4.0 and all(r[3] for r in g.landmark_goal()[1])
+        panel._tap_card(("build", kind))
+        assert opened == [True] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
+        assert g.build(kind, 0, panel.place["x"], panel.place["side"]) is not None
+        assert g.landmark_goal() is None
+        panel.open_empty(0, 5, None, False)
+        assert "star" not in panel.genres()                        # 建てたら、タブは消える
+        for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
+            assert font.text_width(line) <= 126
+        for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
+            assert font.text_width(bar.format(name=text_ja.FACILITIES[kind][0])) <= Layout(256).msg_area[2]
