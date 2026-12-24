@@ -6,6 +6,7 @@
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone63
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py art     （商品ページのヘッダーと、検索結果用の画像）
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone passport   （ガチャの説明の 08・09 だけ。どの iPhone でも。iphone69 の 06.png を先に作っておく）
 出力: store/creative/header.png（3840×1646）・search.png（3840×2560）、store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
 numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
 """
@@ -154,6 +155,83 @@ def put(game, kind, w=None):
     x, side = game.find_space(kind, w=w)
     return game.build(kind, 0, x, side, w)
 
+
+# --- 8・9. パスポートとガチャ ------------------------------------------------
+def passport_frames():
+    """ガチャで名店が出たところ・ステッカーの帳面・日本地図。日付で開く弾は写さない（まだ秘密）。"""
+    from sim import archive, passport as rule
+    from view.passport import Passport
+    device.today = lambda: "2026-12-31"
+    shop = archive.entry(Game(7, "city"))
+    shop.update(hats=3, title="legend")
+    log = {"a": {"stage": "tokyo", "results": [[1, 0, 0], [2, 1, 1], [3, 1, 1]], "ending": ""},
+           "b": {"stage": "city", "results": [[2, 0, 0], [3, 1, 1]], "ending": ""}}
+    book = rule.new()
+    book["got"] = {"yuruyumu": 1, "kitadaimon": 2, "daruma": 1, "sora": 1, "saunaz": 1, "hokuou": 1}
+    p = Passport(W, a.font, a.small, book, log, shop, today=device.today())
+    frames = {}
+
+    def take(name):
+        p.draw()
+        frames[name] = grab()
+    p.page = "gacha"
+    p.result, p.t = ("hokuou", True, "gold", False), 112
+    take("result")
+    p.result, p.page = None, "visa"
+    take("visa")
+    book["got"].update(ozeki=1, morizza=1)
+    p.page = "id"
+    take("map")
+    return frames
+
+
+def pair(index, title, steps):
+    """説明の 1 枚: 見出しの下に、ゲームの画面を 2 つ並べる（左から右へ読む）。steps: (字幕, 画面) が 2 つ。"""
+    canvas = np.empty((VH, VW, 3), dtype=np.uint8)
+    canvas[:] = rgb("bp0")
+    for step, wide, col in ((48, 2, "bp1"), (240, 3, "bp2")):
+        for x in range(0, VW, step):
+            canvas[:, x:x + wide] = rgb(col)
+        for y in range(0, VH, step):
+            canvas[y:y + wide, :] = rgb(col)
+    gap = 48
+    pw = (VW - gap * 3) // 2
+    ph = pw * 288 // 512
+    head, head_mask = caption_image(title, 8)
+    caps = [caption_image(text, 5) for text, _ in steps]
+    cap_h = caps[0][0].shape[0]
+    top = (VH - (head.shape[0] + 40 + cap_h + 16 + ph)) // 2
+    x = (VW - head.shape[1]) // 2
+    canvas[top:top + head.shape[0], x:x + head.shape[1]][head_mask] = rgb("gold")
+    cy = top + head.shape[0] + 40
+    for i, (_, frame) in enumerate(steps):
+        x, y = gap + i * (pw + gap), cy + cap_h + 16
+        cap, mask = caps[i]
+        canvas[cy:cy + cap_h, x:x + cap.shape[1]][mask] = rgb("bpline")
+        canvas[y - 6:y + ph + 6, x - 6:x + pw + 6] = rgb("bpline")
+        side = (frame.shape[1] - 512) // 2                  # 基準の 512 幅だけを使う
+        big = Image.fromarray(frame[:, side:side + 512]).resize((512 * 8, 288 * 8), Image.NEAREST)
+        canvas[y:y + ph, x:x + pw] = np.asarray(big.resize((pw, ph), Image.LANCZOS))   # 大きくしてから縮める（ドットの幅をそろえる）
+    path = os.path.join(OUT, f"{index:02d}.png")
+    Image.fromarray(canvas).save(path, optimize=True)
+    print(path, f"{VW}x{VH}")
+
+
+def passport_shots():
+    """ガチャの説明の 2 枚。発表の画面は、先に作った 6.9 インチの 06.png から取る。"""
+    frames = passport_frames()
+    src = np.array(Image.open(os.path.join(OUT, "..", "iphone69", "06.png")).convert("RGB"))
+    y, x = src.shape[0] - 288 * 4, (src.shape[1] - 640 * 4) // 2
+    judging = src[y:y + 288 * 4:4, x:x + 640 * 4:4]
+    pair(8, "取ったハットで、ガチャが回せる", (("1. ムシュランで、ハットを取る", judging),
+                                                ("2. ハットで、ガチャを回す", frames["result"])))
+    pair(9, "ステッカーを集めて、日本制覇", (("3. ステッカーを、帳面に集める", frames["visa"]),
+                                              ("4. 集めた県を、地図にぬる", frames["map"])))
+
+
+if "passport" in sys.argv[2:]:
+    passport_shots()
+    sys.exit(0)
 
 # --- 1. にぎわう店 -----------------------------------------------------------
 a._play(Game(7, "tokyo"), new=True)
@@ -357,3 +435,5 @@ for _ in range(4):
         tapc(v._overlay_button())
 if v.overlay == "report":
     save(7, "1年のまとめと、店の称号をシェア", shot())
+if PHONE:                 # iPad では出していないので、作らない
+    passport_shots()
