@@ -121,7 +121,7 @@ def small_book(x, y, w, h, ready=False):
 
 
 class Passport:
-    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None):
+    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None):
         self.w = screen_w
         self.X = (screen_w - c.CORE_W * S) // 2   # 基準 512 幅の左端（実際の画面）
         self.ox = self.X // S
@@ -131,6 +131,8 @@ class Passport:
         self.back = back                          # 閉じたあとにもどる画面（なければタイトル）
         self.rng = rng or random.Random()
         self.map_of = self.map_img = None         # 地図の絵と、そのときぬった県
+        self.rounds = rounds                      # いまの店で、ハットをもらえる発表があと何回か（店がなければ None）
+        self.help = False                         # 「ハットのもらい方」を出している
         self.page = "cover"
         self.series = tuple(rule.SERIES)[0]   # いま見ている弾
         self.zoom = None          # 大きく見ているステッカー
@@ -162,6 +164,9 @@ class Passport:
         x = self.ox
         return {"hats": (x + 134, 72, 112, 18), "gold": (x + 134, 94, 112, 18)}
 
+    def _help_button(self):
+        return self.ox + 211, 9, 35, 16
+
     def _swap_button(self):
         return self.ox + 132, 90, 88, 18
 
@@ -189,6 +194,9 @@ class Passport:
         if self.zoom:
             self._tap_zoom(tx, ty)
             return False
+        if self.help:
+            self.help = False
+            return False
         for name, rect in self._buttons().items():
             if hit(rect, tx, ty):
                 if name == "close":
@@ -205,6 +213,9 @@ class Passport:
                     self.zoom, self.confirm_until = key, 0
                     break
         elif self.page == "gacha":
+            if hit(self._help_button(), tx, ty):
+                self.help = True
+                return False
             for kind, rect in self._draw_buttons().items():
                 if hit(rect, tx, ty):
                     self._start(kind)
@@ -274,6 +285,8 @@ class Passport:
         uikit.button(b["close"], t.PASS_CLOSE, self.font.font, "primary")
         if self.zoom:
             self._zoom()
+        if self.help:
+            self._help()
         if self.result:
             self._show_result()
 
@@ -458,7 +471,7 @@ class Passport:
             yy = y + i * 22
             hat(x + 2, yy, kind == "gold")
             self._text(x + 28, yy, label)
-            self._right(x + 150, yy, t.PASS_GACHA_LEFT.format(n=left[kind]), "line" if left[kind] else "muted")
+            self._right(x + 138, yy, t.PASS_GACHA_LEFT.format(n=left[kind]), "line" if left[kind] else "muted")
         n = len(rule.missing(self.state, self.series))
         status = t.PASS_VISA_LEFT.format(n=n) if n else t.PASS_GACHA_DONE
         self._text(x, y + 50, status, "accent0")
@@ -470,6 +483,28 @@ class Passport:
             odds = t.PASS_ODDS.format(p=round(rule.STAR_CHANCE[kind] * 100))
             label = t.PASS_DRAW_HATS if kind == "hats" else t.PASS_DRAW_GOLD
             uikit.button(rect, label, self.font.font, "primary" if on else "disabled", sub=odds)
+
+        uikit.button(self._help_button(), t.PASS_HELP, self.font.font, "normal")
+
+    def _help(self):
+        """ハットのもらい方。どこをタップしても閉じる。"""
+        self._dim()
+        x, y = self.X + 74, 34
+        px.rect(x + 4, y + 5, 364, 214, C["dark0"])
+        px.rect(x, y, 364, 214, C["cap"])
+        px.rectb(x + 3, y + 3, 358, 208, C["wall0"])
+        self._center(x + 182, y + 12, t.PASS_HELP_TITLE)
+        for yy, (label, *lines), gold in ((y + 38, t.PASS_HELP_HATS, False), (y + 78, t.PASS_HELP_GOLD, True)):
+            hat(x + 16, yy, gold)
+            self._text(x + 42, yy, label)
+            for i, line in enumerate(lines):
+                self._text(x + 42, yy + 17 + i * 13, line, "sumi2", self.small)
+        px.line(x + 16, y + 126, x + 347, y + 126, C["wall1"])
+        for i, line in enumerate(t.PASS_HELP_TERM):
+            self._text(x + 16, y + 134 + i * 14, line, "sumi2", self.small)
+        if self.rounds is not None:
+            self._center(x + 182, y + 186, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds else t.PASS_HELP_OVER,
+                         "accent0")
 
     def _machine(self, cx, y, turn):
         """ガチャの機械（150×178）。turn: ハンドルの角度（度）。"""
