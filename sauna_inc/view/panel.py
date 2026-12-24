@@ -17,7 +17,7 @@ from sim import sameshi
 from sim import facilities as fa
 from sim import goals
 from sim.game import room_side
-from view import uikit
+from view import landmark, uikit
 from view.layout import hit
 
 PANEL_H = 50
@@ -27,9 +27,9 @@ PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
 TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
 # 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
-GENRES = (("all", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater")), ("water", ("water", "single", "pier")),
+GENRES = (("all", ()), ("star", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater")), ("water", ("water", "single", "pier")),
           ("bath", ("bath", "open_bath", "soda", "jet", "wash", "grand_bath")), ("rest", ("rest", "indoor_rest", "lounge")),
-          ("shop", ("restaurant", "shop")), ("look", ()))
+          ("shop", ("restaurant", "shop")), ("look", ()))   # star: 名物設備（まだ建てていないときだけ出るタブ。もとのジャンルにも入っている）
 STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
 STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
 STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
@@ -54,6 +54,7 @@ class Panel:
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
         self.pointed = None   # 目標の案内でさしているカード（黄色い枠が点滅する）
         self.on_sameshi = None  # 食事処の「サ飯」をえらんだとき（メイン画面が入れる）
+        self.on_landmark = None  # まだ建てられない名物設備をえらんだとき（メイン画面が入れる）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
@@ -281,8 +282,15 @@ class Panel:
 
     def genres(self):
         """いま出すタブ（カードが 1 枚もないジャンルは出さない）。"""
-        have = {self._genre_of(card) for card in self._all_builds()}
+        cards = self._all_builds()
+        have = {self._genre_of(card) for card in cards}
+        if any(self._is_landmark(card) for card in cards):
+            have.add("star")
         return [key for key, _ in GENRES if key == "all" or key in have]
+
+    @staticmethod
+    def _is_landmark(card):
+        return card[0] == "build" and fa.landmark(card[1]) is not None
 
     def _tab_rects(self):
         x, y, w, _ = self.rect()
@@ -335,7 +343,8 @@ class Panel:
         if self.empty is not None:
             cards = self._all_builds()
             if self.genre != "all":  # ジャンルのタブでしぼる
-                cards = [card for card in cards if self._genre_of(card) == self.genre]
+                cards = [card for card in cards if (self._is_landmark(card) if self.genre == "star"
+                                                    else self._genre_of(card) == self.genre)]
             return cards
         room = self.game.room(self.room_id)
         kind = room["kind"]
@@ -645,6 +654,9 @@ class Panel:
                 self.flash(t.MSG_NO_SPACE)
             return
         if action == "build":  # 建てるものをえらんだら、枠を出して大きさを決める
+            goal = game.landmark_goal() if fa.landmark(kind) else None
+            if goal and not all(row[3] for row in goal[1]) and self.on_landmark and self.on_landmark(True):
+                return  # 名物設備: 何が足りないかを、完成した絵といっしょに見せる
             if not game.is_unlocked(kind):
                 return self.flash(t.MSG_LOCKED.format(v=c.UNLOCK_RATING[kind]))
             if game.build_cost(kind) > game.funds:
@@ -890,6 +902,11 @@ class Panel:
             uikit.icon(uikit.facility_icon(kind), (rx + 3) * c.UI_SCALE, (ry + 3) * c.UI_SCALE)
             name = t.FACILITIES[kind][0]
             self._text(rx + 3, ry + 13, name if self.font.text_width(name) <= rw - 4 else name[:4], c.WHITE)
+            if fa.landmark(kind):  # 名物設備: 金のふちで目立たせ、まだ建てられなくても値段を見せる
+                landmark.star((rx, ry, rw, rh))
+                if locked:
+                    price = t.yen_short(cost)
+                    self._text(rx + rw - 4 - self.font.text_width(price), ry + 2, price, c.YELLOW)
             if locked:
                 self._text(rx + 3, ry + 25, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), c.GRAY)
             else:

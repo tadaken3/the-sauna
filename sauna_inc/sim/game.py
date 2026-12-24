@@ -207,6 +207,23 @@ class Game:
         """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
         return {k: v for k, v in const.UNLOCK_RATING.items() if fa.landmark(k) in (None, self.location)}
 
+    def landmark_goal(self):
+        """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
+
+        条件: rating ★（一度届けば、下がっても済み）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
+        """
+        kind = next((k for k in fa.BUILDABLE if fa.landmark(k) == self.location), None)
+        if kind is None or kind in self.kinds:
+            return None
+        rows = []
+        if kind in const.UNLOCK_RATING:
+            rows.append(("rating", int(self.rating * 10) / 10, const.UNLOCK_RATING[kind], self.is_unlocked(kind)))
+        if fa.zone(kind) == "hall":
+            rows.append(("extend", self.width, self.stage["width"], self.width >= self.stage["width"]))
+        cost = self.build_cost(kind)
+        rows.append(("funds", self.funds, cost, self.funds >= cost))
+        return kind, rows
+
     def extend_cost(self):
         """右へ EXTEND_STEP マス増築する費用。もう広げられなければ None。"""
         step = min(const.EXTEND_STEP, self.stage["width"] - self.lot_width)

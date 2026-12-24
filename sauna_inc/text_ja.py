@@ -114,6 +114,20 @@ MSG_CANT_PLACE = "ここには置けない"
 ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）へ", "open": "浴場の手前（屋外）へ",
              "gate": "ロビーと浴場のあいだへ", "hall": "増築を最後まで済ませると建てられる"}
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
+# 名物設備の目標の画面（view/landmark.py）
+LANDMARK_TITLE = "目標: 名物『{name}』"
+LANDMARK_NOTES = {
+    "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
+    "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
+    "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
+}
+LANDMARK_NEEDS = "建てるのに要るもの"
+LANDMARK_ROWS = {"rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
+LANDMARK_OK = "OK"
+LANDMARK_CLOSE = "とじる"
+BAR_LANDMARK = "次は名物『{name}』"
+BAR_LANDMARK_READY = "『{name}』を建てよう"
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
 PLACE_LANDMARK = "建物の右どなりに建て増す"
 MSG_PUSH_HINT = "更衣室と浴場が右へずれる"  # ロビーに足すとき
@@ -793,6 +807,89 @@ ACH_KIND = {"normal": "実績", "challenge": "しばり"}
 ACH_CLOSE = "とじる"
 MSG_ACHIEVEMENT = "実績「{name}」を達成！"
 BTN_ACHIEVEMENTS = "実績"
+
+# --- パスポート（ステッカーの帳面とガチャ。sim/passport.py）-----------------
+BTN_PASSPORT = "パスポート"
+MSG_HATS_READY = "取ったハットで、ガチャが回せる（右の旅券）"
+PASS_TABS = {"id": "身分・地図", "visa": "ステッカー", "gacha": "ガチャ"}
+PASS_CLOSE = "とじる"
+PASS_COVER_HINT = "タップしてひらく"
+PASS_ID_TITLE = "身分事項"
+PASS_ID_ROWS = ("店の名前", "ステージ", "称号", "いちばん取れたハット", "これまでの合計")
+PASS_ID_NONE = "まだない"
+PASS_ID_TOTAL = "ハット {hats}  金 {gold}  お店 {stores}"
+PASS_ID_LINES = ("P<JPN<THE<SAUNA<PASSPORT", "HAT{hats:03}<GOLD{gold:02}<STICKER{got:02}")
+PASS_MAP_TITLE = "日本地図"
+PASS_MAP_LABEL = "ぬった県"
+PASS_MAP_ALL = "/ 47"
+PASS_SERIES = "{region} 第{vol}弾"
+PASS_VISA_LEFT = "あと {n} 枚"
+PASS_VISA_DONE = "ぜんぶそろった！"
+PASS_REGIONS = {"north": "北海道・東北", "kanto": "関東", "chubu": "中部", "kinki": "近畿", "chugoku": "中国",
+                "shikoku": "四国", "kyushu": "九州・沖縄"}
+PASS_STAR = "名店"
+PASS_PREFS = {
+    "hokkaido": "北海道", "aomori": "青森", "iwate": "岩手", "miyagi": "宮城", "akita": "秋田", "yamagata": "山形",
+    "fukushima": "福島", "ibaraki": "茨城", "tochigi": "栃木", "gunma": "群馬", "saitama": "埼玉", "chiba": "千葉",
+    "tokyo": "東京", "kanagawa": "神奈川", "niigata": "新潟", "toyama": "富山", "ishikawa": "石川", "fukui": "福井",
+    "yamanashi": "山梨", "nagano": "長野", "gifu": "岐阜", "shizuoka": "静岡", "aichi": "愛知", "mie": "三重",
+    "shiga": "滋賀", "kyoto": "京都", "osaka": "大阪", "hyogo": "兵庫", "nara": "奈良", "wakayama": "和歌山",
+    "tottori": "鳥取", "shimane": "島根", "okayama": "岡山", "hiroshima": "広島", "yamaguchi": "山口",
+    "tokushima": "徳島", "kagawa": "香川", "ehime": "愛媛", "kochi": "高知", "fukuoka": "福岡", "saga": "佐賀",
+    "nagasaki": "長崎", "kumamoto": "熊本", "oita": "大分", "miyazaki": "宮崎", "kagoshima": "鹿児島", "okinawa": "沖縄",
+}
+PASS_STICKERS = {  # ステッカー: (名前, ひとこと 2 行)。名前はすべて架空の店
+    "yuruyumu": ("SPA ゆるゆむ", "上の段ほど熱い、", "背の高いサウナ室"),
+    "kitadaimon": ("グランドスパ北大門", "赤い門をくぐると、", "湯気の町がある"),
+    "daruma": ("だるまサウナ", "願いごとは、ひとつだけ。", "ととのえますように"),
+    "ozeki": ("サウナ大関", "はっけよい、ととのった。", "押し出しは水風呂へ"),
+    "morizza": ("スパ モリッツァ", "森の奥で、", "大ワシも羽を休める"),
+    "saunaz": ("渋谷SAUNAZ", "夜の街の真ん中で、", "音と熱を浴びる"),
+    "sora": ("ソラスパ ヨコハマ", "港の夜景を見ながら、", "空の上でひと休み"),
+    "takeyu": ("サウナの竹湯", "のれんの奥は、", "まっすぐな熱さ"),
+    "yanen": ("大阪サウナYANEN", "外はカリッと、", "中はととのうねん"),
+    "genki": ("奈良元気ランド", "鹿も順番を守って、", "水風呂に入る"),
+    "sannomaru": ("三ノ丸温泉", "城の三ノ丸には、", "みかん色の湯がある"),
+    "doka": ("DOKA SAUNA", "湖のぬしも、", "どかっと腰をおろす"),
+    "taisho": ("大将の湯", "天下を取ったら、", "まずひと風呂"),
+    "aeru": ("AERU no MORI", "森の池のほとりで、", "いい風に会える"),
+    "spatt": ("みなとスパ", "港の風と、", "きりっと冷えた水風呂"),
+    "hokuou": ("サウナ北王", "北の王さまが通う、", "みんなのあこがれの一軒"),
+}
+PASS_COUNT = "{n} 枚持っている"
+PASS_MISSING = "まだ持っていない"
+PASS_DUPES = "ダブり {n} 枚"
+PASS_SWAP = "ダブり3枚と交換"
+PASS_SWAP_SURE = "もう一度で交換"
+PASS_SWAP_NEED = "ダブりが3枚たまると、交換できる"
+PASS_GACHA_TITLE = "{series}ガチャ"
+PASS_GACHA_HATS = "ハット"
+PASS_GACHA_GOLD = "金のハット"
+PASS_GACHA_LEFT = "{n} 個"
+PASS_DRAW_HATS = "ハット1個で回す"
+PASS_DRAW_GOLD = "金のハットで回す"
+PASS_ODDS = "名店が出る確率 {p}%"
+PASS_GACHA_DONE = "この弾は、ぜんぶそろった"
+PASS_GACHA_HOW = ("毎年11月、ムシュランの発表で取れる。", "1つの店につき、5年目の発表まで。")
+PASS_HELP = "もらい方"
+PASS_HELP_TITLE = "ハットのもらい方"
+PASS_HELP_HATS = ("ハット", "毎年11月のムシュランで取った数（1回に3個まで）")
+PASS_HELP_GOLD = ("金のハット", "「今行くべき11施設」に選ばれた年に1個。",
+                  "選ばれた年にハットも3個なら、5年目の終わりにもう1個。")
+PASS_HELP_TERM = ("もらえるのは、1つの店につき5年目の発表まで。", "6年目からも発表はあるけれど、ガチャのハットは増えない。",
+                  "新しい店を始めると、また5年ぶんもらえる。")
+PASS_HELP_LEFT = "いまの店は、あと {n} 回"
+PASS_HELP_OVER = "いまの店は、5回ともおわり"
+PASS_GACHA_OTHERS = "ほかの地方は準備中"
+PASS_DEV_OPEN = "開発用 新ガチャ {v}"
+PASS_NEWS_HEAD = "新しいガチャができました！"
+PASS_NEWS_BODY = ("ムシュランで取ったハットで、", "新しいステッカーを集めよう")
+PASS_NEWS_GO = "見にいく"
+PASS_NEWS_LATER = "あとで"
+PASS_NEW = "NEW!"
+PASS_DUPE = "ダブり"
+PASS_SERIES_DONE = "{series}がぜんぶそろった！"
+PASS_TAP = "タップでつぎへ"
 QUOTES_TITLE = "お客さんの名言・迷言"
 QUOTES_NONE = "まだない。お客さんがたまに、変な一言を残す"
 QUOTES_SHARE = "シェア"
@@ -1022,7 +1119,7 @@ BROKEN = "故障中"
 # --- M12: サウナ室のつくり込み ---------------------------------------------
 STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
 # 建てる一覧のジャンルのタブ
-GENRES = {"all": "すべて", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
+GENRES = {"all": "すべて", "star": "名物", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
 # 部屋をタップしたときの「いまの状況」の札
 STATUS_NOW = "{a}/{b}人"
 STATUS_BROKEN = "故障中"
