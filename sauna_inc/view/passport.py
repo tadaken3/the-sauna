@@ -125,7 +125,7 @@ def small_book(x, y, w, h, ready=False):
 
 
 class Passport:
-    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None, today=""):
+    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None, today="", dev=None):
         self.w = screen_w
         self.X = (screen_w - c.CORE_W * S) // 2   # 基準 512 幅の左端（実際の画面）
         self.ox = self.X // S
@@ -137,6 +137,7 @@ class Passport:
         self.map_of = self.map_img = None         # 地図の絵と、そのときぬった県
         self.rounds = rounds                      # いまの店で、ハットをもらえる発表があと何回か（店がなければ None）
         self.help = False                         # 「ハットのもらい方」を出している
+        self.dev, self.toggle = dev, False        # 開発用のビルドの「新ガチャ」（オン・オフ。ふつうは None）と、押されたか
         self.page = "cover"
         self.open = rule.open_series(state, today)   # 回せる弾
         self.coming = rule.next_opening(state, today)  # 日付を待っている次の弾
@@ -170,6 +171,9 @@ class Passport:
         x = self.ox
         return {"hats": (x + 134, 72, 112, 18), "gold": (x + 134, 94, 112, 18)}
 
+    def _dev_button(self):
+        return self.ox + 3, 126, 78, 16
+
     def _help_button(self):
         return self.ox + 211, 9, 35, 16
 
@@ -195,6 +199,9 @@ class Passport:
         if self.page == "cover":
             if hit(self._buttons()["close"], tx, ty):
                 return True
+            if self.dev is not None and hit(self._dev_button(), tx, ty):
+                self.toggle = True
+                return False
             self.page = "id"
             return False
         if self.zoom:
@@ -278,6 +285,9 @@ class Passport:
         self._desk()
         if self.page == "cover":
             self._cover()
+            if self.dev is not None:
+                uikit.button(self._dev_button(), t.PASS_DEV_OPEN.format(v="オン" if self.dev else "オフ"), self.font.font,
+                             "tab_on" if self.dev else "normal")
         else:
             self._book()
             {"id": self._id_page, "visa": self._visa, "gacha": self._gacha}[self.page]()

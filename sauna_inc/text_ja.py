@@ -868,6 +868,7 @@ PASS_HELP_LEFT = "いまの店は、あと {n} 回"
 PASS_HELP_OVER = "いまの店は、5回ともおわり"
 PASS_GACHA_OTHERS = "ほかの地方は準備中"
 PASS_GACHA_NEXT = "{region}のガチャは、{y}年{m}月{d}日から"
+PASS_DEV_OPEN = "開発用 新ガチャ {v}"
 PASS_NEWS_HEAD = "新しいガチャができました！"
 PASS_NEWS_BODY = ("ムシュランで取ったハットで、", "新しいステッカーを集めよう")
 PASS_NEWS_GO = "見にいく"

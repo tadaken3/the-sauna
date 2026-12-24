@@ -109,11 +109,24 @@ class App:
     def _hats_ready(self):
         """ガチャを回せるハットがあるか（旅券に金の点を付ける）。"""
         return any(passport.can_draw(self.meta["passport"], self.meta["hat_log"], s, k)
-                   for s in passport.open_series(self.meta["passport"], plat.today()) for k in passport.KINDS)
+                   for s in passport.open_series(self.meta["passport"], self._today()) for k in passport.KINDS)
+
+    def _today(self):
+        """日付で開くガチャに使う日付。開発用のビルドで「新ガチャ」をオンにしたら、どの弾も開く日にする。"""
+        return "9999-12-31" if plat.is_dev() and self.meta.get("dev_open") else plat.today()
+
+    def _toggle_dev_open(self, scene):
+        """開発用のビルドだけ: 新ガチャのオン・オフ。オンにするたびに、知らせも出しなおす。"""
+        on = not self.meta.pop("dev_open", False)
+        if on:
+            self.meta["dev_open"] = True
+        self.meta["passport"]["opened"] = []
+        plat.save_meta(self.meta)
+        self._show_passport(self.game, scene.back)
 
     def _announce(self, game):
         """日付で開いたガチャがあれば、いまの画面に重ねて 1 回だけ知らせる。"""
-        new = passport.mark_open(self.meta["passport"], plat.today())
+        new = passport.mark_open(self.meta["passport"], self._today())
         if not new:
             return
         plat.save_meta(self.meta)
@@ -135,7 +148,8 @@ class App:
         except Exception:  # 店の記録が作れなくても、帳面は開ける
             shop = None
         return Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back,
-                        rounds=game.years_left if game is not None else None, today=plat.today())
+                        rounds=game.years_left if game is not None else None, today=self._today(),
+                        dev=bool(self.meta.get("dev_open")) if plat.is_dev() else None)
 
     def _show_select(self):
         self.game = None
@@ -269,6 +283,8 @@ class App:
                 self.scene = scene.back
         elif isinstance(scene, Passport):
             closed = tapped and scene.tap(ux, uy)
+            if scene.toggle:
+                return self._toggle_dev_open(scene)
             scene.update()
             if scene.changed:  # 引いた・交換した: すぐ保存する
                 scene.changed = False

@@ -54,9 +54,9 @@ def took_hidden():
 
 
 def today():
-    """端末の日付（"2027-01-01" の形）。日付で開くガチャに使う。開発用のビルドでは、はじめから全部開く。"""
+    """端末の日付（"2027-01-01" の形）。日付で開くガチャに使う。"""
     import datetime
-    return "9999-12-31" if is_dev() else datetime.date.today().isoformat()
+    return datetime.date.today().isoformat()
 
 
 def is_dev():
@@ -159,7 +159,9 @@ def load_meta():
     hats = hat_log.clean(meta.get("hat_log"))  # これまでの店が取ったハット（古い記録にはない: 空）
     from sim import passport
     book = passport.clean(meta.get("passport"))  # ガチャで集めたステッカー（古い記録にはない: 空）
-    return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
+    # 開発用のビルドの切りかえ: 日付を待たずにガチャを開く（オンのときだけ残す）
+    dev = {"dev_open": True} if is_dev() and meta.get("dev_open") is True else {}
+    return {**dev, "best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
