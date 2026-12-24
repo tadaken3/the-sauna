@@ -12,7 +12,7 @@ import pyxel as px
 import const as c
 import text_ja as t
 from sim import hat_log, passport as rule
-from view import stickers, uikit
+from view import japan, stickers, uikit
 from view.layout import hit
 from view.palette import C
 
@@ -22,20 +22,6 @@ SHAKE, DROP, OPEN = 34, 56, 74       # ガチャの演出: 回す → 落ちる 
 PAGE_W, PAGE_Y, PAGE_H = 238, 8, 236   # 帳面の 1 ページ（実際の画面）
 LEFT, RIGHT = 14, 260                  # 左右のページの x（基準 512 幅の左端から）
 
-# 日本地図: 県 → (列, 行)。北海道だけ 2×2
-CELLS = {
-    "hokkaido": (12, 0), "aomori": (12, 3), "akita": (11, 4), "iwate": (12, 4), "yamagata": (11, 5), "miyagi": (12, 5),
-    "fukushima": (11, 6), "ishikawa": (8, 6), "toyama": (9, 6), "niigata": (10, 6), "fukui": (8, 7), "gifu": (9, 7),
-    "nagano": (10, 7), "yamanashi": (10, 8), "aichi": (9, 9), "shizuoka": (10, 9), "gunma": (11, 7), "tochigi": (12, 7),
-    "saitama": (11, 8), "ibaraki": (12, 8), "tokyo": (11, 9), "chiba": (12, 9), "kanagawa": (11, 10),
-    "hyogo": (6, 8), "kyoto": (7, 8), "shiga": (8, 8), "osaka": (6, 9), "nara": (7, 9), "mie": (8, 9), "wakayama": (7, 10),
-    "shimane": (4, 8), "tottori": (5, 8), "yamaguchi": (3, 9), "hiroshima": (4, 9), "okayama": (5, 9),
-    "ehime": (4, 10), "kagawa": (5, 10), "kochi": (4, 11), "tokushima": (5, 11), "saga": (0, 10), "fukuoka": (1, 10),
-    "nagasaki": (0, 11), "kumamoto": (1, 11), "oita": (2, 11), "kagoshima": (1, 12), "miyazaki": (2, 12), "okinawa": (0, 13),
-}
-CELL = 14
-REGION_COL = {"north": "soda0", "kanto": "accent1", "chubu": "tree2", "kinki": "towel2", "chugoku": "sofa1",
-              "shikoku": "rtile0", "kyushu": "fire0"}
 # ステッカーを貼る場所: 弾 → {ステッカー: 絵の囲みの左上（帳面の左上から）}
 SPOTS = {"kanto": {
     "yuruyumu": (6, 20), "kitadaimon": (124, 28), "daruma": (18, 126), "sora": (110, 142),
@@ -44,7 +30,7 @@ SPOTS = {"kanto": {
     "takeyu": (8, 20), "yanen": (120, 20), "genki": (10, 122), "sannomaru": (118, 132),
     "doka": (252, 20), "taisho": (380, 20), "aeru": (252, 120), "spatt": (368, 121),
 }}
-# 表紙の題字（5×7 の点）
+# 表紙の題字と、地図の数字（5×7 の点）
 GLYPHS = {
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
     "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
@@ -57,16 +43,27 @@ GLYPHS = {
     "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
     "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
     " ": ("00000",) * 7,
+    "0": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    "2": ("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
+    "3": ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+    "4": ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+    "5": ("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
+    "6": ("01110", "10000", "10000", "11110", "10001", "10001", "01110"),
+    "7": ("11111", "00001", "00010", "00100", "00100", "00100", "00100"),
+    "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+    "9": ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
 }
 
 
-def _dots(cx, y, s, col, k):
+def _dots(cx, y, s, col, k, shade=True):
     x = cx - (len(s) * 6 - 1) * k // 2
     for i, ch in enumerate(s):
         for r, row in enumerate(GLYPHS[ch]):
             for n, bit in enumerate(row):
                 if bit == "1":
-                    px.rect(x + (i * 6 + n) * k + 1, y + r * k + 1, k, k, C["dark0"])
+                    if shade:
+                        px.rect(x + (i * 6 + n) * k + 1, y + r * k + 1, k, k, C["dark0"])
                     px.rect(x + (i * 6 + n) * k, y + r * k, k, k, col)
 
 
@@ -133,6 +130,7 @@ class Passport:
         self.shop = shop                          # 身分事項にのせる店（思い出の 1 件と同じ形）
         self.back = back                          # 閉じたあとにもどる画面（なければタイトル）
         self.rng = rng or random.Random()
+        self.map_of = self.map_img = None         # 地図の絵と、そのときぬった県
         self.page = "cover"
         self.series = tuple(rule.SERIES)[0]   # いま見ている弾
         self.zoom = None          # 大きく見ているステッカー
@@ -367,47 +365,31 @@ class Passport:
         px.rectb(x, y, 70, 78, C["line"])
 
     def _map(self, x):
+        """日本地図: ステッカーを 1 枚でも持っている県を、緑でぬる。"""
         got = rule.prefs(self.state)
         self._text(x + 10, PAGE_Y + 6, t.PASS_MAP_TITLE)
-        self._right(x + PAGE_W - 10, PAGE_Y + 6, t.PASS_MAP_COUNT.format(n=len(got)))
-        ox, oy, step = x + 16, PAGE_Y + 22, CELL + 1
-        px.rect(x + 8, oy - 3, PAGE_W - 16, 14 * step + 2, C["sky3"])
-        mine = {rule.STAGE_PREF.get(rec["stage"]) for rec in self.log.values()}
-        if self.shop:
-            mine.add(rule.STAGE_PREF.get(self.shop.get("stage")))
-        for region, prefs in rule.REGIONS.items():
-            if rule.region_done(self.state, region):  # そろった地方: 金の枠（となりの県とつながる）
-                for pref in prefs:
-                    X, Y, size = self._cell(ox, oy, pref)
-                    px.rect(X - 2, Y - 2, size + 4, size + 4, C["gold"])
-            for pref in prefs:
-                X, Y, size = self._cell(ox, oy, pref)
-                on, is_open = pref in got, rule.region_open(region)
-                px.rect(X, Y, size, size, C[REGION_COL[region] if on else ("white0" if is_open else "white1")])
-                if is_open and not on:
-                    px.rectb(X, Y, size, size, C[REGION_COL[region]])
-                col = "text" if on else ("line" if is_open else "concrete1")
-                self._center(X + size // 2 + 1, Y + (size - 12) // 2, t.PASS_PREFS[pref][0], col)
-        for pref in mine - {None}:
-            X, Y, _ = self._cell(ox, oy, pref)
-            self._mine(X + CELL, Y)
-        ly = oy + 13 * step - 2
-        px.rect(x + 128, ly, 10, 10, C["gold"])
-        px.rect(x + 130, ly + 2, 6, 6, C["accent1"])
-        self._text(x + 142, ly - 1, t.PASS_MAP_DONE, "line", self.small)
-        px.rect(x + 58, ly, 10, 10, C["white1"])
-        self._mine(x + 68, ly)
-        self._text(x + 72, ly - 1, t.PASS_MAP_MINE, "line", self.small)
+        px.blt(x + 8, PAGE_Y + 22, self._map_image(got), 0, 0, japan.W, japan.H, stickers.KEY)
+        right = x + PAGE_W - 12
+        self._right(right, PAGE_Y + 164, t.PASS_MAP_LABEL, "muted", self.small)
+        n = str(len(got))
+        _dots(right - (len(n) * 6 - 1) * 2, PAGE_Y + 180, n, C["tree0"], 4, shade=False)
+        self._right(right, PAGE_Y + 212, t.PASS_MAP_ALL, "muted")
 
-    @staticmethod
-    def _cell(ox, oy, pref):
-        col, row = CELLS[pref]
-        return ox + col * (CELL + 1), oy + row * (CELL + 1), CELL * 2 + 1 if pref == "hokkaido" else CELL
-
-    @staticmethod
-    def _mine(x, y):
-        """自分の店がある県の印: マスの右上（x, y）の赤い角。"""
-        px.tri(x - 7, y, x - 1, y, x - 1, y + 6, C["red"])
+    def _map_image(self, got):
+        """地図の絵。ぬる県が変わったときだけ描き直す。"""
+        if self.map_of != got:
+            self.map_of = set(got)
+            im = self.map_img = px.Image(japan.W, japan.H)
+            im.cls(stickers.KEY)
+            for pref, runs in japan.RUNS.items():
+                col = C["tree0" if pref in got else "wall1"]
+                for run in runs.split():
+                    a, b, w = map(int, run.split(","))
+                    im.rect(a, b, w, 1, col)
+            im.line(4, 58, 40, 58, C["wall1"])      # 沖縄の別枠
+            im.line(40, 58, 58, 40, C["wall1"])
+            im.line(58, 40, 58, 6, C["wall1"])
+        return self.map_img
 
     # --- ステッカーのページ ---
     def _visa(self):
