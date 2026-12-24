@@ -158,7 +158,7 @@ def put(game, kind, w=None):
 
 # --- 8・9. パスポートとガチャ ------------------------------------------------
 def passport_frames():
-    """ガチャで名店が出たところ・ステッカーの帳面・日本地図。日付で開く弾は写さない（まだ秘密）。"""
+    """ガチャで 1 枚出たところ・ステッカーの帳面・日本地図。日付で開く弾は写さない（まだ秘密）。"""
     from sim import archive, passport as rule
     from view.passport import Passport
     device.today = lambda: "2026-12-31"
@@ -167,7 +167,7 @@ def passport_frames():
     log = {"a": {"stage": "tokyo", "results": [[1, 0, 0], [2, 1, 1], [3, 1, 1]], "ending": ""},
            "b": {"stage": "city", "results": [[2, 0, 0], [3, 1, 1]], "ending": ""}}
     book = rule.new()
-    book["got"] = {"yuruyumu": 1, "kitadaimon": 2, "daruma": 1, "sora": 1, "saunaz": 1, "hokuou": 1}
+    book["got"] = {"daruma": 1, "sora": 1}      # 絵を見せるのは 2 枚だけ。ほかと名店は、回してのお楽しみ
     p = Passport(W, a.font, a.small, book, log, shop, today=device.today())
     frames = {}
 
@@ -175,11 +175,11 @@ def passport_frames():
         p.draw()
         frames[name] = grab()
     p.page = "gacha"
-    p.result, p.t = ("hokuou", True, "gold", False), 112
+    p.result, p.t = ("daruma", True, "hats", False), 112
     take("result")
     p.result, p.page = None, "visa"
     take("visa")
-    book["got"].update(ozeki=1, morizza=1)
+    book["got"].update(yuruyumu=1, kitadaimon=1, saunaz=1, ozeki=1, morizza=1)   # 地図は、ぬった県だけで絵は出ない
     p.page = "id"
     take("map")
     return frames
