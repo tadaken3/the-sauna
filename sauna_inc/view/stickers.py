@@ -435,7 +435,7 @@ def spatt_ring(im):
 
 
 def spatt(im):
-    """神戸サウナ&スパッ（名店）: 港の赤い塔と、つめたい波。"""
+    """サウナ みなとスパッ（名店）: 港の赤い塔と、つめたい波。"""
     cx, cy = 62, 57
     im.circ(cx, cy, 40, C["gold"])
     im.circ(cx, cy, 37, C["sky2"])
@@ -452,7 +452,7 @@ def spatt(im):
         im.circ(32 + i * 10, 62, 5, C["water2"]), im.circ(32 + i * 10, 65, 5, C["water0"])
     im.rect(cx - 45, 64, 91, 23, C["noren0"])
     im.rectb(cx - 44, 65, 89, 21, C["gold"])
-    big(im, cx, 69, "サウナ&スパッ", WHITE, 1, bold=1)
+    big(im, cx, 69, "みなとスパッ", WHITE, 1, bold=1)
 
 
 ART = {"yuruyumu": yuruyumu, "kitadaimon": kitadaimon, "daruma": daruma, "ozeki": ozeki,
