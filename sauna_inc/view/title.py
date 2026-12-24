@@ -11,6 +11,7 @@ from view import blueprint as bp
 from view import uikit
 from view.layout import hit
 from view.palette import C
+from view.passport import small_book
 
 # ロゴ用の 5×7 ドット文字
 _GLYPHS = {
@@ -31,12 +32,12 @@ LOGO, LOGO_PX = t.GAME_TITLE, 5  # ロゴの 1 ドット = 5px
 
 
 class Title:
-    def __init__(self, screen_w, font, has_save, shop=None, hats=0):
+    def __init__(self, screen_w, font, has_save, shop=None, hats=False):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.has_save = has_save
-        self.hats = hats  # ガチャに使えるハットの数（あれば、パスポートのボタンに印を付ける）
+        self.hats = hats  # ガチャを回せるハットがあるか（旅券に金の点を付ける）
         # 表題欄: (お店の名前, サウナ室の温度, 水風呂の温度)。セーブがなければ開業時の温度
         self.shop = shop or ("THE SAUNA", c.START_SAUNA_TEMP, c.START_WATER_TEMP)
 
@@ -44,7 +45,7 @@ class Title:
         lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
                "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
                "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14),
-               "passport": (self.ox + c.CORE_W - 56, 50, 52, 14)}
+               "passport": (self.ox + 10, 74, 34, 56)}  # 左の、旅券の絵
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
@@ -91,12 +92,16 @@ class Title:
         bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
         for name, rect in self._buttons().items():
-            if name in ("licenses", "memories", "achievements", "passport"):
+            if name == "passport":
+                x, y = rect[0] * S, rect[1] * S
+                small_book(x + 8, y + 6, 52, 72, self.hats)
+                tw = font.text_width(t.BTN_PASSPORT)
+                px.text(x + (rect[2] * S - tw) // 2 + 1, y + 86, t.BTN_PASSPORT, C["bpline"], font)
+                continue
+            if name in ("licenses", "memories", "achievements"):
                 label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
-                         "achievements": t.BTN_ACHIEVEMENTS, "passport": t.BTN_PASSPORT}[name]
+                         "achievements": t.BTN_ACHIEVEMENTS}[name]
                 uikit.button(rect, label, self.font.font, "normal")
-                if name == "passport" and self.hats:  # 使えるハットがある: 金の点
-                    px.circ((rect[0] + rect[2]) * S - 3, rect[1] * S + 3, 4, C["gold"])
                 continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_SLOTS if self.has_save else t.TITLE_START)
             style = "primary" if name == "continue" or not self.has_save else "normal"

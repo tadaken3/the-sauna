@@ -75,6 +75,51 @@ def hat(x, y, gold=False):
     px.rect(x, y + 9, 17, 2, C[brim])
 
 
+def vihta(cx, cy, gold, green):
+    """表紙の印: ヴィヒタ（白樺の若葉の束）。金の葉を、うしろから順に重ねる。"""
+    bx, by = cx, cy + 14                                   # 束ねたところ
+    for n, reach, spread in ((9, 38, 58), (8, 30, 52), (6, 22, 44), (4, 14, 30)):
+        for i in range(n):
+            a = math.radians(-90 + spread * (2 * i / (n - 1) - 1))
+            x, y = bx + reach * math.cos(a), by + reach * math.sin(a)
+            ux, uy, wide = math.cos(a), math.sin(a), 5
+            for grow, col in ((1, green), (0, gold)):      # 葉: 先のとがったひし形。まわりを地の色でふち取る
+                tip, w = 9 + grow * 2, wide + grow
+                p, q = (x - uy * w, y + ux * w), (x + uy * w, y - ux * w)
+                px.tri(*p, *q, x + ux * tip, y + uy * tip, col)
+                px.tri(*p, *q, x - ux * (tip - 1), y - uy * (tip - 1), col)
+            px.line(x - ux * 7, y - uy * 7, x + ux * 5, y + uy * 5, green)   # 葉のすじ
+    for i in range(-2, 3):                                 # 持ち手の枝
+        px.line(bx + i, by, bx + i * 3, by + 20, gold)
+        px.line(bx + i, by, bx + i * 3 + 1, by + 20, gold)
+    px.rect(bx - 5, by + 1, 11, 6, green)                  # しばったひも
+    px.rect(bx - 4, by + 2, 9, 1, gold)
+    px.rect(bx - 4, by + 4, 9, 1, gold)
+
+
+def small_book(x, y, w, h, ready=False):
+    """小さな旅券（実際の画面の座標）。タイトルと、店の画面のボタンに使う。ready: 回せるハットがある（金の点がゆれる）。"""
+    px.rect(x + 2, y + 3, w, h, C["dark0"])
+    px.rect(x, y, w, h, C["tree0"])
+    px.rect(x, y, 3, h, C["tree1"])
+    px.rectb(x, y, w, h, C["gold"])
+    cx, r = x + w // 2 + 1, w * 0.27
+    cy = y + h // 2 + round(r * 0.5)
+    for n, reach in ((7, r), (5, r * 0.6), (3, r * 0.25)):   # ヴィヒタの葉
+        for i in range(n):
+            a = math.radians(-90 + 62 * (2 * i / (n - 1) - 1))
+            size = 3 if w >= 40 else 2
+            px.rect(round(cx + reach * math.cos(a)) - 1, round(cy + reach * math.sin(a)) - 1, size, size, C["gold"])
+    px.rect(cx - 1, cy, 3, round(r * 0.8), C["gold"])
+    if w >= 40:                                              # 題字のかわりの線
+        px.rect(x + 11, y + 9, w - 19, 2, C["gold"])
+        px.rect(x + 11, y + h - 12, w - 19, 2, C["gold"])
+    if ready:
+        hop = abs(round(3 * math.sin(px.frame_count / 8)))
+        px.circ(x + w - 2, y + 1 - hop, 5, C["ui0"])
+        px.circ(x + w - 2, y + 1 - hop, 4, C["gold"])
+
+
 class Passport:
     def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None):
         self.w = screen_w
@@ -254,7 +299,7 @@ class Passport:
         px.rectb(x + 13, y + 9, w - 20, h - 18, C["tree1"])
         cx, cy = x + w // 2 + 3, y + 128
         _dots(cx, y + 34, "THE SAUNA", gold, 3)
-        self._vihta(cx, cy - 8, gold, green)
+        vihta(cx, cy - 8, gold, green)
         px.circb(cx, cy - 8, 46, gold)
         px.circb(cx, cy - 8, 43, gold)
         for a in range(0, 360, 30):
@@ -262,28 +307,6 @@ class Passport:
         _dots(cx, y + 198, "PASSPORT", gold, 3)
         if px.frame_count // 20 % 3:
             self._center(cx, y + 234, t.PASS_COVER_HINT, "glow")
-
-    @staticmethod
-    def _vihta(cx, cy, gold, green):
-        """表紙の印: ヴィヒタ（白樺の若葉の束）。金の葉を、うしろから順に重ねる。"""
-        bx, by = cx, cy + 14                                   # 束ねたところ
-        for n, reach, spread in ((9, 38, 58), (8, 30, 52), (6, 22, 44), (4, 14, 30)):
-            for i in range(n):
-                a = math.radians(-90 + spread * (2 * i / (n - 1) - 1))
-                x, y = bx + reach * math.cos(a), by + reach * math.sin(a)
-                ux, uy, wide = math.cos(a), math.sin(a), 5
-                for grow, col in ((1, green), (0, gold)):      # 葉: 先のとがったひし形。まわりを地の色でふち取る
-                    tip, w = 9 + grow * 2, wide + grow
-                    p, q = (x - uy * w, y + ux * w), (x + uy * w, y - ux * w)
-                    px.tri(*p, *q, x + ux * tip, y + uy * tip, col)
-                    px.tri(*p, *q, x - ux * (tip - 1), y - uy * (tip - 1), col)
-                px.line(x - ux * 7, y - uy * 7, x + ux * 5, y + uy * 5, green)   # 葉のすじ
-        for i in range(-2, 3):                                 # 持ち手の枝
-            px.line(bx + i, by, bx + i * 3, by + 20, gold)
-            px.line(bx + i, by, bx + i * 3 + 1, by + 20, gold)
-        px.rect(bx - 5, by + 1, 11, 6, green)                  # しばったひも
-        px.rect(bx - 4, by + 2, 9, 1, gold)
-        px.rect(bx - 4, by + 4, 9, 1, gold)
 
     def _book(self):
         X = self.X

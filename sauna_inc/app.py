@@ -37,6 +37,7 @@ class App:
         self.meta = plat.load_meta()
         self.meta.setdefault("achievements", [])
         self.meta.setdefault("review", [])
+        self.hats_note = False      # 発表の画面を閉じたら、ガチャを回せると知らせる
         self.review_pending = None  # 発表の画面を閉じたら、App Store の評価をお願いする場面
         self.slot = self.meta.get("slot", 0)  # いま遊んでいるセーブの枠
         self.from_slots = False               # 立地えらびに、枠えらびから来た（「もどる」の行き先）
@@ -102,10 +103,12 @@ class App:
             from view.iso import store_name
             warm = [r["temp"] for r in saved.rooms if r["temp"] is not None]
             shop = (store_name(saved), max(warm, default=saved.sauna_temp), saved.water_temp)
-        left = passport.balance(self.meta["passport"], self.meta["hat_log"])
-        usable = any(passport.can_draw(self.meta["passport"], self.meta["hat_log"], r, k)
-                     for r in passport.SERIES for k in passport.KINDS)
-        self.scene = Title(self.ui_w, self.font, saved is not None, shop, sum(left.values()) if usable else 0)
+        self.scene = Title(self.ui_w, self.font, saved is not None, shop, self._hats_ready())
+
+    def _hats_ready(self):
+        """ガチャを回せるハットがあるか（旅券に金の点を付ける）。"""
+        return any(passport.can_draw(self.meta["passport"], self.meta["hat_log"], s, k)
+                   for s in passport.SERIES for k in passport.KINDS)
 
     def _show_passport(self, game=None, back=None):
         """パスポート（ステッカーの帳面とガチャ）。game: 身分事項のページにのせる店（なければ、さいごに遊んだ店）。"""
@@ -126,6 +129,8 @@ class App:
     def _play(self, game, new=False):
         self.game = game
         self.scene = MainView(game, self.w, self.font, self.small)
+        self.scene.hats_ready = self._hats_ready()
+        self.hats_note = False
         progress = self.meta.get("tutorial")
         first = game.location == location.ORDER[0]  # 研修は、最初から選べるステージ（都心）の店でだけ聞く
         if new and first and (progress != "done" or plat.is_dev()):  # はじめての開店（開発用のビルドでは都心で毎回）
@@ -246,6 +251,7 @@ class App:
             if closed:
                 if scene.back is not None:
                     self.scene = scene.back
+                    self.scene.hats_ready = self._hats_ready()
                 else:
                     self._show_title()
         elif isinstance(scene, Licenses):
@@ -338,8 +344,8 @@ class App:
             view.manage.show_achievements = False
             self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"], back=view)
             return
-        if view.manage.show_passport:  # 経営 → その他 → パスポート
-            view.manage.show_passport = False
+        if view.show_passport:  # 店の画面の旅券のボタン
+            view.show_passport = False
             self._record(game)  # 取ったばかりのハットも数える
             return self._show_passport(game, back=view)
         if view.manage.show_licenses:  # 経営 → その他 → ライセンス。閉じたらお店にもどる
@@ -351,6 +357,10 @@ class App:
             self._save(game)
             return self._show_title()
 
+        if self.hats_note and not view.overlay and not view.overlay_queue:  # 発表を見終わった: ガチャを回せると知らせる
+            self.hats_note = False
+            if not game.bankrupt:
+                view.flash(t.MSG_HATS_READY, 240)
         if self.review_pending and not view.overlay and not view.overlay_queue:  # 発表を見終わった
             if not game.bankrupt:
                 self.meta["review"].append(self.review_pending)
@@ -380,9 +390,12 @@ class App:
                         if key in new:
                             view.flash(t.MSG_ACHIEVEMENT.format(name=t.ACHIEVEMENTS[key][0]), 180)
                     view.celebrate(70)
+            if month_changed or judged:
+                self._record(game)  # 思い出も毎月書き直す。発表の直後にも（取ったハットを、すぐガチャに使える）
+                view.hats_ready = self._hats_ready()
+                self.hats_note = self.hats_note or (judged and view.hats_ready)
             if month_changed:
                 self._save(game)
-                self._record(game)  # 思い出も毎月書き直す
                 if game.bankrupt:
                     view.show_game_over()
                     audio.play("over")

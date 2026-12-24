@@ -796,6 +796,7 @@ BTN_ACHIEVEMENTS = "実績"
 
 # --- パスポート（ステッカーの帳面とガチャ。sim/passport.py）-----------------
 BTN_PASSPORT = "パスポート"
+MSG_HATS_READY = "取ったハットで、ガチャが回せる（右の旅券）"
 PASS_TABS = {"id": "身分・地図", "visa": "ステッカー", "gacha": "ガチャ"}
 PASS_CLOSE = "とじる"
 PASS_COVER_HINT = "タップしてひらく"

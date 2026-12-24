@@ -26,7 +26,7 @@ device.save_meta = lambda meta: None
 device.is_touch = lambda: True
 device.is_dev = lambda: False  # 製品版と同じ条件
 import app as appmod  # noqa: E402
-from sim import goals, location  # noqa: E402
+from sim import goals, location, passport  # noqa: E402
 from sim.game import Game  # noqa: E402
 from view import tutorial as tv  # noqa: E402
 
@@ -83,7 +83,7 @@ def play(choice="yes"):
 
 
 def open_shop(stage, cleared, tutorial, new=True, grown=False):
-    a.meta = dict(META, cleared=list(cleared), tutorial=tutorial)
+    a.meta = dict(META, cleared=list(cleared), tutorial=tutorial, hat_log={}, passport=passport.new())
     game = Game(7, stage)
     game.guided = goals.first_shop(stage, a.meta["cleared"], a.meta["guide"])
     a._play(game, new=new)

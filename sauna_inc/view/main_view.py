@@ -23,6 +23,7 @@ from view.layout import Layout, hit
 from view.focus import Focus
 from view.manage import Manage, TAB_FEATURES
 from view.panel import Panel
+from view.passport import small_book
 from sim.world import room_side
 
 
@@ -145,6 +146,8 @@ class MainView:
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
+        self.show_passport = False    # 旅券のボタンが押された（app が見て、パスポートの画面を出す）
+        self.hats_ready = False       # ガチャを回せるハットがある（app が入れる。旅券に金の点が付く）
         self.zoom_buttons = True      # ［＋］［－］［もどす］。ピンチがうまく効かないときのために、指で触る端末にも出す
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
@@ -291,6 +294,9 @@ class MainView:
             if self.guests_hidden:
                 self.focus.close()
             return self.flash(t.MSG_GUESTS_HIDDEN if self.guests_hidden else t.MSG_GUESTS_SHOWN, 90)
+        if self.zoom_buttons and hit(self._passport_button(), px, py):
+            self.show_passport = True
+            return None
         room_button = self.focus.room_button() if self.focus.is_open else None
         if room_button and hit(room_button, px, py):  # 客のカードの「（部屋）をひらく」
             self.open_room(self.focus.customer.lot.id)
@@ -1020,6 +1026,10 @@ class MainView:
         return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16),
                 "guests": (x, c.HUD_H + 58, 16, 16)}  # いちばん下は、客をうすくする切り替え
 
+    def _passport_button(self):
+        """［客］の下の、旅券（部品の座標）。"""
+        return self.lay.ox + c.CORE_W - 20, c.HUD_H + 77, 18, 23
+
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
         W, H = self.screen_w, c.SCREEN_H
@@ -1076,6 +1086,8 @@ class MainView:
         pyxel.rect(x - 3, y, 6, 6, col)        # 頭
         pyxel.rect(x - 5, y + 7, 10, 10, col)  # 体
         pyxel.dither(1.0)
+        x, y, w, h = self._passport_button()
+        small_book(x * c.UI_SCALE + 3, y * c.UI_SCALE + 3, 30, 40, self.hats_ready)
 
     def start_tutorial(self, index=0, replay=False):
         self.tutorial = tutorialv.Tutorial(self, index, replay)
