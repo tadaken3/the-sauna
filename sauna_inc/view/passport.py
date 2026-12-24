@@ -27,6 +27,10 @@ SPOTS = {"kanto": {
     "yuruyumu": (6, 20), "kitadaimon": (124, 28), "daruma": (18, 126), "sora": (110, 142),
     "ozeki": (252, 20), "morizza": (366, 24), "saunaz": (258, 130), "hokuou": (368, 123),
 }}
+# ガチャの機械の色（地・影・つや）。弾の順に使う: 関東は赤、次の弾は青、…（8 つめのあとは、また赤から）
+MACHINES = (("red", "rred0", "rred1"), ("noren1", "noren0", "towel1"), ("plant0", "tree0", "plant1"),
+            ("bottle0", "accent1", "towel4"), ("sofa1", "sofa0", "sofa1"), ("soda0", "rtile0", "soda1"),
+            ("towel2", "leaf1", "petal"), ("metal1", "metal0", "metal2"))
 # 表紙の題字と、地図の数字（5×7 の点）
 GLYPHS = {
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
@@ -504,10 +508,11 @@ class Passport:
                          "accent0")
 
     def _machine(self, cx, y, turn):
-        """ガチャの機械（150×178）。turn: ハンドルの角度（度）。"""
+        """ガチャの機械（150×178）。turn: ハンドルの角度（度）。色は弾ごとに変わる。"""
+        body, dark, light = (C[k] for k in MACHINES[tuple(rule.SERIES).index(self.series) % len(MACHINES)])
         px.rect(cx - 62, y + 170, 130, 8, C["wall1"])                              # 影
-        px.rect(cx - 60, y, 120, 12, C["rred0"])
-        px.rect(cx - 56, y - 3, 112, 4, C["red"])
+        px.rect(cx - 60, y, 120, 12, dark)
+        px.rect(cx - 56, y - 3, 112, 4, body)
         px.rect(cx - 58, y + 12, 116, 86, C["water3"])                             # 中の見える窓
         cols = ("red", "gold", "soda0", "pink", "water1", "lime", "fire1", "sofa1")
         for i in range(26):
@@ -519,9 +524,9 @@ class Passport:
             self._capsule(min(cx + 48, max(cx - 48, bx)), by, 8, cols[(i * 5 + row) % len(cols)])
         px.rectb(cx - 58, y + 12, 116, 86, C["metal2"])
         px.line(cx - 52, y + 18, cx - 52, y + 60, C["white0"])                      # ガラスの光
-        px.rect(cx - 60, y + 98, 120, 74, C["red"])
-        px.rect(cx - 60, y + 98, 120, 3, C["rred1"])
-        px.rect(cx - 60, y + 166, 120, 6, C["rred0"])
+        px.rect(cx - 60, y + 98, 120, 74, body)
+        px.rect(cx - 60, y + 98, 120, 3, light)
+        px.rect(cx - 60, y + 166, 120, 6, dark)
         hx, hy = cx - 24, y + 130                                                  # ハンドル
         px.circ(hx, hy, 17, C["white1"])
         px.circ(hx, hy, 14, C["white0"])
@@ -530,7 +535,7 @@ class Passport:
         for off in (-2, -1, 0, 1, 2):
             px.line(hx - dx - dy * off / 12, hy - dy + dx * off / 12, hx + dx - dy * off / 12, hy + dy + dx * off / 12, C["metal1"])
         px.circ(hx, hy, 4, C["metal2"])
-        px.rect(cx + 8, y + 112, 42, 46, C["rred0"])                               # 出口
+        px.rect(cx + 8, y + 112, 42, 46, dark)                               # 出口
         px.rect(cx + 11, y + 115, 36, 40, C["dark0"])
         hat(cx - 32, y + 101)
 
