@@ -131,7 +131,7 @@ class Memories:
         px.text(x + 42, y + 10, str(item.get("name", "")), C["bpline"], font)
         stage = t.LOCATIONS.get(item.get("stage"), ("?",))[0]
         season = t.SEASONS[item.get("season", 0) % 4]
-        px.text(x + 42, y + 24, t.MEMORIES_WHERE.format(stage=stage, year=item.get("year", 1), season=season),
+        px.text(x + 42, y + 24, t.MEMORIES_WHERE.format(stage=stage, year=item.get("year", 1), season=season) + (f" {t.HARD_TAG}" if item.get("hard") else ""),
                 C["bpdim"], font)
         rows = []
         if item.get("best_rank"):

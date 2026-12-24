@@ -27,8 +27,10 @@ def _step_value(value, rng, direction):
 
 
 class Game:
-    def __init__(self, seed=None, location="tokyo"):
+    def __init__(self, seed=None, location="tokyo", hard=False):
         self.rng = random.Random(seed)
+        self.hard = hard           # ハードモード（const.HARD_*。開業のときに決まり、途中では変わらない）
+        self.ages = {}             # 部屋の築月数 {部屋の id（文字）: 月}。ハードモードだけ数える
         self.location = location   # ステージ（sim/location.STAGES のキー）
         self.has_2f = False
         stage = loc.STAGES.get(location, {})  # 開業時の幅はステージごと（start。なければ const.START_WIDTH）
@@ -68,7 +70,7 @@ class Game:
         self.share = const.START_SHARE        # 熱波師が 2 人のときの、出番の分け方（const.MASTER_SHARES の何番目か）
         self.staff["front"] = self._new_staff(1, loc.STAGES[location]["wage"])  # 時給
         self.candidates = {}
-        self.loan = 0
+        self.loan = const.HARD_LOAN if hard else 0  # ハードは借金つきで開業
         self.dirt = 0.0          # 汚れ 0〜100
         self.debt_months = 0     # 資金マイナスがつづいている月数
         self.hours = const.START_HOURS        # 営業時間（const.HOURS の何番目か）
@@ -83,7 +85,7 @@ class Game:
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
-        self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
+        self.ever_loan = hard      # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.shikishi = []         # もらったサイン色紙（"influencer" / "tv" / 審査員のキー）。受付にならぶ
         self.water_temps = {}      # 水風呂の、部屋ごとの温度 {部屋の id（文字）: ℃}。ない部屋は店の水温（water_temp）
         self.ever_tv_cm = False    # テレビ CM を流したことがあるか（実績用）
@@ -134,6 +136,7 @@ class Game:
         """セーブしない部分（店内の客など）を作り直す。"""
         self.world = World(self.rooms, bool(self.stage.get("outdoor")), bool(self.stage.get("rooftop")), self.river())
         self._apply_items()
+        self._apply_ages()
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
         self.action_events = []  # 建設などの操作で起きたこと。画面側が読んで消す
@@ -180,7 +183,7 @@ class Game:
         # 更衣室は建物を横切るが、家賃はほかの部屋と同じ奥行きで数える（通路ぶんは基本の家賃に入っている）
         cells = sum(r["w"] * min(r["d"], const.ROOM_D) for r in self.rooms)
         base = self.stage["rent"] * self.width / self.stage["width"]
-        return round(base / 1000) * 1000 + self.stage["rent_cell"] * cells
+        return round((round(base / 1000) * 1000 + self.stage["rent_cell"] * cells) * self.prices())
 
     @property
     def stage(self):
@@ -1122,7 +1125,7 @@ class Game:
 
     def _ask(self, level):
         """希望の時給。Lv1 はステージの時給の目安（東京が高い）。"""
-        ask = (self.stage["wage"] + const.WAGE_LEVEL_STEP * (level - 1)) * self.rng.uniform(0.95, 1.08)
+        ask = (self.stage["wage"] + const.WAGE_LEVEL_STEP * (level - 1)) * self.rng.uniform(0.95, 1.08) * self.prices()
         return round(ask / const.WAGE_STEP) * const.WAGE_STEP
 
     def _refresh_candidates(self):
@@ -1601,6 +1604,8 @@ class Game:
         """今月末に払う見こみ（内訳）。水道代と消耗品は、今月ここまでの客のぶん（月末までに増える）。"""
         costs = eco.monthly_costs(self)
         costs["repay"] = sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
+        if self.hard:
+            costs["tax"] = eco.tax(self)
         return costs
 
     RUNNING_KEYS = ("wages", "electric", "gas", "rent", "repair")  # 部屋を建てると毎月ふえる費用
@@ -1934,6 +1939,68 @@ class Game:
         self._rooms_changed()
         return True
 
+    # --- ハードモード: 物価と老朽化（7-201）-------------------------------
+    def prices(self):
+        """物価の倍率。毎年 4 月に上がる。「ふつう」はいつも 1。"""
+        return (1 + const.HARD_INFLATION) ** (self.year - 1) if self.hard else 1
+
+    def _raise_prices(self):
+        """4 月: 物価が上がり、スタッフの時給も同じだけ上がる（希望もいっしょに上がるので、やる気は変わらない）。"""
+        if not self.hard or self.month % 12:
+            return
+        for s in self.staff.values():
+            if s:
+                for key in ("wage", "ask"):
+                    s[key] = round(s[key] * (1 + const.HARD_INFLATION) / const.WAGE_STEP) * const.WAGE_STEP
+        self.events.append(("prices", 0, 0, round(const.HARD_INFLATION * 100)))
+
+    def room_age(self, room_id):
+        """その部屋を建てて（全面改装して）からの月数。「ふつう」では数えない（0）。"""
+        return self.ages.get(str(room_id), 0)
+
+    def _aged_years(self, room_id):
+        """古びはじめてからの年数（小数）。受付と更衣室は古びない。"""
+        room = self.room(room_id)
+        if room is None or room["kind"] in ("reception", "locker"):
+            return 0.0
+        return max(0, self.room_age(room_id) - const.HARD_AGE_FREE) / 12
+
+    def age_loss(self, room_id):
+        """古びて下がる質。修繕ではもどらず、全面改装でもどる。"""
+        return min(const.HARD_AGE_QUALITY_MAX, const.HARD_AGE_QUALITY * self._aged_years(room_id))
+
+    def age_maintenance(self, room_id):
+        """古い部屋ほど、保守費がかさむ（倍率）。"""
+        return 1 + const.HARD_AGE_MAINTENANCE * self._aged_years(room_id) if self.ages else 1
+
+    def _apply_ages(self):
+        """いまある部屋のぶんだけ築年数を残し、質の下がりを施設に写す。"""
+        self.ages = {k: v for k, v in self.ages.items() if any(str(r["id"]) == k for r in self.rooms)}
+        for fac in self.world.facilities:
+            fac.aged = self.age_loss(fac.id)
+
+    def renew_cost(self, room_id):
+        """全面改装の費用。まだ古びていない・工事中・「ふつう」なら None。"""
+        if not self.hard or self._aged_years(room_id) <= 0 or self.world.by_id[room_id].broken:
+            return None
+        room = self.room(room_id)
+        build = fa.build_cost(room["kind"], room["w"], room["d"]) or fa.FACILITIES[room["kind"]]["up_cost"]
+        return int(round(build * const.HARD_RENEW_RATE * self.prices() / 10_000) * 10_000)
+
+    def renew(self, room_id):
+        """全面改装: 築年数と傷みを 0 にもどす。工事のあいだ、その部屋は使えない。中の客は、使い終えてから出る。"""
+        cost = self.renew_cost(room_id)
+        if cost is None or self.funds < cost:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost  # 決算では修繕費（設備）に入れる
+        self.ages.pop(str(room_id), None)
+        self.room(room_id)["wear"] = 0.0
+        fac = self.world.by_id[room_id]
+        fac.broken, fac.renewing = const.HARD_RENEW_TICKS, True
+        self._rooms_changed()
+        return True
+
     def _wear_rooms(self):
         """月末: 部屋は年月と使われた回数で傷む。傷みが進むと、ときどき故障する。"""
         threshold, scale = const.WEAR_BREAK
@@ -1941,12 +2008,14 @@ class Game:
             fac = self.world.by_id[room["id"]]
             room["wear"] = round(min(100.0, room["wear"] + const.WEAR_PER_MONTH + const.WEAR_PER_USE * fac.uses), 1)
             fac.uses = 0
+            if self.hard:
+                self.ages[str(room["id"])] = self.room_age(room["id"]) + 1
             if not fac.broken and self.rng.random() < max(0.0, room["wear"] - threshold) / scale:
                 build = fa.build_cost(room["kind"], room["w"], room["d"]) or fa.FACILITIES[room["kind"]]["up_cost"]
                 cost = int(round(build * const.WEAR_REPAIR_COST / 10_000) * 10_000)
                 self.funds -= cost
                 self.month_repairs += cost
-                fac.broken = const.REPAIR_TICKS
+                fac.broken, fac.renewing = const.REPAIR_TICKS, False
                 self.events.append(("worn", room["id"], 0, cost))
         self._rooms_changed()
 
@@ -2152,6 +2221,7 @@ class Game:
                 if cu.facility is fac:
                     cu.evict(self)
             fac.displaced = []
+        self._apply_ages()
         if self.business != self._business:
             self._business = self.business
             self._emit(("business", 0, 0, self._business))
@@ -2341,6 +2411,8 @@ class Game:
         s_principal, s_interest = eco.shark_payment(self.shark)  # まちかど金融は利息が重い
         self.shark -= s_principal
         costs["repay"] += s_principal + s_interest
+        if self.hard:
+            costs["tax"] = eco.tax(self)
         sales_total = sum(self.sales.values())
         self.funds -= sum(costs.values())
         costs["repair"] += self.month_repairs  # 今月の修理・修繕（払ったときに引いてある）も決算に出す
@@ -2397,12 +2469,13 @@ class Game:
                 self.events.append(("low_morale", 0, 0, shown))
         self._update_fans()
         self._master_grows()
+        self._raise_prices()
         self._refresh_candidates()
 
     # --- ライバル ------------------------------------------------------
     def _rival_moves(self):
         """ときどき、ライバルのどこかが動く。"""
-        if self.rng.random() >= rivals.ACTION_CHANCE:
+        if self.rng.random() >= rivals.ACTION_CHANCE * (const.HARD_RIVAL if self.hard else 1):
             return
         roster = rivals.roster(self.location)
         index = self.rng.randrange(len(roster))
@@ -2462,7 +2535,7 @@ class Game:
             cost = round(const.STOVE_REPAIR["cost"] * fa.area_ratio(fac.kind, fac.w, fac.d))
             self.funds -= cost
             self.month_repairs += cost
-            fac.broken = const.STOVE_REPAIR["ticks"]
+            fac.broken, fac.renewing = const.STOVE_REPAIR["ticks"], False
             self.events.append(("stove", fac.id, 0, cost))
 
     def _update_reach(self):
@@ -2511,7 +2584,8 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
+                 "hard", "ages")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2773,6 +2847,9 @@ class Game:
             return None
         game.shikishi = list(game.shikishi)
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        ids = {str(r["id"]) for r in game.rooms}  # 築月数: 形がおかしければ、新しい部屋として読む
+        if not (game.hard and all(k in ids and type(v) is int and 0 <= v <= 12_000 for k, v in game.ages.items())):
+            game.ages = {}
         low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
         water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}
         temps = game.water_temps

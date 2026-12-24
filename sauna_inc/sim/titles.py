@@ -20,6 +20,7 @@ def _last(game, aspect):
 
 
 RULES = (
+    ("hard_legend", lambda g: g.hard and any(r.get("selected") for r in g.judgments)),       # ハードモードで選出
     ("legend", lambda g: any(r.get("selected") for r in g.judgments)),                       # 今行くべき 11 施設
     ("survivor", lambda g: g.shark > 0 and g.year >= 2),                                    # 高利の借金を抱えて 2 年目
     ("heat_hall", lambda g: g.star_master()),                                               # 名物熱波師

@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、HARD（1 でハードモード）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -382,6 +382,11 @@ def run_best_ad(game):
     return None
 
 
+def can_pay(game, cost):
+    """ハードモードの買いもの: 払っても、月末の支払いに足りるか（人は、買う前の知らせを見て決める）。「ふつう」では見ない。"""
+    return not game.hard or not cost or game.short_after(cost) == 0
+
+
 def buy_landmark(game):
     """名物設備（7-187）: ★4.0 で解放されたら、増築を最後まで済ませて、お金が貯まりしだい建てる。したこと (名前, 費用) か None。
 
@@ -392,9 +397,9 @@ def buy_landmark(game):
         return None
     cost = game.extend_cost()
     if fa.zone(kind) == "hall" and cost is not None:  # 右どなりに建て増すには、増築を最後まで
-        return ("extend", cost) if game.funds >= cost + RESERVE and game.extend() else None
+        return ("extend", cost) if game.funds >= cost + RESERVE and can_pay(game, cost) and game.extend() else None
     cost = fa.build_cost(kind, *fa.default_size(kind))
-    if game.funds < cost + RESERVE:
+    if game.funds < cost + RESERVE or not can_pay(game, cost):
         return None
     spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind)
     if spot and game.build(kind, 0, *spot):
@@ -415,7 +420,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         plan = [step for step in plan if step != ("rule", "sign", True)]
         if env["SIGN"] == "1" and style != "idle":
             plan.insert(0, ("rule", "sign", True))
-    game = Game(seed, stage)
+    game = Game(seed, stage, hard=env.get("HARD") == "1")
+    bankrupt, year_funds = 0, []  # つぶれた月（0 はつぶれていない）/ 年の終わりの資金
     plan = fit_stage(game, plan)
     # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
     extra = {
@@ -443,6 +449,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
 
     out("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
     for _ in range(years * 4):
+        if bankrupt and game.hard:  # ハードモードは、つぶれたら終わり（「ふつう」は、前の数字とくらべられるように回しつづける）
+            break
         label = f"{game.year} {text_ja.SEASONS[game.season]}"
         funds0, guests_sum, done = game.funds, 0, []
         game.stats = dict.fromkeys(game.stats, 0)
@@ -473,6 +481,10 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     for i, n in enumerate(entry):
                         guest_years[year][key][i] += n
                 total["months"] += 1
+                if game.bankrupt and not bankrupt:
+                    bankrupt = game.month
+                if game.month % 12 == 0:
+                    year_funds.append(game.funds)
                 if habit["layout"] == "near" and tidy_layout(game):
                     done.append("move")
                 if style != "idle" and env.get("LANDMARK") != "0":
@@ -487,8 +499,17 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")
+            if game.hard and style != "idle" and tick % const.TICKS_PER_MONTH == const.TICKS_PER_MONTH * 3 // 4 and game.landing() < 0:
+                if game.borrow():  # 月末に足りない: 銀行で借りる
+                    done.append("borrow")
             if tick % 300 == 0 and style != "idle":
                 for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
+                    cost = game.renew_cost(room["id"])  # ハードモード: 質が 0.12 より下がった部屋は、全面改装する（1 回に 1 部屋）
+                    if cost is not None and game.age_loss(room["id"]) >= 0.12 and game.funds >= cost + RESERVE and can_pay(game, cost) \
+                            and not any(f.broken for f in game.world.facilities):
+                        game.renew(room["id"])
+                        done.append(f"renew {room['kind']}")
+                        spent += cost
                     cost = game.repair_cost(room["id"])
                     if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
                         game.repair(room["id"])
@@ -509,7 +530,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     step = plan.pop(0)
                     if step[0] == "build" and game.buildable(step[1]) and (len(step) < 5 or game.has_2f):
                         gave_up.append(" ".join(map(str, step)))  # 置き場所がなくてあきらめた
-                elif game.funds >= cost + (RESERVE if cost else 0) and do(game, plan[0]):
+                elif game.funds >= cost + (RESERVE if cost else 0) and can_pay(game, cost) and do(game, plan[0]):
                     spent += cost
                     done.append(" ".join(map(str, plan.pop(0))))
         s = game.stats
@@ -540,6 +561,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 first=game.judgments[0]["total"] if game.judgments else 0, ending=game.ending or "-", funds=game.funds,
                 profit=total["profit"], shop=total["shop"], goods_cost=total["goods_cost"], missed=total["missed"],
                 ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2),
+                bankrupt=bankrupt, year_funds=year_funds, totals=[r["total"] for r in game.judgments],
                 water=game.water_temp, cold=last["scores"]["cold"] if last else 0,
                 goods_pts=[r["scores"].get("goods", 0) for r in game.judgments],
                 guests_total=sum(r["report"]["guests"] for r in game.judgments),

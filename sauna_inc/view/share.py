@@ -33,6 +33,8 @@ def result_text(game):
 
 def share_text(game, name):
     stage = t.LOCATIONS[game.location][0]
+    if game.hard:
+        stage += f"（{t.HARD_TAG}）"
     return t.SHARE_TEXT.format(name=name, stage=stage, year=game.year, result=result_text(game),
                                title=t.TITLES[titles.title(game)][0])
 
@@ -47,7 +49,7 @@ def draw_banner(game, name, font, screen_w):
     ui.text(30, top + 3, name, c.YELLOW, font)
     badge = t.SHARE_TITLE.format(title=t.TITLES[titles.title(game)][0])  # 称号は店名のすぐ右に
     ui.text(30 + font.text_width(name) + 4, top + 3, badge, c.LIME, font)
-    line = t.SHARE_LINE.format(stage=t.LOCATIONS[game.location][0], year=game.year, result=result_text(game))
+    line = t.SHARE_LINE.format(stage=t.LOCATIONS[game.location][0] + (f"（{t.HARD_TAG}）" if game.hard else ""), year=game.year, result=result_text(game))
     ui.text(30, top + 15, line, c.WHITE, font)
     tag = t.SHARE_TAG
     ui.text(w - font.text_width(tag) - 4, top + 15, tag, c.GRAY, font)

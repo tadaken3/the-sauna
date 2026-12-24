@@ -29,6 +29,8 @@ class Facility:
         self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
         self.broken = 0  # 故障して使えない残りのティック数
+        self.renewing = False  # 使えないのは、故障ではなく全面改装の工事だから
+        self.aged = 0.0  # 古びて下がった質（ハードモード。Game が書く）
         self.uses = 0    # 今月使われた回数（傷みの計算用）
         self.geometry = None
         self.displaced = []  # せまくして席がなくなった客（Game._rooms_changed が引き取る）
@@ -115,7 +117,7 @@ class Facility:
         bonus = c.OUTDOOR_QUALITY.get(self.kind, 0.0) if self.outdoor else 0.0
         bonus += c.ROOFTOP_QUALITY.get(self.kind, 0.0) if self.rooftop else 0.0
         bonus += self.item_bonus.get(self.kind, 0.0)
-        return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear
+        return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear - self.aged
 
     @property
     def use_ticks(self):

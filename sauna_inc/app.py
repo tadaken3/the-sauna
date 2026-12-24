@@ -257,7 +257,7 @@ class App:
                     self._show_title()
             elif location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
-                game = Game(location=location)
+                game = Game(location=location, hard=scene.hard)
                 game.guided = goals.first_shop(location, self.meta["cleared"], self.meta.get("guide"))  # はじめての店だけ、できることを少しずつ開く
                 self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):

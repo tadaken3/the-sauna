@@ -104,6 +104,8 @@ class Naming:
         pyxel.text(ox + 72, 30, name, c.YELLOW, self.font)
         place = t.NAMING_PLACE.format(stage=t.LOCATIONS[g.location][0])
         pyxel.text(ox + 72, 46, place, c.LBLUE, self.font)
+        if g.hard:
+            pyxel.text(ox + 76 + self.font.text_width(place), 46, t.HARD_TAG, c.PINK, self.font)
         b = self._buttons()
         uikit.button(b["input"], t.NAMING_INPUT, self.font.font, "normal" if device.can_type() else "disabled")
         uikit.button(b["random"], t.NAMING_RANDOM, self.font.font, "normal")

@@ -29,6 +29,7 @@ class Select:
         self.cleared = list(cleared)  # 受賞したことのあるステージ
         self.owned = device.owned_packs() if owned is None else frozenset(owned)  # 買った追加パック
         self.chosen = loc.ORDER[0]
+        self.hard = False  # ハードモードで開く（そのステージで受賞してから、えらべる）
         self.page = 0
 
     @property
@@ -46,7 +47,15 @@ class Select:
         return {"prev": (self.ox + 6, 106, 50, 20), "next": (self.ox + c.CORE_W - 56, 106, 50, 20)}
 
     def _start(self):
-        return self.ox + 68, 106, 120, 20
+        return self.ox + 68, 108, 120, 18
+
+    def _modes(self):
+        """むずかしさの 2 つのボタン（ふつう / ハード）。"""
+        return [(self.ox + 128 + i * 42, 128, 40, 14) for i in range(2)]
+
+    def can_hard(self):
+        """えらんでいるステージで、ハードモードを出すか。"""
+        return self.chosen in self.cleared
 
     def _back(self):
         return self.ox + 4, 2, 40, 14
@@ -75,8 +84,13 @@ class Select:
             lock = self._lock(key)
             if lock is None:
                 self.chosen = key
+                self.hard = self.hard and self.can_hard()
             elif lock == "purchase":  # 買っていない追加ステージ: 購入画面へ
                 device.request_purchase(loc.pack_of(key))
+        if self.can_hard():
+            for i, rect in enumerate(self._modes()):
+                if hit(rect, tx, ty):
+                    self.hard = bool(i)
         return self.chosen if hit(self._start(), tx, ty) else None
 
     def refresh_owned(self):
@@ -120,7 +134,17 @@ class Select:
                 uikit.button((ax, ay, aw, ah), "<" if name == "prev" else ">", self.font.font, "normal")
         if loc.PACKS:
             uikit.button(self._restore(), t.SELECT_RESTORE, self.font.font, "normal")
-        self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
+        if self.can_hard():
+            modes = self._modes()
+            label = t.HARD_LABEL
+            pyxel.text(modes[0][0] - 6 - self.font.text_width(label), 131, label, c.GRAY, self.font)
+            for i, rect in enumerate(modes):
+                on = self.hard == bool(i)
+                uikit.button(rect, t.HARD_NAMES[i], self.font.font, ("armed" if i else "primary") if on else "normal")
+            if self.hard:
+                self._center(full, 99, t.HARD_NOTE, c.PINK)
+        else:
+            self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
         uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")
         uikit.button(self._back(), t.BTN_BACK, self.font.font, "normal")
 

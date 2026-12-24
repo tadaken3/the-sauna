@@ -377,6 +377,11 @@ class Panel:
         if kind != "reception" and not fixed:
             cards += [("shrink_w", kind), ("move", kind)]  # 移動は長押しと同じ。カードからも始められる
         cards += [("repair", kind)]
+        if self.game.hard and kind not in ("reception", "locker"):  # ハードモード: 古びた部屋を新しくする
+            if self.game.renew_cost(self.room_id) is not None:  # 古びてきたら、部屋の札のすぐとなりに
+                cards.insert(1, ("renew", kind))
+            else:
+                cards += [("renew", kind)]
         cards += [card for card in items if card[0][5:] in self.game.items]
         if kind not in ("reception", "locker"):
             cards += [("demolish", kind)]
@@ -412,6 +417,8 @@ class Panel:
             return g.convert_cost(self.room_id)
         if action == "repair":
             return g.repair_cost(self.room_id)
+        if action == "renew":
+            return g.renew_cost(self.room_id)
         if action == "move":
             return g.move_cost(self.room_id)
         if action == "sameshi":
@@ -702,6 +709,8 @@ class Panel:
                 self.flash(t.MSG_STYLE_SET.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][option]))
         elif action == "repair" and game.repair(self.room_id):
             self.flash(t.MSG_REPAIRED.format(name=name))
+        elif action == "renew" and game.renew(self.room_id):
+            self.flash(t.MSG_RENEWED.format(name=name))
         elif action == "stove":
             stove = game.next_stove(self.room_id)
             if game.set_stove(self.room_id, stove):
@@ -730,9 +739,11 @@ class Panel:
         if fac is None or self.place or self.look or self.picking():
             return None
         kind = room["kind"]
-        alerts = [t.STATUS_BROKEN] if fac.broken else []
+        alerts = [t.RENEWING if fac.renewing else t.STATUS_BROKEN] if fac.broken else []
         if room["wear"] >= STATUS_WEAR:
             alerts.append(t.CARD_WEAR.format(v=round(room["wear"])))
+        if fac.aged >= 0.01:  # ハードモード: 古びている
+            alerts.append(t.STATUS_AGED.format(v=round(fac.aged * 100)))
         chips = []
         if fac.group == "warm":  # サウナ室: 温度・ストーブ・ロウリュ・質
             stove = room["stove"]
@@ -1074,6 +1085,11 @@ class Panel:
         elif action == "repair":
             lines = [t.CARD_REPAIR, t.CARD_NO_WEAR if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_WEAR.format(v=round(room["wear"]))]
+        elif action == "renew":
+            years, loss = game.room_age(self.room_id) // 12, round(game.age_loss(self.room_id) * 100)
+            lines = [t.CARD_RENEW, t.CARD_PRICE.format(cost=t.yen(cost)) if cost is not None
+                     else (t.CARD_RENEW_WORK if fac.broken else t.CARD_RENEW_NEW),
+                     t.CARD_AGE.format(y=years, v=loss) if loss else t.CARD_AGE_NEW.format(y=years)]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      f"Lv{room['level']}" if cost is None else

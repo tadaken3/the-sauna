@@ -86,7 +86,7 @@ class Slots:
                 pass
             self._center(rect, y + 22, str(item.get("name", ""))[:NAME_CHARS], c.WHITE)
             stage = t.LOCATIONS.get(item.get("stage"), ("?",))[0]
-            self._center(rect, y + 32, t.SLOTS_WHERE.format(stage=stage, year=item.get("year", 1)), c.LBLUE)
+            self._center(rect, y + 32, t.SLOTS_WHERE.format(stage=stage, year=item.get("year", 1)), c.PINK if item.get("hard") else c.LBLUE)
             self._center(rect, y + 41, t.MEMORIES_FUNDS.format(funds=t.yen(item.get("funds", 0))), c.YELLOW)
             rank = item.get("best_rank")
             self._center(rect, y + 50, t.SLOTS_RANK.format(rank=f"{rank:,}") if rank else t.SLOTS_NO_RANK,

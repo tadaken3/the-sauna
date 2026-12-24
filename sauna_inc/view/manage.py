@@ -915,17 +915,26 @@ class Manage:
             return
         self._text(ox + 6, y + 4, t.REVIEW_LATEST.format(text=t.COMMENTS[latest[1]]), c.WHITE)
 
+    def _cost_rows(self, costs):
+        """支出の行 [(名前, キー, 額)]。ハードモードは税金の行がふえるので、電気・ガス・水道をまとめる。"""
+        rows = [(label, key, costs.get(key, 0)) for key, label in t.PL_COSTS]
+        if not self.game.hard:
+            return rows
+        merged = ("electric", "gas", "water")
+        total = (t.PL_UTILITIES, "utilities", sum(costs.get(k, 0) for k in merged))
+        return [total if key == "electric" else (label, key, v) for label, key, v in rows if key not in merged[1:]]
+
     def _draw_bill(self):
         """今月末に払う見こみ: 内訳・合計・払ったあとの資金（建てる・雇う前の目安）。"""
         g, ox = self.game, self.lay.ox
         self._text(ox + 6, TOP, t.PL_BILL_TITLE, c.LBLUE)
         bill = g.month_bill()
         y = TOP + 10
-        for key, label in t.PL_COSTS:
-            if key in ("ads", "goods") or (key == "repay" and not bill["repay"]):  # 広告費・仕入れは払ったときに引いてある
+        for label, key, value in self._cost_rows(bill):
+            if key in ("ads", "goods") or (key in ("repay", "tax") and not value):  # 広告費・仕入れは払ったときに引いてある
                 continue
             self._text(ox + 10, y, label, c.WHITE)
-            self._right(ox + 126, y, t.yen(-bill[key]), c.PINK)
+            self._right(ox + 126, y, t.yen(-value), c.PINK)
             y += PL_ROW
         pyxel.line(ox + 6, y + 1, ox + 126, y + 1, c.GRAY)
         total = sum(bill.values())
@@ -986,10 +995,10 @@ class Manage:
                 value = last['sales'].get(key, 0)  # サ飯ができる前の月には、サ飯の行がない
                 if value or key in ("bath", "meal"):
                     rows.append((label, value, c.WHITE))
-            for key, label in t.PL_COSTS:
-                if key in ("ads", "repay", "goods") and not last['costs'].get(key):
+            for label, key, value in self._cost_rows(last["costs"]):
+                if key in ("ads", "repay", "goods", "tax") and not value:
                     continue
-                rows.append((label, -last['costs'].get(key, 0), c.PINK))
+                rows.append((label, -value, c.PINK))
             pitch = min(PL_ROW, (c.BAR_Y - 11 - y) // len(rows))  # 行が多い月は、少し詰める
             for label, value, col in rows:
                 self._text(ox + 10, y, label, c.WHITE)

@@ -19,6 +19,7 @@ def entry(game, closed=False):
         "stage": game.location,
         "brand": dict(game.brand),
         "shop_name": game.shop_name,
+        "hard": game.hard,
         "year": game.year,
         "season": game.season,
         "funds": int(game.funds),

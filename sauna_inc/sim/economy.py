@@ -48,20 +48,21 @@ def energy(game):
 
 def monthly_costs(game):
     """今月の支出の内訳（返済をのぞく）。"""
+    p = game.prices()  # 物価（ハードモード。ふつうは 1）
     kw, kwh, m3, wood = energy(game)
-    electric = round(kw * c.ELECTRIC["base_per_kw"] + kwh * c.ELECTRIC["per_kwh"])
-    gas = round((c.GAS["base"] if m3 else 0) + m3 * c.GAS["per_m3"]) + wood
-    water = round(c.WATER_PER_GUEST * c.GROUP * game.month_served)
+    electric = round((kw * c.ELECTRIC["base_per_kw"] + kwh * c.ELECTRIC["per_kwh"]) * p)
+    gas = round(round((c.GAS["base"] if m3 else 0) + m3 * c.GAS["per_m3"] + wood) * p)
+    water = round(c.WATER_PER_GUEST * c.GROUP * game.month_served * p)
     # 設備の保守: グレードと広さに比例し、傷んでいるほど手間がかかる（建物を横切る更衣室も、ほかの部屋と同じ奥行きで数える）
     maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * min(r["d"], c.ROOM_D))
-                            * (1 + r["wear"] / 100) for r in game.rooms))
+                            * (1 + r["wear"] / 100) * game.age_maintenance(r["id"]) for r in game.rooms) * p)
     if game.trait("clean") == "handy":  # 器用な清掃スタッフは、ちょっとした故障を自分で直す
         maintenance = round(maintenance * c.TRAIT["handy"])
     wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
     # 部屋の係（ステージの基本の時給）。更衣室は受付の係が見る
     attendants = c.ATTENDANTS_PER_ROOM * sum(r["kind"] != "locker" for r in game.rooms)
-    wages += round(monthly_wage(game.stage["wage"], game.hours) * attendants)
-    supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
+    wages += round(monthly_wage(game.stage["wage"] * p, game.hours) * attendants)
+    supplies = round(c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served * p) + round(c.MISC_RATE * sum(game.sales.values()))
     if game.loyly_room() and game.staff["aufguss"]:
         supplies += c.AUFGUSS_COST[game.aufguss]  # アウフグースのアロマ水・タオル
     if game.auto_loyly_room():
@@ -70,6 +71,15 @@ def monthly_costs(game):
     storage = game.goods_storage()  # グッズの保管代
     return {"wages": wages, "electric": electric, "gas": gas, "water": water,
             "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
+
+
+def tax(game):
+    """ハードモードの税金: 先月の利益（返済と税金を引く前）のうち、c.HARD_TAX_FREE をこえたぶんにかかる。「ふつう」は 0。"""
+    if not game.hard or not game.history:
+        return 0
+    last = game.history[-1]
+    before = last["profit"] + last["costs"].get("repay", 0) + last["costs"].get("tax", 0)
+    return round(max(0, before - c.HARD_TAX_FREE) * c.HARD_TAX)
 
 
 VARIABLE_COSTS = ("water", "supplies")  # 客が来るほど増える費用（月の途中では、ここまでのぶんしかない）

@@ -630,6 +630,8 @@ class MainView:
                 room = self.game.room(x)
                 name = t.FACILITIES[room["kind"]][0] if room else ""
                 self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150, "bad")
+            elif kind == "prices":  # ハードモード: 4 月の値上がり
+                self.flash(t.MSG_PRICES.format(v=amount), 180, "warn")
             elif kind == "noise":
                 self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150, "warn")
             elif kind == "sameshi_open":  # 調理スタッフが育って、サ飯でできることが増えた
@@ -1355,16 +1357,17 @@ class MainView:
             pyxel.blt(0, 0, self.scene, 0, 0, self.iso.w, c.SCREEN_H)
 
     def _draw_broken(self):
-        """ストーブが故障して使えない部屋に札を出す。"""
+        """故障や改装の工事で使えない部屋に札を出す。"""
         for fac in self.game.world.facilities:
             if not fac.broken or fac.floor != self.floor:
                 continue
             x0, y0, x1, y1 = isov.room_rect(fac)
             sx, sy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 30)
-            tw = self.small.text_width(t.BROKEN)
+            label = t.RENEWING if fac.renewing else t.BROKEN
+            tw = self.small.text_width(label)
             if (pyxel.frame_count // 20) % 2:
-                pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["red"])
-                pyxel.text(sx - tw // 2, sy + 1, t.BROKEN, c.WHITE, self.small)
+                pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui2" if fac.renewing else "red"])
+                pyxel.text(sx - tw // 2, sy + 1, label, c.WHITE, self.small)
 
     def _guests_here(self):
         return [cu for cu in self.game.customers if cu.floor == self.floor and cu.x > 0]

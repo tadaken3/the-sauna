@@ -4586,3 +4586,125 @@ def test_landmark_goal_shows_what_is_missing(monkeypatch):
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
             assert font.text_width(bar.format(name=text_ja.FACILITIES[kind][0])) <= Layout(256).msg_area[2]
+
+
+# --- ハードモード（7-201）-------------------------------------------------
+def test_hard_mode_starts_in_debt_and_normal_is_untouched():
+    n, h = G(1), Game(1, "lab", hard=True)
+    assert (n.hard, n.loan, n.ever_loan, n.prices()) == (False, 0, False, 1)
+    assert (h.loan, h.ever_loan, h.funds) == (const.HARD_LOAN, True, n.funds)
+    run(n, MONTH * 13)
+    assert n.ages == {} and "tax" not in n.month_bill() and all("tax" not in m["costs"] for m in n.history)
+    room = next(r for r in n.rooms if r["kind"] == "sauna")
+    assert n.renew_cost(room["id"]) is None and not n.renew(room["id"])
+
+
+def test_hard_prices_rise_every_april():
+    g = Game(1, "lab", hard=True)
+    rent, wage = g.rent, g.staff["front"]["wage"]
+    g.month, g.tick, g.funds = 11, MONTH - 1, 10 ** 9
+    g.step()
+    assert g.month == 12 and ("prices", 0, 0, 4) in g.events
+    assert g.rent == round(rent * 1.04) and g.staff["front"]["wage"] > wage
+    assert g.staff["front"]["wage"] == round(wage * 1.04 / const.WAGE_STEP) * const.WAGE_STEP
+
+
+def test_hard_rooms_age_and_renewing_makes_them_new():
+    g = Game(1, "lab", hard=True)
+    room = next(r for r in g.rooms if r["kind"] == "sauna")
+    key, fac = str(room["id"]), g.world.by_id[room["id"]]
+    new, bill = fac.quality, eco.monthly_costs(g)["repair"]
+    g.ages[key] = const.HARD_AGE_FREE
+    g._rooms_changed()
+    assert fac.quality == new and g.renew_cost(room["id"]) is None        # はじめの 2 年は古びない
+    g.ages[key] += 24
+    room["wear"] = 50.0
+    g._rooms_changed()
+    assert g.age_loss(room["id"]) == pytest.approx(2 * const.HARD_AGE_QUALITY)
+    assert eco.monthly_costs(g)["repair"] > bill
+    g.funds = 10 ** 9
+    g.repair(room["id"])
+    assert fac.quality == pytest.approx(new - 2 * const.HARD_AGE_QUALITY)  # 修繕では、古びはもどらない
+    cost, funds = g.renew_cost(room["id"]), g.funds
+    assert g.renew(room["id"]) and g.funds == funds - cost
+    assert fac.quality == pytest.approx(new) and fac.broken and fac.renewing
+    assert g.renew_cost(room["id"]) is None                               # 工事中は重ねてできない
+    run(g, const.HARD_RENEW_TICKS)
+    assert not fac.broken
+    g.ages[key] = 10_000                                                  # 下がり方には限りがある
+    assert g.age_loss(room["id"]) == const.HARD_AGE_QUALITY_MAX
+    gate = next(r for r in g.rooms if r["kind"] == "locker")
+    g.ages[str(gate["id"])] = 100
+    assert g.age_loss(gate["id"]) == 0 and g.renew_cost(gate["id"]) is None
+
+
+def test_hard_renew_card_comes_first_when_the_room_is_old():
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    import pyxel
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    for hard in (False, True):
+        g = Game(1, "lab", hard=hard)
+        room = next(r for r in g.rooms if r["kind"] == "sauna")
+        panel = Panel(g, Layout(256), font, lambda *a: None)
+        panel.open_room(room["id"])
+        assert (("renew", "sauna") in panel._cards()) == hard
+        if hard:
+            assert panel._cards()[1][0] != "renew"
+            g.ages[str(room["id"])] = 60
+            g._rooms_changed()
+            assert panel._cards()[1] == ("renew", "sauna")
+            g.funds = 10 ** 8
+            panel._tap_card(("renew", "sauna"))
+            panel._tap_card(("renew", "sauna"))                           # 2 回タップで決まる
+            assert g.room_age(room["id"]) == 0
+
+
+def test_hard_tax_follows_last_month_profit():
+    g = Game(1, "lab", hard=True)
+    assert eco.tax(g) == 0
+    month = dict(sales={}, sales_total=0, guests=0, costs={"repay": 1_000_000, "tax": 500_000}, profit=11_500_000)
+    g.history = [month]
+    assert eco.tax(g) == round((13_000_000 - const.HARD_TAX_FREE) * const.HARD_TAX) == g.month_bill()["tax"]
+    g.history = [dict(month, profit=-9_000_000)]
+    assert eco.tax(g) == 0
+    g.hard = False
+    assert eco.tax(g) == 0
+
+
+def test_hard_mode_is_saved_and_old_saves_are_normal():
+    from sim import archive, achievements, titles
+    g = Game(1, "tokyo", hard=True)
+    run(g, MONTH * 2)
+    assert set(g.ages.values()) == {2}
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(data)
+    assert back.to_dict() == g.to_dict() and back.hard
+    assert Game.from_dict(dict(data, ages={"999": 3})).ages == {}          # おかしな値は、新しい部屋として読む
+    assert Game.from_dict(dict(data, ages={"1": "x"})).ages == {}
+    old = {k: v for k, v in data.items() if k not in ("hard", "ages")}
+    assert Game.from_dict(old).hard is False
+    assert archive.entry(g)["hard"] is True
+    g.judgments = [{"hats": 1, "selected": True, "awards": []}]
+    assert "hard_hat" in achievements.check(g) and titles.title(g) == "hard_legend"
+    g.hard = False
+    assert "hard_hat" not in achievements.check(g) and titles.title(g) == "legend"
+
+
+def test_hard_mode_is_offered_only_after_winning_the_stage():
+    from view.gfx import UIFont
+    from view.select import Select
+    import pyxel
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    s = Select(256, font, 100, ["tokyo"], owned=())
+    at = lambda r: (r[0] + 2, r[1] + 2)  # noqa: E731
+    s.tap(*at(s._modes()[1]))
+    assert s.hard
+    s.tap(*at(s._card(1)))                                                 # 地方都市は、まだ受賞していない
+    assert s.chosen == "city" and not s.hard
+    s.tap(*at(s._modes()[1]))
+    assert not s.hard
+    fresh = Select(256, font, 100, [], owned=())
+    fresh.tap(*at(fresh._modes()[1]))
+    assert not fresh.hard

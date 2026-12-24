@@ -238,8 +238,22 @@ PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("sameshi", "サ飯"), ("shop", "売店"))
 PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
             ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("goods", "グッズ仕入れ"),
-            ("repay", "返済"))
+            ("tax", "税金"), ("repay", "返済"))
+PL_UTILITIES = "光熱・水道"  # ハードモードでは税金の行がふえるので、電気・ガス・水道を 1 行にまとめる
 CARD_REPAIR = "修繕する"
+# ハードモード（7-201）
+HARD_LABEL = "むずかしさ"
+HARD_NAMES = ("ふつう", "ハード")
+HARD_NOTE = "借金つきで開業。物価と部屋の古びが、店を追いこむ"
+HARD_TAG = "ハード"
+CARD_RENEW = "全面改装"
+CARD_RENEW_NEW = "まだ新しい"
+CARD_RENEW_WORK = "工事中"
+CARD_AGE = "築{y}年 質-{v}"
+CARD_AGE_NEW = "築{y}年"
+STATUS_AGED = "古びて質-{v}"
+MSG_RENEWED = "{name}を全面改装！ 半月の工事"
+MSG_PRICES = "物価が{v}%上がった。時給・光熱費・家賃が上がる"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
 MSG_WORN = "{name}が故障 -{cost}"
@@ -791,6 +805,8 @@ ACHIEVEMENTS = {
     "decorator": ("飾りつけ名人", "飾りを6つ置く"),
     "quotes5": ("迷言コレクター", "迷言を5つ集める"),
     "ending": ("5年のれんを守る", "5年目のムシュランまで続ける"),
+    "hard_hat": ("いばらの一歩", "ハードモードでハットを取る"),
+    "hard_ending": ("荒波のれん", "ハードモードで5年目を終える"),
     "tv_cm": ("お茶の間デビュー", "テレビCMを流す"),
     "tv_cm_year": ("国民的サウナ", "テレビCMを1年流しつづける"),
     "no_water": ("水風呂なし", "水風呂なしでハットを取る"),
@@ -1008,6 +1024,7 @@ SHARE_RATING = "★{rating}"
 SHARE_LINE = "{stage} {year}年目  {result}"
 # 店の称号（sim/titles.py）: (称号, どうすると付くか)
 TITLES = {
+    "hard_legend": ("逆境の伝説", "ハードで、ムシュランの11施設に選ばれた"),
     "legend": ("今行くべき伝説の一軒", "ムシュランの11施設に選ばれた"),
     "survivor": ("なぜか潰れない店", "高利の借金を抱えて2年目"),
     "heat_hall": ("熱波の殿堂", "名物熱波師がいる"),
@@ -1115,6 +1132,7 @@ GUESTS_STARS = "★{v:.1f}"
 MSG_STOVE = "{name}のストーブが故障 -{cost}"
 MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"
+RENEWING = "改装中"
 
 # --- M12: サウナ室のつくり込み ---------------------------------------------
 STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}

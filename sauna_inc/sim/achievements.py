@@ -35,6 +35,8 @@ RULES = (
     ("decorator", "normal", lambda g: len(g.decor) >= 6),
     ("quotes5", "normal", lambda g: len(g.quotes) >= 5),
     ("ending", "normal", lambda g: bool(g.ending)),
+    ("hard_hat", "normal", lambda g: g.hard and any(r["hats"] for r in g.judgments)),
+    ("hard_ending", "normal", lambda g: g.hard and bool(g.ending)),
     ("tv_cm", "normal", lambda g: g.ever_tv_cm),
     ("tv_cm_year", "normal", lambda g: g.tv_cm_year),
     # --- しばり（発表のときにたしかめる）---
