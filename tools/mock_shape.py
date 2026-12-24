@@ -1,6 +1,6 @@
 """四角くない建物（∧ の字）の見本を描く。企画書 docs/plan_stage_long_2026-12.md 用。ゲームには入っていない。
 
-使い方: SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/mock_shape.py   → docs/mock/shape_wings.png
+使い方: SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/mock_shape.py   → docs/mock/shape_wings.png と、名物の橋をかけた shape_bridge.png
 右の棟はいまの描画のまま、左の棟は横軸だけ左右を入れかえた投影（MirrorIso）で描く。角の広間は簡単な絵。
 """
 import os
@@ -95,3 +95,47 @@ hall.box(1.6, 2.4, 2.4, 4.6, 0, 9, C["wall2"], C["deck0"], C["deck1"])
 out = pyxel.Image(W, H)
 out.blt(0, 0, pyxel.screen, 0, 0, W, H)
 out.save(OUT, 2)
+
+
+# 名物の案「空中ととのい橋」: 2 つの棟の庭どうしを、中庭のプールの上でつなぐ
+A, B, Z = 17, 21, 20         # 橋がつく列（広間の角から数えたマス）と、橋の高さ
+bl, br, fr, fl = hall.p(HALL, A, Z), hall.p(A, HALL, Z), hall.p(B, HALL, Z), hall.p(HALL, B, Z)
+x0, x1, yb, yf = bl[0], br[0], bl[1], fr[1]
+for k in range(1, 4):        # 橋脚
+    x = x0 + (x1 - x0) * k // 4
+    pyxel.rect(x - 2, yf, 5, Z + 8, C["metal1"])
+    pyxel.line(x + 2, yf, x + 2, yf + Z + 7, C["metal2"])
+hall.quad(bl, br, fr, fl, C["deck0"])
+for y in range(yb + 3, yf, 4):   # 板の目地
+    e = (y - yb) * (br[0] - fr[0]) // (yb - yf)
+    pyxel.line(x0 - e, y, x1 + e, y, C["deck1"])
+pyxel.rect(fl[0], yf, fr[0] - fl[0] + 1, 4, C["deck1"])
+
+
+def rail(a, b, step=12):
+    n = max(1, (b[0] - a[0]) // step)
+    for i in range(n + 1):
+        x = a[0] + (b[0] - a[0]) * i // n
+        pyxel.line(x, a[1] - 9, x, a[1], C["wall0"])
+    pyxel.line(a[0], a[1] - 9, b[0], b[1] - 9, C["wall2"])
+
+
+rail(bl, br)
+for i in range(6):           # 寝ころぶイスと、その上の人
+    x = x0 + 20 + i * 31
+    y = yb + 13
+    pyxel.rect(x, y, 17, 3, C["wall2"])
+    pyxel.tri(x, y, x - 5, y - 6, x + 3, y, C["wall2"])
+    pyxel.line(x + 2, y + 3, x + 2, y + 5, C["wall0"])
+    pyxel.line(x + 14, y + 3, x + 14, y + 5, C["wall0"])
+    if i not in (1, 4):
+        pyxel.rect(x - 3, y - 8, 5, 5, c.PEACH)
+        pyxel.rect(x - 3, y - 9, 5, 2, c.BROWN)
+        pyxel.rect(x + 1, y - 3, 6, 3, c.PEACH)
+        pyxel.rect(x + 6, y - 3, 5, 3, c.LBLUE if i % 2 else c.LIME)
+        pyxel.rect(x + 11, y - 2, 5, 2, c.PEACH)
+rail(fl, fr)
+for i in range(1, 12):       # 手すりの明かり
+    pyxel.rect(fl[0] + (fr[0] - fl[0]) * i // 12, yf - 7, 2, 3, c.YELLOW)
+out.blt(0, 0, pyxel.screen, 0, 0, W, H)
+out.save(OUT.replace("wings", "bridge"), 2)
