@@ -31,24 +31,26 @@ LOGO, LOGO_PX = t.GAME_TITLE, 5  # ロゴの 1 ドット = 5px
 
 
 class Title:
-    def __init__(self, screen_w, font, has_save, shop=None):
+    def __init__(self, screen_w, font, has_save, shop=None, hats=0):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.has_save = has_save
+        self.hats = hats  # ガチャに使えるハットの数（あれば、パスポートのボタンに印を付ける）
         # 表題欄: (お店の名前, サウナ室の温度, 水風呂の温度)。セーブがなければ開業時の温度
         self.shop = shop or ("THE SAUNA", c.START_SAUNA_TEMP, c.START_WATER_TEMP)
 
     def _buttons(self):
         lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
                "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
-               "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14)}
+               "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14),
+               "passport": (self.ox + c.CORE_W - 56, 50, 52, 14)}
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
 
     def tap(self, tx, ty):
-        """"continue" / "new" / "licenses" / "memories" / "achievements" を返す。
+        """"continue" / "new" / "licenses" / "memories" / "achievements" / "passport" を返す。
 
         セーブがあるときの "new" は「お店をえらぶ」（枠をえらぶ画面へ）。
 
@@ -89,10 +91,12 @@ class Title:
         bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
         for name, rect in self._buttons().items():
-            if name in ("licenses", "memories", "achievements"):
+            if name in ("licenses", "memories", "achievements", "passport"):
                 label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
-                         "achievements": t.BTN_ACHIEVEMENTS}[name]
+                         "achievements": t.BTN_ACHIEVEMENTS, "passport": t.BTN_PASSPORT}[name]
                 uikit.button(rect, label, self.font.font, "normal")
+                if name == "passport" and self.hats:  # 使えるハットがある: 金の点
+                    px.circ((rect[0] + rect[2]) * S - 3, rect[1] * S + 3, 4, C["gold"])
                 continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_SLOTS if self.has_save else t.TITLE_START)
             style = "primary" if name == "continue" or not self.has_save else "normal"

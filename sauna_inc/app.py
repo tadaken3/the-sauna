@@ -9,11 +9,12 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
-from sim import achievements, archive, goals, hat_log, location, rating_ask
+from sim import achievements, archive, goals, hat_log, location, passport, rating_ask
 from view.achievements import Achievements
 from view.licenses import Licenses
 from view.memories import Memories
 from view.naming import Naming
+from view.passport import Passport
 from view.select import Select
 from view.slots import Slots
 from view.title import Title
@@ -43,6 +44,7 @@ class App:
         self.meta.setdefault("hat_log", {})
         if hat_log.backfill(self.meta["hat_log"], self.archive):  # 1.0.4 より前の店のハットも、思い出から数えておく
             plat.save_meta(self.meta)
+        self.meta.setdefault("passport", passport.new())
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         plat.set_keep_awake(self.meta.get("awake", False))
         self.game = None
@@ -100,7 +102,19 @@ class App:
             from view.iso import store_name
             warm = [r["temp"] for r in saved.rooms if r["temp"] is not None]
             shop = (store_name(saved), max(warm, default=saved.sauna_temp), saved.water_temp)
-        self.scene = Title(self.ui_w, self.font, saved is not None, shop)
+        left = passport.balance(self.meta["passport"], self.meta["hat_log"])
+        usable = any(passport.can_draw(self.meta["passport"], self.meta["hat_log"], r, k)
+                     for r in passport.SERIES for k in passport.KINDS)
+        self.scene = Title(self.ui_w, self.font, saved is not None, shop, sum(left.values()) if usable else 0)
+
+    def _show_passport(self, game=None, back=None):
+        """パスポート（ステッカーの帳面とガチャ）。game: 身分事項のページにのせる店（なければ、さいごに遊んだ店）。"""
+        game = game or self._saved_game()
+        try:
+            shop = archive.entry(game) if game is not None else (self.archive[0] if self.archive else None)
+        except Exception:  # 店の記録が作れなくても、帳面は開ける
+            shop = None
+        self.scene = Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back)
 
     def _show_select(self):
         self.game = None
@@ -163,6 +177,8 @@ class App:
                 self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive, live)
             elif choice == "achievements":
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
+            elif choice == "passport":
+                self._show_passport()
             elif choice == "continue":  # さいごに遊んだ枠のつづき
                 self._use_slot(self.slot)
                 self._play(self._saved_game())
@@ -214,6 +230,20 @@ class App:
                 self._show_title()
         elif isinstance(scene, Achievements):
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
+                if scene.back is not None:
+                    self.scene = scene.back
+                else:
+                    self._show_title()
+        elif isinstance(scene, Passport):
+            closed = tapped and scene.tap(ux, uy)
+            scene.update()
+            if scene.changed:  # 引いた・交換した: すぐ保存する
+                scene.changed = False
+                plat.save_meta(self.meta)
+            if scene.sound:
+                audio.play(scene.sound)
+                scene.sound = None
+            if closed:
                 if scene.back is not None:
                     self.scene = scene.back
                 else:
@@ -308,6 +338,10 @@ class App:
             view.manage.show_achievements = False
             self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"], back=view)
             return
+        if view.manage.show_passport:  # 経営 → その他 → パスポート
+            view.manage.show_passport = False
+            self._record(game)  # 取ったばかりのハットも数える
+            return self._show_passport(game, back=view)
         if view.manage.show_licenses:  # 経営 → その他 → ライセンス。閉じたらお店にもどる
             view.manage.show_licenses = False
             self.scene = Licenses(self.ui_w, self.font, self.small, back=view)

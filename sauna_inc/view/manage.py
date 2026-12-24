@@ -43,6 +43,7 @@ class Manage:
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
+        self.show_passport = False    # 「パスポート」が押された（app が見て、パスポートの画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.contact_result = None    # 「お問い合わせ」を押した結果（開けた True / だめ False。MainView が見て知らせる）
@@ -81,7 +82,8 @@ class Manage:
                 "share": (x + 68, TOP + 54, 130, 18), "title": (x + 68, TOP + 74, 130, 18),
                 "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
                 # 左の列は「LINEでお問い合わせ」が入る幅（ほかの列より少し広い）
-                "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18)}
+                "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18),
+                "passport": (x + 214, TOP + 18, 40, 16)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -710,6 +712,8 @@ class Manage:
             self.show_licenses = True
         elif hit(b["achievements"], px, py):
             self.show_achievements = True
+        elif hit(b["passport"], px, py):
+            self.show_passport = True
         elif hit(b["tutorial"], px, py):
             self.replay_tutorial = True
         elif c.CONTACT_LINE_URL and hit(b["contact"], px, py):  # お問い合わせ: LINE を開く
@@ -864,6 +868,7 @@ class Manage:
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)
         self._button(b["achievements"], t.BTN_ACHIEVEMENTS)
+        self._button(b["passport"], t.BTN_PASSPORT)
         self._button(b["tutorial"], t.TUTORIAL_BUTTON)
         if c.CONTACT_LINE_URL:
             self._button(b["contact"], t.BTN_CONTACT)
