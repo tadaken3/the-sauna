@@ -455,11 +455,243 @@ def spatt(im):
     big(im, cx, 69, "みなとスパ", WHITE, 1, bold=1)
 
 
+# --- 九州・沖縄 第 1 弾 ------------------------------------------------------------
+def yokabee(im):
+    """サウナ ヨカビー: サウナハットをかぶった、ごきげんな蜂。"""
+    cx = 62
+    for s in (-1, 1):                                                         # 羽
+        im.elli(cx + s * 38 - 17, 26, 35, 25, C["water2"]), im.elli(cx + s * 38 - 15, 28, 31, 21, C["sky3"])
+        im.elli(cx + s * 34 - 12, 47, 25, 17, C["water2"]), im.elli(cx + s * 34 - 10, 49, 21, 13, C["sky3"])
+    im.tri(cx - 5, 80, cx + 5, 80, cx, 90, INK)
+    im.elli(cx - 25, 18, 51, 66, C["bottle0"]), im.elli(cx - 23, 18, 47, 63, C["towel4"])
+    for y in list(range(57, 64)) + list(range(70, 77)):                       # しま
+        w = int(23 * math.sqrt(max(0, 1 - ((y - 49.5) / 32) ** 2)))
+        im.rect(cx - w, y, w * 2 + 1, 1, C["floor0"])
+    for s in (-1, 1):
+        im.circ(cx + s * 9, 41, 3, INK), im.rect(cx + s * 9 - 1, 39, 2, 2, WHITE)
+        im.elli(cx + s * 16 - 4, 45, 8, 5, C["pink"])
+    im.elli(cx - 5, 44, 11, 9, C["rred0"]), im.rect(cx - 5, 43, 11, 4, C["towel4"])
+    im.elli(cx - 15, 6, 31, 34, C["felt1"]), im.rect(cx - 15, 28, 31, 12, C["towel4"])  # ハット
+    for s in (-1, 1):
+        im.circ(cx + s * 9, 41, 3, INK), im.rect(cx + s * 9 - 1, 39, 2, 2, WHITE)
+        im.line(cx + s * 12, 13, cx + s * 19, 5, INK), im.circ(cx + s * 19, 5, 2, INK)
+    im.elli(cx - 22, 24, 45, 9, C["felt0"]), im.elli(cx - 22, 23, 45, 8, C["felt1"])
+    ribbon(im, 88, "サウナ ヨカビー", "floor0", "glow", w=100)
+
+
+def rakugan(im):
+    """楽岩の湯: 苔むした大岩の中の、あかりのともる湯。"""
+    for x, y, r in ((41, 42, 19), (59, 30, 27), (82, 40, 20)):                # 岩（細身。1 ページに 5 枚貼るため）
+        im.circ(x, y, r, C["rock0"])
+    im.rect(22, 42, 81, 34, C["rock0"])
+    for x, y, r in ((41, 39, 15), (59, 27, 22), (81, 37, 16)):
+        im.circ(x, y, r, C["rock1"])
+    im.rect(26, 39, 72, 36, C["rock1"])
+    for x, y, w in ((26, 21, 18), (43, 3, 32), (76, 18, 22)):                 # 苔
+        im.elli(x, y, w, 10, C["tree2"]), im.elli(x + 4, y, w - 10, 5, C["plant1"])
+    for x, y in ((92, 46), (94, 60), (26, 58)):
+        im.line(x, y, x + 5, y + 4, C["rock0"])
+    im.circ(61, 50, 28, C["dark0"]), im.rect(33, 50, 57, 26, C["dark0"])      # 洞くつ
+    im.circ(61, 52, 22, C["floor1"]), im.rect(39, 52, 45, 24, C["floor1"])
+    for x in (45, 77):                                                        # あかり
+        im.circ(x, 48, 6, C["accent1"]), im.circ(x, 48, 4, C["glow"]), im.rect(x - 1, 46, 3, 4, WHITE)
+    im.rect(33, 65, 57, 11, C["water0"]), im.rect(33, 65, 57, 2, C["water2"])
+    for x in (43, 75):
+        im.rect(x, 69, 7, 1, C["glow"]), im.rect(x + 1, 72, 4, 1, C["glow"])
+    for x in (55, 61, 67):
+        steam(im, x, 45, 16, WHITE)
+    ribbon(im, 74, "楽岩の湯", "tree0", w=76)
+
+
+def sansan(im):
+    """サウナサンサン: 海の上の、まぶしい顔のお日さま。"""
+    cx, cy = 62, 47
+    for i in range(12):                                                       # 光
+        a = math.radians(i * 30 + 15)
+        x, y = cx + 45 * math.cos(a), cy + 45 * math.sin(a)
+        dx, dy = 9 * math.sin(a), -9 * math.cos(a)
+        bx, by = cx + 29 * math.cos(a), cy + 29 * math.sin(a)
+        im.tri(bx + dx, by + dy, bx - dx, by - dy, x, y, C["fire0" if i % 2 else "fire1"])
+    im.circ(cx, cy, 32, C["fire1"]), im.circ(cx, cy, 30, C["gold"])
+    for s in (-1, 1):                                                         # サングラス
+        im.rect(cx + s * 12 - 9, 38, 19, 9, INK), im.rect(cx + s * 12 - 7, 47, 15, 3, INK)
+        im.line(cx + s * 12 - 5, 44, cx + s * 12 - 1, 40, C["water2"]), im.line(cx + s * 12 - 4, 44, cx + s * 12, 40, C["water2"])
+        im.elli(cx + s * 21 - 4, 52, 8, 5, C["pink"])
+    im.rect(cx - 4, 39, 9, 2, INK)
+    im.elli(cx - 9, 50, 19, 15, C["rred0"]), im.rect(cx - 9, 49, 19, 6, C["gold"])
+    im.rect(cx - 6, 55, 13, 2, WHITE)
+    im.rect(cx - 18, 14, 37, 10, C["towel0"]), im.rect(cx - 18, 20, 37, 2, C["towel1"])  # タオル
+    for i in range(10):                                                       # 波
+        im.circ(12 + i * 11, 80, 7, C["water1"]), im.circ(12 + i * 11, 81, 4, C["water3"])
+    ribbon(im, 82, "サウナサンサン", "water0", w=112)
+
+
+def asobokka(im):
+    """あそぼっか: もくもくと湯気を出す火の山。"""
+    for x, y, r in ((62, 26, 13), (48, 20, 11), (77, 18, 12), (62, 12, 11), (38, 27, 7), (90, 26, 7)):
+        im.circ(x, y, r, C["white2"])
+    for x, y, r in ((62, 23, 12), (48, 18, 10), (77, 16, 11), (62, 11, 10), (38, 25, 6), (90, 24, 6)):
+        im.circ(x, y, r, WHITE)
+    for y in range(36, 92):                                                   # 山
+        w = 14 + round((y - 36) ** 1.25 / 3.6)
+        im.rect(62 - w, y, w * 2 + 1, 1, C["tree1" if y > 62 else "cedar0"])
+        im.rect(62 + w // 3, y, w - w // 3 + 1, 1, C["tree0" if y > 62 else "floor1"])
+    for i in range(9):                                                        # 草原のふち
+        im.tri(24 + i * 9, 64, 34 + i * 9, 64, 29 + i * 9, 56 + i % 2 * 3, C["tree1" if i < 5 else "tree0"])
+    im.elli(48, 32, 29, 9, C["rred0"]), im.elli(51, 34, 23, 5, C["fire1"])     # 火口
+    for x, h in ((54, 14), (62, 22), (69, 11)):
+        im.rect(x, 38, 4, h, C["fire0"]), im.circ(x + 1, 38 + h, 2, C["fire0"]), im.rect(x + 1, 38, 1, h, C["glow"])
+    for s in (-1, 1):                                                         # 顔
+        im.circ(62 + s * 12, 70, 3, INK), im.rect(62 + s * 12 - 1, 68, 2, 2, WHITE)
+        im.elli(62 + s * 20 - 4, 74, 8, 5, C["pink"])
+    for i, w in enumerate((5, 5, 4, 3)):
+        im.rect(62 - w, 74 + i, w * 2 + 1, 1, C["rred0"])
+    ribbon(im, 88, "あそぼっか", "rred0", "glow", w=104)
+
+
+def beppuppu(im):
+    """べっぷっぷ: 蒸し籠から顔を出した、湯けむりの子。"""
+    cx = 62
+    for grow, k in ((0, "water2"), (-2, "white0")):                           # 湯けむり
+        for x, y, r in ((cx, 34, 25), (cx - 22, 42, 16), (cx + 22, 42, 16), (cx - 10, 17, 13), (cx + 9, 13, 11), (cx + 17, 24, 12)):
+            im.circ(x, y, r + grow, C[k])
+    for s in (-1, 1):
+        im.circ(cx + s * 12, 34, 3, INK), im.rect(cx + s * 12 - 1, 32, 2, 2, WHITE)
+        im.circ(cx + s * 21, 42, 6, C["petal"]), im.circ(cx + s * 21, 42, 4, C["pink"])  # ふくらんだほお
+    im.circ(cx, 42, 3, C["rred0"]), im.circ(cx, 42, 1, INK)                   # ぷっ
+    im.rect(cx - 36, 54, 73, 24, C["cedar2"])                                 # 蒸し籠
+    for x in range(cx - 36, cx + 36, 8):
+        im.rect(x, 54, 4, 24, C["cedar3"])
+    im.rect(cx - 38, 52, 77, 5, C["cedar1"]), im.rect(cx - 37, 66, 75, 3, C["cedar1"])
+    ribbon(im, 76, "べっぷっぷ", "accent1", w=72)
+
+
+def haniwa(im):
+    """はにわサウナ: 手をあげて、タオルを肩にかけた埴輪。"""
+    cx = 60
+    a, b, d = C["cedar2"], C["cedar1"], C["floor0"]
+    for i in range(12):                                                       # 腕（右は上、左は腰）
+        im.circ(cx + 20 + i, 60 - i * 2, 6, b), im.circ(cx + 19 + i, 59 - i * 2, 5, a)
+        im.circ(cx - 19 - (6 - abs(i - 6)) * 1.6, 56 + i * 2, 5, a)
+    im.elli(cx - 21, 8, 43, 50, b), im.elli(cx - 21, 7, 40, 50, a)            # 頭
+    im.rect(cx - 21, 32, 43, 66, b), im.rect(cx - 21, 32, 39, 66, a)
+    im.rect(cx - 21, 3, 43, 8, b), im.rect(cx - 21, 3, 43, 5, C["cedar3"])     # まげ
+    im.rect(cx - 7, 8, 15, 5, b)
+    im.rect(cx - 23, 17, 47, 5, C["cap"])                                     # はちまき
+    for i in range(6):
+        im.tri(cx - 21 + i * 8, 20, cx - 17 + i * 8, 20, cx - 19 + i * 8, 18, C["red"])
+    for s in (-1, 1):                                                         # みずら
+        for y in (28, 38):
+            im.elli(cx + s * 25 - 5, y, 11, 12, b), im.elli(cx + s * 25 - 4, y, 8, 10, C["cedar3"])
+        im.rect(cx + s * 25 - 4, 37, 9, 3, C["red"])
+    for s in (-1, 1):
+        im.elli(cx + s * 9 - 4, 25, 9, 11, d)
+    im.elli(cx - 4, 42, 9, 10, d)
+    im.rect(cx - 21, 56, 43, 7, C["towel0"]), im.rect(cx - 21, 60, 43, 2, C["towel2"])  # タオル
+    im.rect(cx + 6, 60, 12, 20, C["towel0"]), im.rect(cx + 6, 74, 12, 2, C["towel2"])
+    for y in range(76, 94):                                                   # すそ
+        w = 21 + (y - 76) // 2
+        im.rect(cx - w, y, w * 2 + 1, 1, C["cedar3"] if y in (79, 80) else b if y > 86 else a)
+    ribbon(im, 92, "はにわサウナ", "accent0", w=78)
+
+
+def nishidon(im):
+    """ニューニシドン: 電球のならぶ、昔ながらの看板。"""
+    im.rect(8, 10, 100, 78, C["rred0"]), im.tri(108, 24, 108, 74, 123, 49, C["rred0"])
+    im.rect(12, 14, 92, 70, C["towel4"]), im.rect(16, 18, 84, 62, C["night0"])
+    for i in range(12):                                                       # 電球
+        for y in (12, 85):
+            im.circ(13 + i * 8, y, 2, C["cap" if i % 2 else "gold"])
+    for i in range(8):
+        for x in (10, 105):
+            im.circ(x, 20 + i * 8, 2, C["cap" if i % 2 else "gold"])
+    big(im, 38, 19, "ニュー", C["neon0"], 1, bold=1)
+    for i in range(3):                                                        # 湯のしるし
+        steam(im, 71 + i * 7, 20, 9, C["fire1"])
+    im.ellib(66, 24, 23, 11, C["fire1"]), im.rect(70, 22, 15, 5, C["night0"])
+    for i in range(3):
+        steam(im, 71 + i * 7, 20, 9, C["fire1"])
+    im.rect(20, 37, 76, 1, C["neon0"]), im.rect(20, 73, 76, 1, C["neon0"])
+    for i, ch in enumerate("ニシドン"):                                       # 2 倍の字を、つめて並べる
+        big(im, 31 + i * 18, 42, ch, C["neon1"], 2, bold=1)
+    im.rect(50, 88, 6, 20, C["metal2"]), im.rect(62, 88, 6, 20, C["metal1"])
+    im.rect(40, 106, 38, 5, C["metal1"])
+
+
+def shisa(im):
+    """シーサーウナ: サウナハットの守り神。"""
+    cx = 62
+    for i in range(16):                                                       # たてがみ
+        a = math.radians(i * 22.5)
+        im.circ(cx + 35 * math.cos(a), 55 + 30 * math.sin(a), 11, C["rred0"])
+        im.circ(cx + 34 * math.cos(a), 54 + 29 * math.sin(a), 7, C["accent1"])
+    im.elli(cx - 34, 26, 69, 60, C["red"])
+    for s in (-1, 1):
+        im.circ(cx + s * 15, 47, 9, C["gold"]), im.circ(cx + s * 15, 47, 7, WHITE), im.circ(cx + s * 13, 48, 3, INK)
+        for k in range(4):                                                    # まゆ
+            im.line(cx + s * 5, 40 + k, cx + s * 26, 32 + k, C["tree1"])
+    im.elli(cx - 10, 52, 21, 12, C["rred0"]), im.rect(cx - 6, 57, 4, 3, INK), im.rect(cx + 3, 57, 4, 3, INK)
+    im.elli(cx - 25, 62, 51, 23, INK), im.rect(cx - 25, 62, 51, 6, C["red"])  # 口
+    im.elli(cx - 10, 73, 21, 11, C["pink"])
+    for i in range(6):
+        im.rect(cx - 20 + i * 7, 68, 5, 5, WHITE)
+    for s in (-1, 1):                                                         # きば
+        im.tri(cx + s * 22 - 4, 68, cx + s * 22 + 4, 68, cx + s * 21, 79, WHITE)
+    im.elli(cx - 10, 52, 21, 12, C["rred0"]), im.rect(cx - 6, 57, 4, 3, INK), im.rect(cx + 3, 57, 4, 3, INK)
+    im.elli(cx - 21, 3, 43, 38, C["felt1"]), im.rect(cx - 21, 27, 43, 14, C["red"])  # ハット
+    for s in (-1, 1):
+        for k in range(4):
+            im.line(cx + s * 5, 38 + k, cx + s * 26, 31 + k, C["tree1"])
+    im.elli(cx - 30, 21, 61, 11, C["felt0"]), im.elli(cx - 30, 20, 61, 10, C["felt1"])
+    ribbon(im, 90, "シーサーウナ", "soda0", w=96)
+
+
+def yururix_ring(im):
+    """名店のまわりの、しぶきの形のホログラム。"""
+    cx, cy = 62, 57
+    for y in range(CH):
+        for x in range(CW):
+            d = math.hypot(x - cx, y - cy)
+            a = math.degrees(math.atan2(y - cy, x - cx)) % 360
+            if d <= 42 + 13 * abs(math.cos(math.radians(a * 5))) ** 1.5:
+                im.pset(x, y, C[HOLO[int((a * 2 + d * 3) / 40) % len(HOLO)]])
+
+
+def yururix(im):
+    """湯るりっくす（名店）: 底の見えない、深い水風呂。"""
+    cx, cy = 62, 57
+    im.circ(cx, cy, 40, C["gold"])
+    for y in range(cy - 37, cy + 38):                                         # 下ほど深い青
+        w = int(math.sqrt(37 * 37 - (y - cy) ** 2))
+        im.rect(cx - w, y, w * 2 + 1, 1, C["cedar3" if y < 36 else "water2" if y < 48 else "water1" if y < 66 else "water0"])
+    for x, h in ((52, 14), (56, 18), (66, 18), (70, 14)):                     # 打たせ水
+        im.rect(x, 21, 2, h, C["water3"])
+    im.rect(cx - 13, 20, 27, 3, C["metal1"])
+    for i in range(8):
+        im.circ(34 + i * 8, 36, 2, C["water3"])
+    im.elli(cx - 13, 47, 27, 14, C["skin1"]), im.rect(cx - 13, 53, 27, 9, C["water1"])  # 肩までつかる人
+    im.circ(cx, 42, 8, C["skin0"]), im.rect(cx - 9, 32, 19, 6, C["towel0"]), im.rect(cx - 9, 36, 19, 1, C["towel2"])
+    for s in (-1, 1):
+        im.rect(cx + s * 4 - 1, 42, 3, 1, INK), im.rect(cx + s * 6 - 1, 44, 2, 1, C["pink"])
+    im.rect(cx - 1, 46, 3, 1, C["rred0"])
+    for i in range(5):                                                        # 深さの目盛り
+        im.rect(cx - 33, 42 + i * 5, 7 if i % 2 else 4, 1, WHITE)
+    for x, y in ((50, 54), (66, 56), (74, 53)):
+        im.rect(x, y, 6, 1, C["water3"])
+    for x, y, r in ((84, 58, 2), (88, 50, 3), (44, 60, 1), (92, 60, 1), (83, 44, 1)):
+        im.circb(x, y, r, C["water3"])
+    im.rect(cx - 47, 66, 95, 22, C["night0"])
+    im.rectb(cx - 46, 67, 93, 20, C["gold"])
+    big(im, cx, 71, "湯るりっくす", WHITE, 1, bold=1)
+
+
 ART = {"yuruyumu": yuruyumu, "kitadaimon": kitadaimon, "daruma": daruma, "ozeki": ozeki,
        "morizza": morizza, "saunaz": saunaz, "sora": sora, "hokuou": hokuou,
        "takeyu": takeyu, "yanen": yanen, "genki": genki, "sannomaru": sannomaru,
-       "doka": doka, "taisho": taisho, "aeru": aeru, "spatt": spatt}
-RINGS = {"hokuou": hokuou_ring, "spatt": spatt_ring}   # 名店: うしろで色が流れる台紙
+       "doka": doka, "taisho": taisho, "aeru": aeru, "spatt": spatt,
+       "yokabee": yokabee, "rakugan": rakugan, "sansan": sansan, "asobokka": asobokka, "beppuppu": beppuppu,
+       "haniwa": haniwa, "nishidon": nishidon, "shisa": shisa, "yururix": yururix}
+RINGS = {"hokuou": hokuou_ring, "spatt": spatt_ring, "yururix": yururix_ring}   # 名店: うしろで色が流れる台紙
 _cache = {}
 
 

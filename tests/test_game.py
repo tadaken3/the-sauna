@@ -4512,6 +4512,8 @@ def test_passport_series_opens_on_its_day():
     assert pp.mark_open(state, "2026-12-31") == [] == state["opened"]
     assert pp.mark_open(state, "2027-01-01") == ["kinki"] and pp.mark_open(state, "2027-01-02") == []
     assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"]
+    day = pp.SERIES["kyushu"]["opens"]                                              # 次の弾は、近畿のあとに 1 台だけ開く
+    assert day > "2027-01-02" and pp.mark_open(state, day) == ["kyushu"]
     assert pp.clean(json.loads(json.dumps(state))) == state
     old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
     assert pp.clean(old) == pp.new()

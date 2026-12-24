@@ -31,6 +31,10 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kinki": {"region": "kinki", "vol": 1, "opens": "2027-01-01", "stickers": {
               "takeyu": "kyoto", "yanen": "osaka", "genki": "nara", "sannomaru": "wakayama",
               "doka": "shiga", "taisho": "hyogo", "aeru": "mie", "spatt": None}},
+    # 開く日は仮（まだ決まっていない）。出す版で決めなおす
+    "kyushu": {"region": "kyushu", "vol": 1, "opens": "2027-04-01", "stickers": {
+               "yokabee": "fukuoka", "rakugan": "saga", "sansan": "nagasaki", "asobokka": "kumamoto",
+               "beppuppu": "oita", "haniwa": "miyazaki", "nishidon": "kagoshima", "shisa": "okinawa", "yururix": None}},
 }
 KINDS = ("hats", "gold")
 STAR_CHANCE = {"hats": 0.03, "gold": 0.30}   # 名店が出る確率。残りは県の 1 枚が同じ確率で
