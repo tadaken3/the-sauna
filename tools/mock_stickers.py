@@ -227,8 +227,8 @@ def kanagawa(im):
 HOLO = ("pink", "fire1", "gold", "lime", "neon1", "water2", "sofa1")
 
 
-def nanou(im, frame=0):
-    """サウナ南欧（名店）: 太陽のホログラム。"""
+def hokuou(im, frame=0):
+    """サウナ北王（名店）: 北の王さまの冠と、オーロラ色のホログラム。"""
     cx, cy = 62, 57
     for y in range(CH):                                                       # 光の帯が、まわりを流れる
         for x in range(CW):
@@ -239,18 +239,22 @@ def nanou(im, frame=0):
     im.circ(cx, cy, 39, C["gold"])
     im.circ(cx, cy, 36, C["noren0"])
     im.circb(cx, cy, 33, C["gold"])
-    big(im, cx, 25, "サウナ", C["glow"], 1, FONT, bold=1)
-    big(im, cx, 40, "南欧", WHITE, 2, FONT, bold=1)
-    im.rect(cx - 27, 68, 55, 2, C["gold"])
-    for s in (-1, 1):                                                         # オリーブの葉
-        for i in range(4):
-            im.elli(cx + s * (6 + i * 6) - 2, 74 - i // 2, 6, 4, C["plant1"])
-    im.circ(cx, 77, 3, C["gold"])
+    for x, y in ((38, 47), (86, 47), (34, 62), (90, 62), (44, 34), (80, 34)):  # 雪
+        im.line(x - 1, y, x + 1, y, WHITE), im.line(x, y - 1, x, y + 1, WHITE)
+    for i in (-1, 0, 1):                                                      # 冠
+        im.tri(cx + i * 11 - 7, 37, cx + i * 11 + 7, 37, cx + i * 13, 24 - (i == 0) * 3, C["gold"])
+        im.circ(cx + i * 13, 23 - (i == 0) * 3, 2, C["glow"])
+    im.rect(cx - 17, 36, 35, 5, C["gold"])
+    for i, k in enumerate(("red", "water2", "red")):
+        im.rect(cx - 11 + i * 10, 37, 3, 3, C[k])
+    big(im, cx, 43, "北王", WHITE, 2, FONT, bold=1)
+    im.rect(cx - 25, 70, 51, 1, C["gold"])
+    big(im, cx, 73, "サウナ", C["glow"], 1, FONT, bold=1)
 
 
 STICKERS = (("茨城", "つくばロケットサウナ", ibaraki), ("栃木", "グランドスパ北大門", tochigi), ("群馬", "だるま湯サウナ", gunma),
             ("埼玉", "サウナ大関", saitama), ("千葉", "スパ モリッツァ", chiba), ("東京", "渋谷SAUNAZ", tokyo),
-            ("神奈川", "ソラスパ ヨコハマ", kanagawa), ("名店", "サウナ南欧", nanou))
+            ("神奈川", "ソラスパ ヨコハマ", kanagawa), ("名店", "サウナ北王", hokuou))
 
 
 def cut(draw):
