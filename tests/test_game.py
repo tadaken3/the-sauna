@@ -4496,6 +4496,8 @@ def test_passport_tables_fit_together():
         if s["vol"] == 1:  # 第 1 弾は 1 県に 1 枚と、名店 1 枚
             assert sorted(p for p in pool.values() if p) == sorted(pp.REGIONS[s["region"]])
     assert set(pp.keys()) == set(stickers.ART) == set(_t.PASS_STICKERS)
+    from view.palette import C
+    assert len(set(view.MACHINES)) == len(view.MACHINES) and all(k in C for m in view.MACHINES for k in m)
     assert set(stickers.RINGS) == {k for k in pp.keys() if pp.is_star(k)}
 
 
