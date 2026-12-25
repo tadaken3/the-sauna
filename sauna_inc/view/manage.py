@@ -41,6 +41,7 @@ class Manage:
         self.fresh = set()   # 目標を進めて開いたばかりで、まだ見ていない機能（黄色い点を出す）
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.dish_more = False         # サ飯の一覧で、3 品目を出しているか
         self.chapter_requested = False  # その他 →「第2章」: 始める画面か、進みぐあいを開く
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
@@ -452,14 +453,23 @@ class Manage:
 
     def _sameshi_buttons(self):
         x = self.lay.ox
-        out = {"back": (x + 206, TOP + 1, 48, 15),
+        out = {"back": (x + 206, TOP + 1, 48, 15), "more": (x + 150, TOP + 1, 48, 15),
                "new": [(x + 130, TOP + 34 + i * SAMESHI_ROW, 124, 18) for i in range(2)],
                "redo": [(x + 200, TOP + 23 + i * SAMESHI_ROW, 54, 16) for i in range(2)],
                "name": [(x + 200, TOP + 41 + i * SAMESHI_ROW, 54, 14) for i in range(2)],
                "develop": (x + 124, TOP + 92, 130, 18)}
+        for key in ("new", "redo", "name"):  # 品の番号 → ボタン（一覧に出している 2 品だけ）
+            out[key] = dict(zip(self._dish_rows(), out[key]))
         for row, (part, _) in enumerate(t.SAMESHI_ROWS):
             out[part] = [(x + 46 + i * 52, TOP + 18 + row * 17, 50, 15) for i in range(4)]
         return out
+
+    def _dish_rows(self):
+        """サ飯の一覧に、いま出している品の番号（2 品ずつ。蔵の横丁で 3 品持てる店は、ボタンでずらす）。"""
+        return (1, 2) if self.dish_more and self._three_dishes() else (0, 1)
+
+    def _three_dishes(self):
+        return "kura" in self.game.kinds or len(self.game.sameshi) > 2
 
     @staticmethod
     def _sameshi_choices(part):
@@ -474,7 +484,10 @@ class Manage:
             self.meal = "list"
             return
         if self.meal == "list":
-            for slot in range(2):
+            if self._three_dishes() and hit(b["more"], px, py):
+                self.dish_more = not self.dish_more
+                return
+            for slot in self._dish_rows():
                 if slot < len(g.sameshi):
                     if hit(b["redo"][slot], px, py) and slot < g.sameshi_slots():
                         d = g.sameshi[slot]
@@ -564,8 +577,10 @@ class Manage:
         elif level < k["level"]:
             self._text(ox + 6, TOP + 13, t.SAMESHI_WEAK if g.sameshi
                        else t.SAMESHI_NEED_LEVEL.format(level=k["level"], now=level), c.PINK)
-        for slot in range(2):
-            y = TOP + 23 + slot * SAMESHI_ROW
+        if self._three_dishes():
+            self._button(b["more"], t.SAMESHI_MORE[self.dish_more])
+        for row, slot in enumerate(self._dish_rows()):
+            y = TOP + 23 + row * SAMESHI_ROW
             pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.NAVY)
             if slot < len(g.sameshi):
                 d = g.sameshi[slot]
@@ -593,8 +608,8 @@ class Manage:
                 self._text(ox + 6, y + 15, t.SAMESHI_SLOT.format(n=slot + 1), c.WHITE)
                 cost = g.sameshi_cost()
                 self._button(b["new"][slot], t.SAMESHI_NEW.format(cost=t.yen(cost)), cost <= g.funds)
-            elif slot == 1:
-                self._text(ox + 6, y + 15, t.SAMESHI_SLOT_LOCKED.format(level=k["second_level"]), c.GRAY)
+            elif slot >= 1:
+                self._text(ox + 6, y + 15, t.SAMESHI_SLOT_LOCKED.format(level=k["second_level"], n=slot + 1), c.GRAY)
             elif "restaurant" in g.kinds:
                 self._text(ox + 6, y + 15, t.SAMESHI_SLOT.format(n=1), c.GRAY)
 
@@ -897,7 +912,7 @@ class Manage:
     def _draw_settings(self):
         g, ox = self.game, self.lay.ox
         kinds = g.world.kinds()
-        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater"}), "water_temp": "water" in kinds,
+        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater", "smoke"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
                 "loyly": g.auto_loyly_room(), "aufguss": bool(g.loyly_room() and g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):

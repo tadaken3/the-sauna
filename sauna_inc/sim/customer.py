@@ -7,11 +7,11 @@
 import const as c
 from sim import world as w
 from sim import facilities as fa
-from sim.facilities import BATH_KINDS, REST_KINDS, WARM_KINDS, WATER_KINDS
+from sim.facilities import BATH_KINDS, FOOD_KINDS, REST_KINDS, WARM_KINDS, WATER_KINDS
 
 APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
 SET_STEPS = ("warm", "water", "rest")
-_STEP_KINDS = {"warm": WARM_KINDS, "water": WATER_KINDS, "rest": REST_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+_STEP_KINDS = {"warm": WARM_KINDS, "water": WATER_KINDS, "rest": REST_KINDS, "restaurant": FOOD_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
 
 
 def _quality(temp, pref, span):
@@ -280,6 +280,9 @@ class Customer:
             if fac.kind == "theater":  # 音と光とオートロウリュ。熱波師がいれば、アウフグースのぶんまで盛り上がる
                 self.fun = max(self.fun, c.FUN_THEATER, game.aufguss_show())
                 self.liked.add("loyly")
+            elif fac.kind == "smoke":  # 薪でいぶした、やわらかい熱
+                self.fun = max(self.fun, c.FUN_SMOKE)
+                self.liked.add("sauna_hot")
             elif fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
                 self.fun = max(self.fun, game.aufguss_show())
                 self.liked.add("loyly")
@@ -320,6 +323,9 @@ class Customer:
         elif fac.group == "restaurant":
             dish = game.serve_sameshi(self)  # サ飯を頼むか（頼まなければ通常メニュー）
             gain = game.sameshi_gain(dish, self.ctype) if dish else 1.0
+            if fac.kind == "kura":  # 屋台の横丁: 食べるのが楽しい
+                gain *= c.KURA_MEAL
+                self.fun = max(self.fun, c.FUN_KURA)
             self.satisfaction += prof["meal"] * game.meal_factor() * gain
             self.meal_quality = game.meal_factor() * fac.quality * (game.sameshi_judge(dish, self.ctype) if dish else 1.0)
             self.liked.add("sameshi" if dish else "meal")

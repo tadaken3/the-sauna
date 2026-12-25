@@ -125,10 +125,12 @@ def character(game):
         points += 2
     if any(fa.landmark(k) for k in kinds):  # 名物設備
         points += c.LANDMARK_CHARACTER
+    if any(fa.second(k) for k in kinds):  # 二つめの名物（工事中は数えない）
+        points += c.LANDMARK2_CHARACTER
     points += game.style_character() + game.look_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2
-    warm = [r for r in game.rooms if r["temp"] is not None]
+    warm = [r for r in game.open_rooms if r["temp"] is not None]
     points += 2 if any(r["temp"] >= 96 for r in warm) else 0
     points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
     kinds_needed, bonus = c.GOODS_CHARACTER  # 自分の店のグッズ

@@ -8,6 +8,8 @@
 位置と大きさは部品の座標（256×144）。
 """
 
+import math
+
 from view import gfx as pyxel
 
 import const as c
@@ -27,9 +29,9 @@ PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
 TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
 # 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
-GENRES = (("all", ()), ("star", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater")), ("water", ("water", "single", "pier")),
+GENRES = (("all", ()), ("star", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater", "smoke")), ("water", ("water", "single", "pier")),
           ("bath", ("bath", "open_bath", "soda", "jet", "wash", "grand_bath")), ("rest", ("rest", "indoor_rest", "lounge")),
-          ("shop", ("restaurant", "shop")), ("look", ()))   # star: 名物設備（まだ建てていないときだけ出るタブ。もとのジャンルにも入っている）
+          ("shop", ("restaurant", "shop", "kura")), ("look", ()))   # star: 名物設備（まだ建てていないときだけ出るタブ。もとのジャンルにも入っている）
 STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
 STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
 STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
@@ -274,7 +276,7 @@ class Panel:
             looks = []
         builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                   if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                  and fa.landmark(k) in (None, g.location) and not (fa.landmark(k) and fa.landmark(k) in map(fa.landmark, g.kinds))
+                  and (fa.landmark(k) is None or k == g.next_landmark())
                   and (outdoor or not fa.outdoor_only(k)) and g.floor_allows(k, floor)]
         here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
         rest = [card for card in builds if card not in here]
@@ -357,7 +359,7 @@ class Panel:
             cards += [("convert", kind)]
         if kind == "water":  # 水風呂: 部屋ごとの水温
             cards += [("temp_down", kind), ("temp_up", kind)]
-        if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
+        if kind in fa.FOOD_KINDS:  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
         fixed = bool(fa.landmark(kind))  # 名物設備: グレードも大きさも場所も決まっている
         if not fixed:
@@ -629,7 +631,7 @@ class Panel:
                     self.place = None  # 続けて置けるよう、一覧にもどる
                 return
             if g.build(p["kind"], floor, p["x"], side, p["w"], p["d"]):
-                msg = t.MSG_LANDMARK_BUILT if fa.landmark(p["kind"]) else t.MSG_BUILT
+                msg = t.MSG_LANDMARK_WORK if fa.second(p["kind"]) else t.MSG_LANDMARK_BUILT if fa.landmark(p["kind"]) else t.MSG_BUILT
                 self.flash(msg.format(name=t.FACILITIES[p["kind"]][0]))
                 self.close()
 
@@ -740,6 +742,8 @@ class Panel:
             return None
         kind = room["kind"]
         alerts = [t.RENEWING if fac.renewing else t.STATUS_BROKEN] if fac.broken else []
+        if fac.building:
+            alerts = [t.WORK_LEFT.format(n=math.ceil(fac.broken / c.TICKS_PER_MONTH))]
         if room["wear"] >= STATUS_WEAR:
             alerts.append(t.CARD_WEAR.format(v=round(room["wear"])))
         if fac.aged >= 0.01:  # ハードモード: 古びている

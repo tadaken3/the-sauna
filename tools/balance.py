@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、HARD（1 でハードモード）、CHAPTER（1 で、5 年目のあと第 2 章に入る）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない。1 で 1 つめだけ）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、HARD（1 でハードモード）、CHAPTER（1 で、5 年目のあと第 2 章に入る）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -393,9 +393,12 @@ def buy_landmark(game):
 
     環境変数 LANDMARK=0 で買わない（名物設備の効き目を、前とあとで比べるとき）。
     """
-    kind = next((k for k in fa.FACILITIES if fa.landmark(k) == game.location), None)
-    if kind is None or kind in game.kinds or not game.buildable(kind):
+    kind = game.next_landmark()
+    if kind is None or not game.buildable(kind) or (fa.second(kind) and os.environ.get("LANDMARK") == "1"):  # LANDMARK=1: 1 つめだけ
         return None
+    if fa.zone(kind) == "hall" and fa.hall_floor(kind) and not game.has_2f:
+        cost = const.SECOND_FLOOR_COST
+        return ("floor2", cost) if game.funds >= cost + RESERVE and can_pay(game, cost) and game.buy_second_floor() else None
     cost = game.extend_cost()
     if fa.zone(kind) == "hall" and cost is not None:  # 右どなりに建て増すには、増築を最後まで
         return ("extend", cost) if game.funds >= cost + RESERVE and can_pay(game, cost) and game.extend() else None
@@ -403,7 +406,7 @@ def buy_landmark(game):
     if game.funds < cost + RESERVE or not can_pay(game, cost):
         return None
     spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind)
-    if spot and game.build(kind, 0, *spot):
+    if spot and game.build(kind, fa.hall_floor(kind), *spot):
         return f"build {kind}", cost
     return None
 

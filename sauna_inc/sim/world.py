@@ -30,6 +30,7 @@ class Facility:
         self.queue = []  # 廊下で空きを待っている客（先着順）
         self.broken = 0  # 故障して使えない残りのティック数
         self.renewing = False  # 使えないのは、故障ではなく全面改装の工事だから
+        self.building = False  # 二つめの名物の工事中（まだ一度も開いていない。店にないものとして数える）
         self.aged = 0.0  # 古びて下がった質（ハードモード。Game が書く）
         self.uses = 0    # 今月使われた回数（傷みの計算用）
         self.geometry = None
@@ -229,10 +230,13 @@ class World:
 
     def inner_kinds(self):
         """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。"""
-        return {f.kind for f in self.by_id.values() if f.floor > 0 and fa.zone(f.kind) == "front"}
+        return {f.group for f in self.by_id.values() if f.floor > 0 and not f.building
+                and (fa.zone(f.kind) == "front" or f.group == "restaurant")}
 
     def kinds(self):
-        return {f.kind for f in self.by_id.values()}
+        """いま使える種類（工事中の名物はのぞく）。蔵の横丁は、食事処としても数える。"""
+        kinds = {f.kind for f in self.by_id.values() if not f.building}
+        return kinds | {"restaurant"} if "kura" in kinds else kinds
 
     def pick(self, kinds, score=None, where=None, picky=0.0):
         """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。

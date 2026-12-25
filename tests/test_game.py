@@ -4919,3 +4919,109 @@ def test_chapter_two_can_be_opened_from_the_menu():
     for i, a in enumerate(boxes):                                        # ほかのボタンと重ならない
         for b in boxes[i + 1:]:
             assert a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+
+
+# --- 二つめの名物（7-205）-------------------------------------------------
+def _second_landmark(stage, kind):
+    g = Game(3, stage)
+    g.funds = 10 ** 10
+    while g.extend():
+        pass
+    assert g.buy_second_floor()
+    for year in range(const.DEADLINE_YEARS):
+        g.month = 12 * (year + 1)
+        g._close_year()
+    g.unlocked = list(const.UNLOCK_RATING)
+    first = g.next_landmark()
+    assert not g.landmark_open(kind) and not fa.second(first) and kind not in g.unlock_rating            # 第 2 章までは、二つめは出てこない
+    spot = (g.width, "hall") if fa.zone(first) == "hall" else g.find_space(first)
+    assert g.build(first, 0, *spot) is not None and g.next_landmark() is None and not g.buildable(kind)
+    g.start_chapter()
+    assert g.next_landmark() == kind
+    g.unlocked = list(const.UNLOCK_RATING)
+    assert g.buildable(kind)
+    return g
+
+
+def test_second_landmark_takes_half_a_year_and_then_opens():
+    for stage, kind, floor in (("city", "kura", 1), ("mountain", "smoke", 0)):
+        g = _second_landmark(stage, kind)
+        points, funds, lean, power = judging.character(g), g.funds, g.guest_lean_parts(), eco.energy(g)
+        assert g.build(kind, 1 - floor, g.width, "hall") is None          # 建てる階は決まっている
+        rid = g.build(kind, floor, g.width, "hall")
+        assert rid is not None and funds - g.funds == fa.build_cost(kind, 7, const.GRID_H) and g.next_landmark() is None
+        fac = g.world.by_id[rid]
+        assert fac.building and kind not in g.kinds and kind not in g.world.kinds() and judging.character(g) == points
+        assert len(g.open_rooms) == len(g.rooms) - 1 and g.guest_lean_parts() == lean and eco.energy(g) == power  # 燃料も人手も、まだ要らない
+        assert g.full_width == g.width + 7 and g.hall_on(floor)["id"] == rid
+        for _ in range(MONTH):
+            g.step()
+        assert fac.used == 0 and g.works[str(rid)] == const.LANDMARK2_WORK - MONTH
+        back = Game.from_dict(json.loads(json.dumps(g.to_dict())))        # 工事の途中で保存しても、続きから
+        assert back.works == g.works and back.world.by_id[rid].building
+        for bad in ({str(rid): 0}, {str(rid): "a"}, {"999": 5}):
+            assert Game.from_dict(dict(g.to_dict(), works=bad)).works == {}
+        g.works[str(rid)] = 1
+        g.step()
+        assert ("landmark_open", rid, 0, kind) in g.events and not g.works and not fac.broken and not fac.building
+        assert kind in g.kinds and points + const.LANDMARK2_CHARACTER <= judging.character(g) <= points + const.LANDMARK2_CHARACTER + 5  # 種類が増えた点（2 まで）と、小屋の薪ストーブの点（3）も入る
+        used = 0
+        for _ in range(MONTH * 2):
+            g.step()
+            used = max(used, fac.used)
+        assert used > 0                                                   # お客さんが使う
+        for x, y in fac.spots:                                            # 席は部屋の中
+            assert g.width * const.CELL <= x <= g.full_width * const.CELL - const.SPRITE and 0 <= y <= const.GRID_H * const.CELL - const.SPRITE
+        assert len(set(fac.spots)) == fac.capacity == {"kura": 20, "smoke": 12}[kind]
+        assert Game.from_dict(json.loads(json.dumps(g.to_dict()))) is not None
+
+
+def test_kura_serves_a_third_dish():
+    g = _second_landmark("city", "kura")
+    g.staff["cook"] = dict(level=5, wage=1200, name="a")
+    assert "restaurant" not in g.kinds and g.sameshi_slots() == 0
+    rid = g.build("kura", 1, g.width, "hall")
+    assert g.sameshi_slots() == 0                                         # 工事中は、まだ出せない
+    g.works[str(rid)] = 1
+    g.step()
+    assert "restaurant" in g.kinds and g.sameshi_slots() == 3 and len(g.levels) <= len(g.kinds)
+    for slot, main in enumerate(("curry", "ramen", "teishoku")):
+        assert g.develop_sameshi(slot, main, "spicy")
+    assert not g.develop_sameshi(3, "don", "spicy")
+    assert len(Game.from_dict(json.loads(json.dumps(g.to_dict()))).sameshi) == 3
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    import pyxel
+    v = MainView(g, 512, UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf"))
+    m = v.manage
+    m.meal = "list"
+    assert set(m._sameshi_buttons()["redo"]) == {0, 1}
+    r = m._sameshi_buttons()["more"]
+    m._tap_sameshi(r[0] + 2, r[1] + 2)
+    assert set(m._sameshi_buttons()["redo"]) == {1, 2}
+    r = m._sameshi_buttons()["redo"][2]
+    m._tap_sameshi(r[0] + 2, r[1] + 2)
+    assert m.meal["slot"] == 2 and m.meal["main"] == "teishoku"
+
+
+def test_second_landmark_goal_and_texts(monkeypatch):
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"grand_bath": 4.0, "pier": 4.0, "kura": 4.2, "smoke": 4.2})
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    import pyxel
+    import text_ja
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    for stage, kind, floor, keys in (("city", "kura", 1, ["rating", "floor2", "extend", "funds"]), ("mountain", "smoke", 0, ["rating", "extend", "funds"])):
+        g = _second_landmark(stage, kind)
+        g.unlocked = [kind]
+        got, rows = g.landmark_goal()
+        assert got == kind and [r[0] for r in rows] == keys and all(r[3] for r in rows)
+        panel = Panel(g, Layout(256), font, lambda *a: None)
+        for f in (0, 1):
+            panel.open_empty(f, 5, None, False)
+            assert ("build", kind) in panel._all_builds() if f == floor else ("build", kind) not in panel._all_builds()
+        for line in text_ja.LANDMARK_NOTES[kind]:
+            assert font.text_width(line) <= 126
+        for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
+            assert font.text_width(bar.format(name=text_ja.BAR_LANDMARK_NAMES.get(kind, text_ja.FACILITIES[kind][0]))) <= Layout(256).msg_area[2]

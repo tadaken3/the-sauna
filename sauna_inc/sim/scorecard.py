@@ -85,7 +85,7 @@ def fix_place(game, kind, key):
         if key == "manners":
             return ("tab", "方針")
         if key in ("sauna_cool", "sauna_too_hot"):
-            room = room_of(("sauna", "loyly", "tent", "theater"))
+            room = room_of(("sauna", "loyly", "tent", "theater", "smoke"))
             card = "temp_up" if key == "sauna_cool" else "temp_down"
             return ("room", room["id"], (card, room["kind"])) if room else ("score", key)
         if key == "worn":

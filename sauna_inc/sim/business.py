@@ -15,6 +15,7 @@ _VALUE = {
     "soda": (45, 270, 150, 150), "jet": (15, 180, 240, 120),
     "grand_bath": (60, 400, 300, 250), "theater": (700, 60, 40, 150),  # 名物設備
     "pier": (300, 60, 30, 30),
+    "kura": (90, 200, 380, 90), "smoke": (800, 80, 40, 170),
     "lounge": (75, 120, 225, 30), "restaurant": (60, 90, 180, 30), "shop": (30, 45, 75, 15),
 }
 _VALUE_PER_LEVEL = 0.15  # 増設 1 段ごとに、その施設の押し上げが増える割合
@@ -57,10 +58,10 @@ def demand(lots, levels, price, has_2f=True):
     kind = business(lots, has_2f)
     d = dict.fromkeys(TYPES, 0.0)
     if has_warm:
-        d["sauner"] = 1.0 + 0.3 * ("loyly" in kinds) + 0.2 * ("theater" in kinds)
+        d["sauner"] = 1.0 + 0.3 * ("loyly" in kinds) + 0.2 * ("theater" in kinds) + 0.3 * ("smoke" in kinds)
     if bath_kinds:
         d["bather"] = 0.5 + 0.35 * bath_kinds
-        d["family"] = 0.2 + 0.25 * ("restaurant" in kinds) + 0.2 * ("lounge" in kinds) + 0.15 * ("jet" in kinds)
+        d["family"] = 0.2 + 0.25 * ("restaurant" in kinds) + 0.2 * ("lounge" in kinds) + 0.15 * ("jet" in kinds) + 0.3 * ("kura" in kinds)
     if has_warm or bath_kinds:
         d["worker"] = 0.25 + 0.15 * bool(bath_kinds)
     for ctype, bonus in c.BUSINESS_BONUS.get(kind, {}).items():

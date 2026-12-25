@@ -127,6 +127,7 @@ class Game:
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
         self.ending = ""         # 出したエンディングのキー（まだなら空）
         self.chapter = {}        # 第 2 章: {"from": 始めたときの発表の回数, "month": 始めた月, "end": 結末の月}。始めていなければ空
+        self.works = {}          # 二つめの名物の工事: {部屋の id（文字列）: 完成までのティック数}
         self.chapter_asked = False  # 第 2 章の案内を見て、返事をしたか（前のセーブを開いたときに 1 回だけ出すため）
         self.finale = ""         # 第 2 章の結末のキー（まだなら空）
         self._schedule_inspections()
@@ -139,6 +140,7 @@ class Game:
         """セーブしない部分（店内の客など）を作り直す。"""
         self.world = World(self.rooms, bool(self.stage.get("outdoor")), bool(self.stage.get("rooftop")), self.river())
         self._apply_items()
+        self._apply_works()
         self._apply_ages()
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
@@ -168,13 +170,19 @@ class Game:
         return (const.START_RATING * n + sum(self.reviews)) / (n + len(self.reviews))
 
     @property
+    def open_rooms(self):
+        """いま使える部屋（二つめの名物の工事中はのぞく）。"""
+        return [r for r in self.rooms if str(r["id"]) not in self.works] if self.works else self.rooms
+
+    @property
     def kinds(self):
         """建っている部屋の種類（部屋の数だけ。同じ種類が重なることもある）。"""
-        return [r["kind"] for r in self.rooms]
+        kinds = [r["kind"] for r in self.open_rooms]  # 工事中の名物は、まだない
+        return kinds + ["restaurant"] if "kura" in kinds else kinds  # 蔵の横丁は、食事処としても数える
 
     @property
     def levels(self):
-        return [r["level"] for r in self.rooms]
+        return [r["level"] for r in self.open_rooms]
 
     @property
     def business(self):
@@ -199,31 +207,46 @@ class Game:
 
     @property
     def hall(self):
-        """建物の右どなりに建て増した、名物の大きな部屋。なければ None。"""
-        return next((r for r in self.rooms if fa.zone(r["kind"]) == "hall"), None)
+        """建物の右どなりに建て増した、名物の大きな部屋（1 階）。なければ None。"""
+        return self.hall_on(0)
+
+    def hall_on(self, floor):
+        """その階の右どなりの、名物の大きな部屋。なければ None。"""
+        return next((r for r in self.rooms if r["floor"] == floor and fa.zone(r["kind"]) == "hall"), None)
 
     @property
     def full_width(self):
         """名物の部屋もふくめた、敷地の幅（マス）。画面で見せる範囲。"""
-        hall = self.hall
-        return self.width + (hall["w"] if hall else 0)
+        return self.width + max((r["w"] for r in self.rooms if fa.zone(r["kind"]) == "hall"), default=0)
 
     @property
     def unlock_rating(self):
         """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
-        return {k: v for k, v in const.UNLOCK_RATING.items() if fa.landmark(k) in (None, self.location)}
+        return {k: v for k, v in const.UNLOCK_RATING.items() if self.landmark_open(k)}
+
+    def landmark_open(self, kind):
+        """名物なら、このステージのものか。二つめは、第 2 章に入ってから。名物でなければ True。"""
+        return fa.landmark(kind) is None or (fa.landmark(kind) == self.location and (bool(self.chapter) or not fa.second(kind)))
+
+    def next_landmark(self):
+        """次に建てられる名物の種類（1 つめ → 二つめの順）。もうなければ None。"""
+        built = {r["kind"] for r in self.rooms}
+        kinds = [k for k in fa.BUILDABLE if fa.landmark(k) and self.landmark_open(k) and k not in built]
+        return min(kinds, key=fa.second, default=None)
 
     def landmark_goal(self):
         """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
 
-        条件: rating ★（一度届けば、下がっても済み）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
+        条件: rating ★（一度届けば、下がっても済み）/ floor2 2 階（2 階に建てるものだけ）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
         """
-        kind = next((k for k in fa.BUILDABLE if fa.landmark(k) == self.location), None)
-        if kind is None or kind in self.kinds:
+        kind = self.next_landmark()
+        if kind is None:
             return None
         rows = []
         if kind in const.UNLOCK_RATING:
             rows.append(("rating", int(self.rating * 10) / 10, const.UNLOCK_RATING[kind], self.is_unlocked(kind)))
+        if fa.zone(kind) == "hall" and fa.hall_floor(kind):
+            rows.append(("floor2", int(self.has_2f), 1, self.has_2f))
         if fa.zone(kind) == "hall":
             rows.append(("extend", self.width, self.stage["width"], self.width >= self.stage["width"]))
         cost = self.build_cost(kind)
@@ -330,7 +353,7 @@ class Game:
     def guest_lean_parts(self):
         """客層のかたむきを作っているもの [(名前, 見せる値, 効き目)]。効き目がプラスはガチ勢寄り、マイナスはビギナー寄り。"""
         k, out = const.LEAN, []
-        temps = [r["temp"] for r in self.rooms if r.get("temp") is not None and fa.fixed_temp(r["kind"]) is None]
+        temps = [r["temp"] for r in self.open_rooms if r.get("temp") is not None and fa.fixed_temp(r["kind"]) is None]
         mild = len({r["kind"] for r in self.rooms if r["kind"] in fa.MILD_KINDS})
         if mild:  # スチーム・塩サウナ（低温で、ビギナーが入りやすい）
             out.append(("mild", mild, k["mild"] * mild))
@@ -344,7 +367,7 @@ class Game:
             icy_base, icy_span, icy_w = k["icy"]  # 12℃ より下は、さらにガチ勢寄り（1 けたの水風呂）
             icy = icy_w * max(0.0, min(1.0, (icy_base - temp) / icy_span))
             out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span)) + icy))
-        if any(r.get("stove") in ("wood", "stone") for r in self.rooms):
+        if any(r.get("stove") in ("wood", "stone") for r in self.open_rooms):
             out.append(("stove", 0, k["stove"]))
         if self.loyly_room() and self.staff["aufguss"]:
             out.append(("loyly", 0, k["loyly"] * self.aufguss / (len(const.AUFGUSS_BONUS) - 1)))
@@ -660,7 +683,8 @@ class Game:
         if "restaurant" not in self.kinds:
             return 0
         k, level = const.SAMESHI, self.cook_level()
-        return 2 if level >= k["second_level"] else (1 if level >= k["level"] else 0)
+        extra = const.KURA_SAMESHI if "kura" in self.kinds and level >= k["level"] else 0  # 蔵の横丁: もう 1 品
+        return (2 if level >= k["second_level"] else (1 if level >= k["level"] else 0)) + extra
 
     def sameshi_extras_open(self):
         return self.cook_level() >= const.SAMESHI["extra_level"]
@@ -940,7 +964,7 @@ class Game:
     def style_character(self):
         """こだわりの革新の点（部屋の種類ごとに、いちばん凝った部屋で数えて足す）。"""
         best = {}
-        for room in self.rooms:
+        for room in self.open_rooms:
             parts = self.style_parts(room["id"])
             if parts:
                 points = sum(self.style_spec(room["id"], p).get("character", 0) for p in parts)
@@ -1071,7 +1095,7 @@ class Game:
     def next_stove(self, room_id):
         """入れかえ候補（いまの次の種類）。サウナ室でなければ None。"""
         room = self.room(room_id)
-        if room is None or room["stove"] is None or room["stove"] not in const.STOVES or room["kind"] in ("tent", "theater"):
+        if room is None or room["stove"] is None or room["stove"] not in const.STOVES or room["kind"] in ("tent", "theater", "smoke"):
             return None  # テントは薪ストーブだけ。スチーム・塩はボイラーだけ
         return const.STOVES[(const.STOVES.index(room["stove"]) + 1) % len(const.STOVES)]
 
@@ -1395,8 +1419,8 @@ class Game:
                     return False  # 更衣室を動かすと地形もずれる: いまある部屋が、ずれた地形に重なる
             return True
         if zone == "hall":  # 名物の大きな部屋: 増築を最後まで済ませた建物の、すぐ右どなり。1 店に 1 つ
-            return (floor == 0 and side == "hall" and x == self.width == self.stage["width"]
-                    and not any(fa.zone(r["kind"]) == "hall" and r["id"] != ignore for r in self.rooms))
+            return (floor == fa.hall_floor(kind) and side == "hall" and x == self.width == self.stage["width"]
+                    and not any(fa.zone(r["kind"]) == "hall" and r["floor"] == floor and r["id"] != ignore for r in self.rooms))
         if side not in const.ZONES or not self.spot_ok(kind, floor, x, side, w):
             return False
         roof = self.stage.get("rooftop")
@@ -1579,12 +1603,12 @@ class Game:
     def buildable(self, kind):
         """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
         return (kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
-                and fa.landmark(kind) in (None, self.location) and self.is_unlocked(kind))
+                and (fa.landmark(kind) is None or kind == self.next_landmark()) and self.is_unlocked(kind))
 
     def floor_allows(self, kind, floor):
         """その種類を、その階に置けることがあるか。ビルの中の店（rooftop）は、屋外のものは屋上だけ、浴場の屋内のものは 1 階だけ。"""
-        if fa.zone(kind) == "hall":  # 名物の大きな部屋は 1 階の右どなり
-            return floor == 0
+        if fa.zone(kind) == "hall":  # 名物の大きな部屋は、決まった階の右どなり
+            return floor == fa.hall_floor(kind)
         if not self.stage.get("rooftop") or fa.zone(kind) in ("front", "gate"):
             return True
         return (fa.zone(kind) == "open") == (floor > 0)
@@ -1709,6 +1733,8 @@ class Game:
             moved = self._shift(self.gate[0], self.lobby_push(kind, floor, x, side, w, d))
         self.funds -= cost
         room = self._add_room(kind, floor, x, side, w, d)
+        if fa.second(kind):  # 二つめの名物: ここから半年の工事
+            self.works[str(room["id"])] = const.LANDMARK2_WORK
         self._rooms_changed()
         self._emit(("built", room["id"], 0, kind))  # 画面の演出用（完成した部屋が光る）
         for r in moved:
@@ -1986,6 +2012,27 @@ class Game:
         for fac in self.world.facilities:
             fac.aged = self.age_loss(fac.id)
 
+    def _apply_works(self):
+        """工事中の名物を、使えない部屋として施設に写す。"""
+        self.works = {k: v for k, v in self.works.items() if any(str(r["id"]) == k for r in self.rooms)}
+        for key, left in self.works.items():
+            fac = self.world.by_id[int(key)]
+            fac.building, fac.broken, fac.renewing = True, left, True
+
+    def _work_on(self):
+        """二つめの名物の工事を 1 ティック進める。終わったら開く（傷みと築年数は、開いた日から数える）。"""
+        for key in list(self.works):
+            self.works[key] -= 1
+            if self.works[key] > 0:
+                continue
+            del self.works[key]
+            fac = self.world.by_id[int(key)]
+            fac.building, fac.broken, fac.renewing = False, 0, False
+            self.room(fac.id)["wear"] = 0.0
+            self.ages.pop(key, None)
+            self._rooms_changed()
+            self.events.append(("landmark_open", fac.id, 0, fac.kind))
+
     def renew_cost(self, room_id):
         """全面改装の費用。まだ古びていない・工事中・「ふつう」なら None。"""
         if not self.tough or self._aged_years(room_id) <= 0 or self.world.by_id[room_id].broken:
@@ -2011,7 +2058,7 @@ class Game:
     def _wear_rooms(self):
         """月末: 部屋は年月と使われた回数で傷む。傷みが進むと、ときどき故障する。"""
         threshold, scale = const.WEAR_BREAK
-        for room in self.rooms:
+        for room in self.open_rooms:
             fac = self.world.by_id[room["id"]]
             room["wear"] = round(min(100.0, room["wear"] + const.WEAR_PER_MONTH + const.WEAR_PER_USE * fac.uses), 1)
             fac.uses = 0
@@ -2228,6 +2275,7 @@ class Game:
                 if cu.facility is fac:
                     cu.evict(self)
             fac.displaced = []
+        self._apply_works()
         self._apply_ages()
         if self.business != self._business:
             self._business = self.business
@@ -2408,6 +2456,8 @@ class Game:
         for fac in self.world.facilities:
             if fac.broken:
                 fac.broken -= 1
+        if self.works:
+            self._work_on()
         if self.boost is not None:
             self.boost["ticks"] -= 1
             if self.boost["ticks"] <= 0:
@@ -2673,7 +2723,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "hard", "ages", "chapter", "chapter_asked", "finale")
+                 "hard", "ages", "chapter", "chapter_asked", "finale", "works")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2949,6 +2999,10 @@ class Game:
         ids = {str(r["id"]) for r in game.rooms}  # 築月数: 形がおかしければ、新しい部屋として読む
         if not (game.tough and all(k in ids and type(v) is int and 0 <= v <= 12_000 for k, v in game.ages.items())):
             game.ages = {}
+        kinds = {str(r["id"]): r["kind"] for r in game.rooms}  # 名物の工事: 形がおかしければ、できあがったことにする
+        if not all(fa.second(kinds.get(k)) and type(v) is int and 0 < v <= const.LANDMARK2_WORK for k, v in game.works.items()):
+            game.works = {}
+        game.works = dict(game.works)
         low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
         water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}
         temps = game.water_temps
@@ -2992,7 +3046,7 @@ class Game:
                 s.pop("trait", None)
         if isinstance(game.sales, dict):  # サ飯ができる前のセーブには、サ飯の売上の行がない
             game.sales.setdefault("sameshi", 0)
-        game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2]  # 形がおかしい品は捨てる
+        game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2 + const.KURA_SAMESHI]  # 形がおかしい品は捨てる
         if isinstance(game.staff, dict):  # 熱波師が 1 人だけだったころのセーブには、2 人目の席がない
             game.staff.setdefault("aufguss2", None)
         if set(game.staff) != set(const.STAFF_ROLES + const.MASTER_SEATS[1:]) or set(game.sales) != set(SALES_KEYS):

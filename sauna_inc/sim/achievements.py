@@ -16,7 +16,7 @@ def _hats(g):
 
 
 def _warm_rooms(g):
-    return [r for r in g.rooms if r["kind"] in WARM]
+    return [r for r in g.open_rooms if r["kind"] in WARM]
 
 
 def _all_tv(g):

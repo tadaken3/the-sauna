@@ -55,6 +55,8 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "grand_bath": ("ペンキ絵の大浴場", "名物設備。湯ぶねが 3 つ", ""),
     "theater": ("サウナシアター", "名物設備。オートロウリュ", ""),
     "pier": ("湖の桟橋", "名物設備。湖に飛びこむ", ""),
+    "kura": ("蔵のサ飯横丁", "名物設備。屋台が3つ", ""),
+    "smoke": ("けむりの大サウナ小屋", "名物設備。薪でいぶす", ""),
 }
 EMPTY_LOT = ("空きスペース", "建てるものをえらぶ")
 CARD_EXPAND_W = "横に広げる"
@@ -119,15 +121,21 @@ LANDMARK_TITLE = "目標: 名物『{name}』"
 LANDMARK_NOTES = {
     "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
     "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
+    "kura": ("屋台が3つ。サ飯をもう1品持てる", "大浴場の上、2階に。工事は半年", "店の話題と、審査の『個性』も上がる"),
+    "smoke": ("煙突のない、薪のスモークサウナ", "12人だけ。質はいちばん。工事は半年", "店の話題と、審査の『個性』も上がる"),
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
-LANDMARK_ROWS = {"rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
-LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
+LANDMARK_ROWS = {"rating": "口コミ ★{v}", "floor2": "2階を建てる", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_NOW = {"rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
 BAR_LANDMARK = "次は名物『{name}』"
+BAR_LANDMARK_NAMES = {"smoke": "大サウナ小屋"}  # 下の帯に入りきらない名前の、短い呼び方
 BAR_LANDMARK_READY = "『{name}』を建てよう"
+MSG_LANDMARK_WORK = "『{name}』の工事が始まった。完成は半年後"
+WORK_LEFT = "工事中 あと{n}か月"
+KURA_STALLS = ("カレー", "ラーメン", "定食")
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
 PLACE_LANDMARK = "建物の右どなりに建て増す"
 MSG_PUSH_HINT = "更衣室と浴場が右へずれる"  # ロビーに足すとき
@@ -543,7 +551,8 @@ SAMESHI_HINTS = {  # 好みのヒント（味だけ見せる。主役は、頼�
 SAMESHI_NO_RESTAURANT = "食事処を建てると、サ飯を作れる"
 SAMESHI_NO_COOK = "調理スタッフをやとって、Lv{level} に育てると開発できる"
 SAMESHI_NEED_LEVEL = "調理スタッフを Lv{level} に育てると開発できる（いま Lv{now}）"
-SAMESHI_SLOT_LOCKED = "調理 Lv{level} で、2 品目を持てる"
+SAMESHI_MORE = ("3品目", "1品目")  # 蔵の横丁がある店: 一覧をずらすボタン
+SAMESHI_SLOT_LOCKED = "調理 Lv{level} で、{n} 品目を持てる"
 SAMESHI_EXTRA_LOCKED = "調理 Lv{level} から"
 SAMESHI_WEAK = "調理スタッフがいない・育っていない: 味が落ちている"
 SAMESHI_STAGE = "{stage}"

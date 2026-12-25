@@ -75,6 +75,13 @@ FACILITIES = {
     # 湖の桟橋: 庭（屋外の列）のデッキから、湖へ桟橋がのびる。湖に飛びこむ水風呂（12℃。冷やす電気がいらない）
     "pier": dict(group="water", zone="open", landmark="mountain", outdoor_only=True, size=((3, 3), (3, 3), (3, 3)),
                  cost=50_000_000, up_cost=0, ticks=40, quality=1.0),
+    # 二つめの名物（7-205）: 第 2 章で、1 つめを建てた店だけ。工事に半年かかる。second: 二つめ / floor: 建てる階
+    # 蔵のサ飯横丁: 大浴場の上（2 階の右どなり）。食事処の仲間（group）で、屋台が 3 つならぶ
+    "kura": dict(group="restaurant", zone="hall", landmark="city", second=True, floor=1, size=((7, 3), (7, 3), (7, 3)),
+                 cost=250_000_000, up_cost=0, ticks=150, price=1_500, quality=1.15),
+    # けむりの大サウナ小屋: 煙突のないスモークサウナ。長くいるので、1 日に入れる人は少ないが、質はいちばん
+    "smoke": dict(group="warm", zone="hall", landmark="mountain", second=True, size=((7, 3), (7, 3), (7, 3)),
+                  cost=200_000_000, up_cost=0, ticks=200, quality=1.25),
 }
 def _fix_depth():
     """奥行きを c.ROOM_D に決める。建てるときの幅は前の広さに近くし、1 マスあたりの建設費は変えない。"""
@@ -91,7 +98,8 @@ BUILDABLE = [k for k in FACILITIES if k not in ("reception", "locker")]  # 建�
 REST_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "rest")
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WATER_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "water")  # 水風呂・シングル・湖の桟橋
-WARM_KINDS = ("theater", "loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
+FOOD_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "restaurant")  # 食事処・蔵のサ飯横丁
+WARM_KINDS = ("smoke", "theater", "loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
 MILD_KINDS = tuple(k for k, f in FACILITIES.items() if "fixed_temp" in f)  # 低温のサウナ（スチーム・塩）
 LOYLY_KINDS = ("loyly", "theater")  # 熱波師がアウフグースをする部屋（ロウリュの回数・ファン・流儀と技が効く）
 CONVERT = {"sauna": "loyly"}  # 改修: ドライサウナ → ロウリュサウナ（広さ・グレード・こだわりはそのまま）
@@ -133,6 +141,30 @@ def _theater_seats(w, d):
     for k in range(max(map(len, rows))):
         seats += [row[k] for row in rows if k < len(row)]
     return seats
+
+
+# 蔵の横丁: 屋台の (左, 名前の番号)、長いテーブルの (左, 奥, 右, 手前)、いすの行（テーブルの奥と手前）。絵と同じ
+KURA_STALLS, KURA_STALL_W = (0.25, 2.55, 4.85), 1.9
+KURA_TABLES = ((1.7, 3.35, 6.6, 4.05), (0.6, 6.05, 5.5, 6.75))
+KURA_SEATS = 5   # 1 列に座る人数
+# スモークサウナ: 奥の壁ぞいのベンチ 3 段 (手前のふち, 高さ) と、その右はし。石の山は (左, 奥, 右, 手前)
+SMOKE_TIERS, SMOKE_BENCH_W = ((1.0, 21), (2.0, 14), (3.0, 7)), 4.6
+SMOKE_STOVE = (4.95, 0.5, 6.75, 2.6)
+
+
+def _kura_seats():
+    """横丁の席 (x, y)。部屋の左奥からのマス。となりから埋まらないように、4 列をまぜて並べる。"""
+    rows = []
+    for x0, y0, x1, y1 in KURA_TABLES:
+        step = (x1 - x0) / KURA_SEATS
+        rows += [[(x0 + step * (k + 0.5), y) for k in range(KURA_SEATS)] for y in (y0 - 0.35, y1 + 0.5)]
+    return [rows[(k + r) % 4][k * 2 % KURA_SEATS] for k in range(KURA_SEATS) for r in range(4)]
+
+
+def _smoke_seats():
+    """スモークサウナの席 (x, y, 高さ)。段をまぜて並べる。"""
+    n = 4
+    return [(0.6 + k * SMOKE_BENCH_W / n, y - 0.2, h) for k in (0, 2, 1, 3) for y, h in SMOKE_TIERS]
 
 
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
@@ -179,6 +211,16 @@ def landmark(kind):
     return FACILITIES.get(kind, {}).get("landmark")
 
 
+def second(kind):
+    """二つめの名物（第 2 章で建てる、工事に半年かかるもの）か。"""
+    return FACILITIES.get(kind, {}).get("second", False)
+
+
+def hall_floor(kind):
+    """名物の大きな部屋を建てる階。"""
+    return FACILITIES[kind].get("floor", 0)
+
+
 def room_side_of(kind):
     """奥から手前までの部屋の向き: 更衣室は "full"（通り抜ける）、名物の大きな部屋は "hall"（左の壁に入口）。ほかは None。"""
     return {"gate": "full", "hall": "hall"}.get(zone(kind))
@@ -197,7 +239,7 @@ def start_stove(kind):
     """建てたときのストーブ。テントは薪だけ、スチーム・塩はボイラーだけ（どちらも入れかえられない）。"""
     if kind == "theater":  # シアターは、石を積んだ塔（大型ストーン）だけ
         return "stone"
-    return "wood" if kind == "tent" else "boiler" if fixed_temp(kind) is not None else "electric"
+    return "wood" if kind in ("tent", "smoke") else "boiler" if fixed_temp(kind) is not None else "electric"
 
 
 def convert_cost(kind, w, d, level):
@@ -251,6 +293,10 @@ def layout(kind, level, x, y, w, d, side):
         return spots, [0] * len(spots)
     if kind == "theater":
         seats = _theater_seats(w, d)
+        return ([(round(X0 + sx * c.CELL - c.SPRITE / 2), round(Y0 + sy * c.CELL - c.SPRITE + 1)) for sx, sy, _ in seats],
+                [h for _, _, h in seats])
+    if kind in ("smoke", "kura"):
+        seats = _smoke_seats() if kind == "smoke" else [(sx, sy, 0) for sx, sy in _kura_seats()]
         return ([(round(X0 + sx * c.CELL - c.SPRITE / 2), round(Y0 + sy * c.CELL - c.SPRITE + 1)) for sx, sy, _ in seats],
                 [h for _, _, h in seats])
     if fac["group"] == "warm":  # 段ごとにベンチ。出入口から遠い段ほど高い

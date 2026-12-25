@@ -25,7 +25,11 @@ def picture(kind, font):
         pass
     hall = fa.zone(kind) == "hall"
     x, side = (game.width, "hall") if hall else game.find_space(kind)
-    room = game.room(game.build(kind, 0, x, side))
+    if fa.second(kind):                          # 二つめ: 条件も工事もなしで、できあがりを置く
+        room = game._add_room(kind, fa.hall_floor(kind), x, side, *fa.default_size(kind))
+        game._rooms_changed()
+    else:
+        room = game.room(game.build(kind, 0, x, side))
     pyxel.clip()
     pyxel.cls(isov.C["ui1" if hall else "water1"])
     labels, isov.LABELS = isov.LABELS, []        # 部屋の札は絵に入れない
@@ -63,9 +67,10 @@ def draw(rect, goal, font):
     rx = x + 6 + W // S + 6
     for i, line in enumerate(t.LANDMARK_NOTES[kind]):
         text(rx, y + 18 + i * 10, line, c.WHITE)
-    text(rx, y + 52, t.LANDMARK_NEEDS, c.LBLUE)
+    top, step = (52, 10) if len(rows) < 4 else (47, 9)  # 条件が 4 つあるときは、つめて並べる
+    text(rx, y + top, t.LANDMARK_NEEDS, c.LBLUE)
     for i, (key, now, need, ok) in enumerate(rows):
-        ry = y + 63 + i * 10
+        ry = y + top + 11 + i * step
         cx, cy = rx * S, ry * S + 2
         if ok:
             pyxel.line(cx, cy + 6, cx + 4, cy + 10, c.LIME)

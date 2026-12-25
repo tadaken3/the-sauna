@@ -467,7 +467,7 @@ class MainView:
         if goal is None:  # 目標をぜんぶ終えた: 次は名物設備
             left = g.landmark_goal()
             if left and all(row[3] for row in left[1]):  # そろっている: 建てる一覧へ
-                self.floor = 0
+                self.floor = fa.hall_floor(left[0])
                 self._open_star()
             else:
                 self.open_landmark()
@@ -606,6 +606,10 @@ class MainView:
             elif kind == "built":  # 建てた・広げた・グレードを上げた: 部屋を光らせて、小さな紙ふぶき
                 self.glow = {"id": x, "left": GLOW_FRAMES}
                 self._burst(x)
+            elif kind == "landmark_open":  # 二つめの名物の工事が終わった
+                self.glow = {"id": x, "left": GLOW_FRAMES}
+                self.celebrate(90)
+                self.flash(t.MSG_LANDMARK_BUILT.format(name=t.FACILITIES[amount][0]), 240, "good")
             elif kind == "extended":  # 建物を右へ広げた: 広がった列を光らせて、紙ふぶき
                 area = (x * c.CELL, 0, amount * c.CELL, c.GRID_H * c.CELL)
                 self.glow = {"area": area, "floor": self.floor, "left": GLOW_FRAMES}
@@ -1288,7 +1292,7 @@ class MainView:
         g = self.game
         if g.month == self.full_month or g.month < 1:
             return
-        seats = sum(f.capacity for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
+        seats = sum(f.capacity for f in g.world.facilities if not f.building and f.group not in ("reception", "locker", "wash"))
         used = sum(f.used for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
         if seats >= 8 and used >= seats * 0.8:  # 入れかわりがあるので、8 割で「満員」
             self.full_month = g.month
@@ -1359,7 +1363,7 @@ class MainView:
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
-               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi), g.finale,
+               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi), g.finale, tuple(g.works),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
@@ -1392,6 +1396,8 @@ class MainView:
             x0, y0, x1, y1 = isov.room_rect(fac)
             sx, sy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 30)
             label = t.RENEWING if fac.renewing else t.BROKEN
+            if fac.building:
+                label = t.WORK_LEFT.format(n=math.ceil(fac.broken / c.TICKS_PER_MONTH))
             tw = self.small.text_width(label)
             if (pyxel.frame_count // 20) % 2:
                 pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui2" if fac.renewing else "red"])
@@ -1498,8 +1504,8 @@ class MainView:
             return None
         px, py = self.iso.unplan(hx, hy)
         cx, cy = int(px // c.CELL), int(py // c.CELL)
-        if 0 <= cx < (self.game.full_width if self.floor == 0 else self.game.width) and 0 <= cy < c.GRID_H:
-            return cx, cy  # 1 階は、右どなりの名物の部屋まで
+        if 0 <= cx < (self.game.full_width if self.game.hall_on(self.floor) else self.game.width) and 0 <= cy < c.GRID_H:
+            return cx, cy  # 名物の部屋がある階は、右どなりまで
         return None
 
     def _tap_floor_cell(self, hx, hy):
@@ -1662,7 +1668,7 @@ class MainView:
         else:  # 目標をぜんぶ終えたあとは、名物設備をめざす（タップすると、何が足りないかが出る）
             left = g.landmark_goal()
             if left:
-                name = t.FACILITIES[left[0]][0]
+                name = t.BAR_LANDMARK_NAMES.get(left[0], t.FACILITIES[left[0]][0])
                 shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))
         self.bar_chapter = False
         if self.panel.is_open:

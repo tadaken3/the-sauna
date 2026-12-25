@@ -780,7 +780,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), C["tile1"])
     for k in (1, 2, 3):
         pyxel.line(*p(bx, cy0 + k / 2), *p(GW, cy0 + k / 2), C["tile1"])
-    hall = game.hall if floor == 0 else None  # 右どなりの名物の部屋は、建物を描いたあとに描く
+    hall = game.hall_on(floor)  # 右どなりの名物の部屋は、建物を描いたあとに描く
     rooms = [r for r in game.rooms if r["floor"] == floor and r is not hall]
     taken = {(cx, cy) for r in rooms for cx in range(r["x"], r["x"] + r["w"]) for cy in range(r["y"], r["y"] + r["d"])}
     decor = [d for d in getattr(game, "decor", ()) if d["floor"] == floor]
@@ -1309,6 +1309,8 @@ def _hall(iso, game, room, fac, font, shadow):
     o.quad(*[(x, y + 5) for x, y in (p(0, -0.6), p(w + 0.6, -0.6), p(w + 0.6, d + 0.6), p(0, d + 0.6))], C[shadow])
     o.quad(p(0, d), p(w, d), p(w, d, -6), p(0, d, -6), C["wall0"])  # 土台の断面
     o.quad(p(w, 0), p(w, d), p(w, d, -6), p(w, 0, -6), C["wall1"])
+    if fac.building:  # 二つめの名物の、半年の工事
+        return _building_site(o, w, d)
     DRAW_HALL[fac.kind](o, game, fac, w, d, font)
 
 
@@ -1532,6 +1534,239 @@ def _theater(o, game, fac, w, d, font):
     label(_draw_sign, at[0], at[1], t.FACILITIES[fac.kind][0], font, "glow", "night1")
     at = p(w - 0.8, 0, H - 16)
     label(_draw_sign, at[0], at[1], f"{fac.temp}℃", font, "fire1", "line")
+
+
+def _open_side(o, w, d, *cols):
+    """名物の部屋の、入口がわ（左）・手前・右の低い壁。左は廊下の高さだけあいている。"""
+    for ya, yb in ((0, HALL_DOOR[0]), (HALL_DOOR[1], d)):
+        o.box(-0.15, ya, 0, yb, 0, 6, *(C[k] for k in cols))
+
+
+def _front_side(o, w, d, *cols):
+    o.box(0, d, w + 0.15, d + 0.15, 0, 6, *(C[k] for k in cols))
+    o.box(w, 0, w + 0.15, d, 0, 6, *(C[k] for k in cols))
+
+
+def _building_site(o, w, d):
+    """工事中の名物: コンクリートの床と、足場と、青いシート。"""
+    p = o.p
+    o.floor(0, 0, w, d, C["concrete0"])
+    for i in range(1, w):
+        pyxel.line(*p(i, 0), *p(i, d), C["concrete1"])
+    for j in range(1, d):
+        pyxel.line(*p(0, j), *p(w, j), C["concrete1"])
+    H = 40
+    o.quad(p(0.3, 0), p(w - 0.3, 0), p(w - 0.3, 0, 26), p(0.3, 0, 26), C["noren1"])  # シート
+    for k in range(1, 6):
+        x = 0.3 + (w - 0.6) * k / 6
+        pyxel.line(*p(x, 0), *p(x, 0, 26), C["noren0"])
+    for x in range(0, w + 1):  # 足場
+        pyxel.line(*p(x, 0), *p(x, 0, H), C["metal2"])
+    for z in (14, 27, H):
+        pyxel.line(*p(0, 0, z), *p(w, 0, z), C["metal2"])
+        pyxel.line(*p(0, 0, z - 1), *p(w, 0, z - 1), C["cedar2"])
+    for x in range(0, w, 2):
+        pyxel.line(*p(x, 0, 14), *p(x + 1, 0, 27), C["metal1"])
+    for x, y, n in ((1.0, 1.0, 3), (4.4, 1.2, 2), (4.9, 5.8, 3)):  # 積んだ木材
+        for k in range(n):
+            o.box(x, y, x + 1.7, y + 0.8 - k * 0.2, k * 4, 4, C["cedar4"], C["cedar1"], C["cedar2"], C["cedar0"])
+    for x, y in ((1.2, 6.6), (3.3, 6.9), (3.4, 2.6)):  # カラーコーン
+        a = p(x, y)
+        pyxel.tri(a[0] - 3, a[1], a[0] + 3, a[1], a[0], a[1] - 8, C["fire1"])
+        pyxel.line(a[0] - 1, a[1] - 4, a[0] + 1, a[1] - 4, C["towel0"])
+    _front_side(o, w, d, "cap", "wall1", "wall0")
+
+
+def _lantern(x, y, col):
+    pyxel.rect(x - 2, y, 5, 6, C[col])
+    pyxel.rect(x - 1, y + 1, 2, 4, C["fire1"])
+    pyxel.line(x - 1, y - 1, x + 1, y - 1, C["line"])
+    pyxel.line(x - 1, y + 6, x + 1, y + 6, C["line"])
+
+
+KURA_H = 50
+KURA_COLS = (("rred1", "accent1"), ("noren1", "noren0"), ("rtile0", "plant0"))  # 屋台の日よけの色（地, たれ）
+
+
+def _kura(o, game, fac, w, d, font):
+    """地方都市の二つめの名物: 蔵のサ飯横丁。なまこ壁の蔵の奥に屋台が 3 つ、手前に長いテーブルが 2 つ。"""
+    p, H = o.p, KURA_H
+    o.floor(0, 0, w, d, C["stone2"])  # 石だたみ
+    for x in range(w):
+        for y in range(d):
+            if (x * 5 + y * 3) % 4 == 0:
+                o.floor(x, y, x + 1, y + 1, C["concrete1"])
+    for x in range(1, w):
+        pyxel.line(*p(x, 0), *p(x, d), C["stone1"])
+    for y in range(1, d):
+        pyxel.line(*p(0, y), *p(w, y), C["stone1"])
+    o.wall_y(0, 0, w, H, C["white0"])  # 奥の壁: 上は白いしっくい、下はなまこ壁
+    o.wall_y(0, 0, w, 20, C["sumi1"])
+    for k in range(w):
+        for a, b in (((k, 0), (k + 1, 10)), ((k + 1, 0), (k, 10)), ((k, 10), (k + 1, 20)), ((k + 1, 10), (k, 20))):
+            pyxel.line(*p(a[0], 0, a[1]), *p(b[0], 0, b[1]), C["white2"])
+    pyxel.line(*p(0, 0, 20), *p(w, 0, 20), C["white2"])
+    for x in (0, 2.35, 4.65, w):  # 柱とはり
+        a = p(x, 0)
+        pyxel.rect(a[0] - 1, a[1] - H, 2, H, C["log0"])
+    for dz in range(3):
+        pyxel.line(*p(0, 0, H - 4 + dz), *p(w, 0, H - 4 + dz), C["log1" if dz else "log0"])
+    o.box(-0.3, -0.6, w + 0.3, 0, H, 4, C["metal1"], C["sumi1"], C["metal0"])  # 瓦の屋根の、奥のふちだけ
+    for k in range(w * 2 + 1):
+        pyxel.line(*p(k / 2, -0.6, H + 4), *p(k / 2, 0, H + 4), C["metal2"])
+    sw = fa.KURA_STALL_W
+    for n, x in enumerate(fa.KURA_STALLS):
+        col, dark = KURA_COLS[n]
+        a = p(x + sw / 2, 0.75)
+        staff(a[0], a[1])
+        o.box(x, 1.0, x + sw, 1.7, 0, 10, C["cedar4"], C["cedar1"], C["cedar2"], C["cedar0"])  # カウンター
+        for k in range(1, 5):
+            pyxel.line(*p(x + sw * k / 5, 1.7, 1), *p(x + sw * k / 5, 1.7, 9), C["cedar0"])
+        a = p(x + 0.45, 1.35, 10)  # なべ
+        pyxel.rect(a[0] - 3, a[1] - 4, 7, 5, C["metal2"])
+        pyxel.elli(a[0] - 3, a[1] - 6, 7, 3, C[("fire1", "bottle0", "cloth")[n]])
+        for k in (1.0, 1.45):  # どんぶり
+            a = p(x + k, 1.35, 10)
+            pyxel.rect(a[0] - 2, a[1] - 2, 5, 3, C["rred1" if n == 1 else "towel0"])
+            pyxel.line(a[0] - 1, a[1] - 2, a[0] + 1, a[1] - 2, C[("cedar1", "gold", "plant1")[n]])
+        for px in (x, x + sw):  # 柱と、しまの日よけ
+            a = p(px, 1.7)
+            pyxel.line(a[0], a[1], a[0], a[1] - 28, C["log1"])
+        for k in range(6):
+            xa, xb = x - 0.1 + (sw + 0.2) * k / 6, x - 0.1 + (sw + 0.2) * (k + 1) / 6
+            o.quad(p(xa, 0.4, 36), p(xb, 0.4, 36), p(xb, 1.9, 29), p(xa, 1.9, 29), C["cloth" if k % 2 else col])
+            o.quad(p(xa, 1.9, 29), p(xb, 1.9, 29), p(xb, 1.9, 26), p(xa, 1.9, 26), C["stone2" if k % 2 else dark])
+    a, b, prev = p(0, 2.4, 42), p(w, 2.4, 42), None  # ちょうちんのひも
+    for k in range(29):
+        q = k / 28
+        x, y = a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q + 5 * abs(math.sin(q * math.pi * 3))
+        if prev:
+            pyxel.line(*prev, x, y, C["line"])
+        prev = (x, y)
+        if k % 5 == 2:
+            _lantern(int(x), int(y) + 1, "red" if k % 2 else "cloth")
+    _open_side(o, w, d, "cap", "white1", "sumi1")
+    for x0, y0, x1, y1 in fa.KURA_TABLES:
+        o.box(x0, y0 - 0.55, x1, y0 - 0.2, 0, 4, C["cedar4"], C["cedar1"], C["cedar2"])
+        o.box(x0, y0, x1, y1, 0, 7, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
+        for k in range(4):  # はし立てと、しょうゆ
+            a = p(x0 + 0.9 + k * 1.05, (y0 + y1) / 2, 7)
+            pyxel.rect(a[0], a[1] - 4, 2, 4, C["bottle0" if k % 2 else "rred1"])
+        o.box(x0, y1 + 0.35, x1, y1 + 0.7, 0, 4, C["cedar4"], C["cedar1"], C["cedar2"])
+    _front_side(o, w, d, "cap", "white1", "sumi1")
+    for n, x in enumerate(fa.KURA_STALLS):
+        at = p(x + sw / 2, 0.4, 47)
+        label(_draw_sign, at[0], at[1], t.KURA_STALLS[n], font, "text", KURA_COLS[n][1])
+    at = p(w / 2, 0, H + 18)
+    label(_draw_sign, at[0], at[1], t.FACILITIES[fac.kind][0], font, "gold", "noren0")
+
+
+SMOKE_H = 46
+
+
+def _smoke_hut(o, game, fac, w, d, font):
+    """山あいの二つめの名物: けむりの大サウナ小屋。煙突のない、すすで黒い丸太の部屋。大きな石の山を、薪で 1 日かけて焼く。"""
+    p, H = o.p, SMOKE_H
+    o.floor(0, 0, w, d, C["floor1"])
+    for j in range(1, d * 2):
+        pyxel.line(*p(0, j / 2), *p(w, j / 2), C["floor0"])
+    for z in range(0, H, 6):  # 奥の壁: 丸太を 1 段ずつ。上ほど、すすで黒い
+        zz = min(6, H - z)
+        o.wall_y(0, 0, w, zz, C["floor2" if z < 12 else "floor0" if z < 28 else "ui1"], z)
+        pyxel.line(*p(0, 0, z), *p(w, 0, z), C["hair0"])
+        pyxel.line(*p(0, 0, z + zz - 2), *p(w, 0, z + zz - 2), C["floor2" if z < 28 else "floor0"])
+    o.box(-0.4, -0.9, w + 0.4, 0, H, 5, C["meadow1"], C["log0"], C["log1"])  # 草の屋根の、奥のふち
+    for k in range(46):
+        a = p(-0.3 + (k * 0.618 * 7.6) % (w + 0.6), -0.85 + (k * 0.37) % 0.8, H + 5)
+        pyxel.line(a[0], a[1], a[0], a[1] - 1 - k % 3, C[("tree2", "plant1", "meadow0")[k % 3]])
+    o.wall_y(0, 5.3, 6.4, 8, C["log1"], 32)  # けむり出しの小窓（煙突のかわり）
+    o.wall_y(0, 5.45, 6.25, 5, C["sky3"], 33)
+    y0 = 0.0
+    for k, (y1, h) in enumerate(fa.SMOKE_TIERS):  # 3 段のベンチ
+        o.box(0, y0, fa.SMOKE_BENCH_W, y1, 0, h, C[("cedar1", "cedar2", "cedar3")[k]], C[("floor0", "floor1", "floor2")[k]], C["cedar0"], C["cedar0"])
+        for q in (0.35, 0.7):
+            pyxel.line(*p(0, y0 + q, h), *p(fa.SMOKE_BENCH_W, y0 + q, h), C["cedar0"])
+        y0 = y1
+    sx0, sy0, sx1, sy1 = fa.SMOKE_STOVE
+    pyxel.dither(0.5)  # 火の明かり
+    o.floor(sx0 - 0.2, sy1, w, sy1 + 1.3, C["accent0"])
+    pyxel.dither(1.0)
+    o.box(sx0, sy0, sx1, sy1, 0, 13, C["stone0"], C["rock0"], C["rock1"], C["metal1"])  # 石を積んだかまど
+    for z in (0, 5, 9):
+        for k in range(4):
+            q = (k + (z % 2) / 2) * (sx1 - sx0) / 4
+            pyxel.line(*p(sx0 + q, sy1, z), *p(sx0 + q, sy1, z + 4), C["metal1"])
+            pyxel.line(*p(sx1, sy0 + q, z), *p(sx1, sy0 + q, z + 4), C["metal1"])
+        pyxel.line(*p(sx0, sy1, z + 4), *p(sx1, sy1, z + 4), C["metal1"])
+        pyxel.line(*p(sx1, sy0, z + 4), *p(sx1, sy1, z + 4), C["metal1"])
+    o.quad(p(sx0 + 0.4, sy1, 1), p(sx1 - 0.4, sy1, 1), p(sx1 - 0.4, sy1, 9), p(sx0 + 0.4, sy1, 9), C["line"])
+    o.quad(p(sx0 + 0.55, sy1, 1), p(sx1 - 0.55, sy1, 1), p(sx1 - 0.7, sy1, 6), p(sx0 + 0.7, sy1, 6), C["fire0"])
+    o.quad(p(sx0 + 0.75, sy1, 1), p(sx1 - 0.75, sy1, 1), p(sx1 - 0.8, sy1, 4), p(sx0 + 0.8, sy1, 4), C["glow"])
+    for layer in range(4):  # 石の山
+        n = 4 - layer
+        for a in range(n):
+            for b in range(n):
+                cx, cy = p(sx0 + 0.25 + layer * 0.22 + a * 0.44, sy0 + 0.35 + layer * 0.22 + b * 0.46, 14 + layer * 5)
+                pyxel.circ(cx, cy, 3, C["metal1"])
+                pyxel.circ(cx - 1, cy - 1, 2, C[("stone0", "stone1", "rock0", "rock1")[(a * 3 + b * 5 + layer) % 4]])
+    pyxel.dither(0.5)  # 天井ぎわにたまる、うすいけむり
+    for x in (0.9, 2.4, 3.9):
+        a = p(x, 0.2, H - 7 + x % 2 * 2)
+        pyxel.elli(a[0] - 11, a[1] - 2, 23, 6, C["stone0"])
+    pyxel.dither(1.0)
+    _open_side(o, w, d, "log2", "log0", "log1")
+    o.box(4.7, 4.3, 5.2, 4.8, 0, 6, C["water2"], C["cedar1"], C["cedar2"])  # 水おけ
+    for row in range(3):  # 積んだ薪
+        for k in range(6 - row):
+            cx, cy = p(3.6 + k * 0.5 + row * 0.25, 7.2, 3 + row * 5)
+            pyxel.circ(cx, cy, 3, C["cedar1"])
+            pyxel.circ(cx, cy, 2, C["cedar3"])
+            pyxel.pset(cx, cy, C["cedar1"])
+    o.box(0.5, 6.4, 2.8, 7.0, 0, 5, C["log2"], C["log0"], C["log1"])  # 丸太のいす
+    a = p(5.6, 5.6)
+    if game.staff.get("clean") or game.staff.get("aufguss"):  # 薪の番をする人
+        staff(a[0], a[1])
+    _front_side(o, w, d, "log2", "log0", "log1")
+    at = p(w / 2, 0, H + 16)
+    label(_draw_sign, at[0], at[1], t.FACILITIES[fac.kind][0], font, "gold", "noren0")
+    at = p(2.4, 0, H - 14)
+    label(_draw_sign, at[0], at[1], f"{fac.temp}℃", font, "fire1", "line")
+
+
+def _kura_live(iso, fac, f):
+    """蔵の横丁: 屋台のなべと、食べている人の丼から湯気。"""
+    for n, x in enumerate(fa.KURA_STALLS):
+        ax, ay = iso.p(fac.x + x + 0.45, 1.35, 16)
+        for j in range(4):
+            h = (f // 3 + j * 4 + n * 3) % 13
+            pyxel.pset(ax - 1 + j % 3 + int(1.5 * math.sin(j + f / 9)), ay - h, C["towel0" if h < 9 else "tile3"])
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use" or cu.path:
+            continue
+        gx, gy = (fac.spots[i][0] + c.SPRITE / 2) / c.CELL, (fac.spots[i][1] + c.SPRITE) / c.CELL
+        table = min(fa.KURA_TABLES, key=lambda r: abs((r[1] + r[3]) / 2 - gy))
+        far = gy < (table[1] + table[3]) / 2
+        ax, ay = iso.p(gx, table[1] + 0.2 if far else table[3] - 0.15, 7)
+        pyxel.rect(ax - 2, ay - 2, 5, 3, C["towel0"])
+        pyxel.line(ax - 1, ay - 2, ax + 1, ay - 2, C[("fire1", "gold", "plant1")[i % 3]])
+        for j in range(2):
+            h = (f // 3 + j * 5 + i * 5) % 9
+            pyxel.pset(ax + j + int(1.5 * math.sin(j + f / 9)), ay - 3 - h, C["towel0"])
+
+
+def _smoke_live(iso, fac, f):
+    """スモークサウナ: かまどの火がゆれて、小窓からけむりがゆっくり流れる。"""
+    sx0, _, sx1, sy1 = fa.SMOKE_STOVE
+    ax, ay = iso.p(fac.x + (sx0 + sx1) / 2, sy1, 3)
+    for i in range(4):
+        pyxel.pset(ax - 3 + (i * 3 + f // 4) % 7, ay - (f // 3 + i * 2) % 5, C["fire1" if i % 2 else "gold"])
+    cx, cy = iso.p(fac.x + 5.85, -0.3, SMOKE_H + 6)
+    for i in range(5):
+        h = (i * 9 + f // 5) % 45
+        r = 2 + h // 11
+        pyxel.circ(cx + h // 3 + int(2 * math.sin(i + f / 23)), cy - h, r, C["stone2" if h < 30 else "sky3"])
+        if h < 30:
+            pyxel.circ(cx + h // 3 - 1 + int(2 * math.sin(i + f / 23)), cy - h - 1, max(1, r - 1), C["cloth"])
 
 
 def behind_hall(game, px, py):
@@ -2282,7 +2517,7 @@ DRAW_ROOM = {"pier": _pier, "wash": _wash, "single": _single, "locker": _locker,
              "shop": _shop, "reception": _reception}
 
 
-DRAW_HALL = {"grand_bath": _grand_bath, "theater": _theater}
+DRAW_HALL = {"grand_bath": _grand_bath, "theater": _theater, "kura": _kura, "smoke": _smoke_hut}
 
 # =========================================================================
 # 動くもの（毎フレーム）
@@ -2760,6 +2995,10 @@ def live(iso, game, floor):
             _wash_live(iso, fac, f)
         if fac.kind == "restaurant":
             _restaurant_live(iso, game, fac, f)
+        if fac.kind == "kura" and not fac.building:
+            _kura_live(iso, fac, f)
+        if fac.kind == "smoke" and not fac.building:
+            _smoke_live(iso, fac, f)
         if fac.kind == "indoor_rest":
             fx, fy = iso.plan(x1 - 5, y0 + 6)
             _fan_spin(fx, fy - 14, 3, f + fac.id * 5)
