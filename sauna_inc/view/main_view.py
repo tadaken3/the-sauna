@@ -290,6 +290,9 @@ class MainView:
             if self.manage.contact_result is not None:  # 経営 → その他 →「お問い合わせ」
                 self.flash(t.MSG_CONTACT if self.manage.contact_result else t.MSG_CONTACT_FAILED)
                 self.manage.contact_result = None
+            if self.manage.instagram_result is not None:  # 経営 → その他 →「公式Instagram」
+                self.flash(t.MSG_INSTAGRAM if self.manage.instagram_result else t.MSG_INSTAGRAM_FAILED)
+                self.manage.instagram_result = None
             if self.manage.chapter_requested:  # 経営 → その他 →「第2章」
                 self.manage.chapter_requested = False
                 self.manage.close()

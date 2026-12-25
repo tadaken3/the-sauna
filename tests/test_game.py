@@ -1376,6 +1376,29 @@ def test_contact_opens_line_only_with_https(monkeypatch):
     assert calls == ["https://lin.ee/abc"] and m.contact_result is True
 
 
+def test_instagram_button_needs_an_address(monkeypatch):
+    """公式 Instagram: 経営 → その他 とタイトルから開く。アドレスが空のあいだは、どちらにもボタンを出さない。"""
+    import device
+    from view.manage import Manage
+    from view.title import Title
+    m = Manage.__new__(Manage)
+    m.lay, m.game = type("L", (), {"ox": 0})(), G(3)
+    m.contact_result = m.instagram_result = None
+    calls = []
+    monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "")
+    assert "instagram" not in m._other_buttons() and "instagram" not in Title(256, None, True)._buttons()
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "https://www.instagram.com/example")
+    for has_save in (True, False):
+        title = Title(256, None, has_save)
+        x, y, w, h = title._buttons()["instagram"]
+        assert title.tap(x + w // 2, y + h // 2) == "instagram"
+    x, y, w, h = m._other_buttons()["instagram"]
+    m._tap_other(x + 2, y + 2)
+    assert calls == ["https://www.instagram.com/example"] and m.instagram_result is True and m.contact_result is None
+    assert const.INSTAGRAM_URL == "" or const.INSTAGRAM_URL.startswith("https://www.instagram.com/")
+
+
 def test_slot_screen_taps(monkeypatch):
     """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
     from view.slots import Slots, CONFIRM_FRAMES

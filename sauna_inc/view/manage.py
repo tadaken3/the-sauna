@@ -47,6 +47,7 @@ class Manage:
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
+        self.instagram_result = None  # 「公式Instagram」を押した結果（同じ）
         self.contact_result = None    # 「お問い合わせ」を押した結果（開けた True / だめ False。MainView が見て知らせる）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
@@ -86,7 +87,8 @@ class Manage:
                  title=(x + 134, TOP + 48, 118, 16))
         if half:
             b["chapter"] = (x + 195, TOP + 12, 57, 16)
-        helps = ["tutorial"] + (["contact"] if c.CONTACT_LINE_URL else []) + ["licenses"]
+        helps = ["tutorial"] + (["contact"] if c.CONTACT_LINE_URL else []) \
+            + (["instagram"] if c.INSTAGRAM_URL else []) + ["licenses"]
         w = (248 - 4 * (len(helps) - 1)) // len(helps)
         b.update({key: (x + 4 + i * (w + 4), TOP + 78, w, 16) for i, key in enumerate(helps)})
         return b
@@ -742,6 +744,8 @@ class Manage:
             self.replay_tutorial = True
         elif "contact" in b and hit(b["contact"], px, py):  # お問い合わせ: LINE を開く
             self.contact_result = device.open_url(c.CONTACT_LINE_URL)
+        elif "instagram" in b and hit(b["instagram"], px, py):
+            self.instagram_result = device.open_url(c.INSTAGRAM_URL)
 
     def _tap_settings(self, px, py):
         for row, (name, _) in enumerate(t.SETTINGS):
@@ -891,7 +895,8 @@ class Manage:
             self._text(ox + 8, b[key][1] + 3, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
         for key, label in (("achievements", t.BTN_ACHIEVEMENTS), ("chapter", t.CHAPTER_CARD), ("share", t.BTN_SHARE),
-                           ("title", t.BTN_TO_TITLE), ("tutorial", t.TUTORIAL_BUTTON), ("contact", t.BTN_CONTACT),
+                           ("title", t.BTN_TO_TITLE), ("tutorial", t.TUTORIAL_BUTTON), ("contact", t.BTN_CONTACT_SHORT if "instagram" in b else t.BTN_CONTACT),
+                           ("instagram", t.BTN_INSTAGRAM),
                            ("licenses", t.LICENSES_BUTTON)):
             if key in b:
                 self._button(b[key], label)
