@@ -79,7 +79,7 @@ def tax(game):
         return 0
     last = game.history[-1]
     before = last["profit"] + last["costs"].get("repay", 0) + last["costs"].get("tax", 0)
-    return round(max(0, before - c.HARD_TAX_FREE) * c.HARD_TAX)
+    return round(max(0, before - c.HARD_TAX_FREE) * game.tax_rate())
 
 
 VARIABLE_COSTS = ("water", "supplies")  # 客が来るほど増える費用（月の途中では、ここまでのぶんしかない）

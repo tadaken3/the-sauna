@@ -188,6 +188,8 @@ class MainView:
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
+        if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ
+            self.overlay, self.overlay_data = "chapter", "offer"
 
     @property
     def speed(self):
@@ -234,13 +236,13 @@ class MainView:
         if showing == "chapter" and self.overlay_data == "offer" and hit(self._chapter_start_button(), px, py):
             self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
             if self.game.start_chapter():
-                audio.play("goal")
-                self.celebrate(60)
-                self.flash(t.CHAPTER_STARTED, 180, "good")
+                self._show_overlay("chapter", "started")
             return None
         if showing:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
+                if kind == "chapter" and self.overlay_data == "offer":  # あとで: もう自分からは出さない（下の帯から始められる）
+                    self.game.chapter_asked = True
                 self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
                 if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
                     self.manage.open()
@@ -643,6 +645,8 @@ class MainView:
                 self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150, "bad")
             elif kind == "prices":  # ハードモード: 4 月の値上がり
                 self.flash(t.MSG_PRICES.format(v=amount), 180, "warn")
+            elif kind == "chapter_step":  # 第 2 章: きびしさが 1 段上がった
+                self.flash(t.MSG_CHAPTER_STEP.format(y=amount + 1, v=round(c.CHAPTER_TAX[amount] * 100)), 240, "warn")
             elif kind == "noise":
                 self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150, "warn")
             elif kind == "sameshi_open":  # 調理スタッフが育って、サ飯でできることが増えた
@@ -1881,8 +1885,9 @@ class MainView:
             return
         if self.overlay == "chapter":
             offer = self.overlay_data == "offer"
-            self._draw_chapter(x, y, w, h, self.overlay_data)
-            uikit.button(self._overlay_button(), t.CHAPTER_LATER if offer else label, self.font.font, "normal" if offer else "primary")
+            started = self.overlay_data == "started"
+            (self._draw_chapter_card if started else self._draw_chapter)(x, y, w, h, self.overlay_data)
+            uikit.button(self._overlay_button(), t.CHAPTER_LATER if offer else (t.CHAPTER_GO if started else label), self.font.font, "normal" if offer else "primary")
             if offer:
                 uikit.button(self._chapter_start_button(), t.CHAPTER_START, self.font.font, "primary")
             return
@@ -2065,8 +2070,39 @@ class MainView:
             self.confetti.append([fx, fy, math.cos(a) * v, math.sin(a) * v, col, rng.randrange(22, 34)])
         self.confetti = self.confetti[-320:]
 
+    def _draw_chapter_card(self, x, y, w, h, _mode):
+        """第 2 章の始まり: のれんが下りて、大きな章の名前。これからの 3 段のきびしさと、目標。"""
+        g, age, S = self.game, self.overlay_age, c.UI_SCALE
+        if age == 0:
+            audio.play("win")
+            self.celebrate(80)
+        pyxel.clip((x + 2) * S, (y + 2) * S, (w - 4) * S, (h - 4) * S)
+        drop = min(1.0, (age + 1) / 24)  # のれん: 上から下りて、すそがゆれる
+        for i in range(8):
+            sway = round(2 * math.sin(age / 14 + i * 0.8))
+            left = (x + 4) * S + i * 58
+            pyxel.rect(left, (y + 2) * S, 56, round((44 + sway) * drop) * S, isov.C["noren1" if i % 2 else "noren0"])
+        pyxel.rect((x + 2) * S, (y + 2) * S, (w - 4) * S, 4, isov.C["cedar2"])
+        pyxel.clip()
+        tw = self.font.text_width(t.CHAPTER_CARD)
+        tx = x + (w - tw) // 2
+        self._zoom(tx, y + 11, tw, 10, lambda: self._text(tx, y + 11, t.CHAPTER_CARD, c.YELLOW))
+        self._text(x + (w - self.font.text_width(t.CHAPTER_CARD_SUB)) // 2, y + 29, t.CHAPTER_CARD_SUB, c.WHITE)
+        self._text(x + (w - self.font.text_width(t.CHAPTER_CARD_LINE)) // 2, y + 49, t.CHAPTER_CARD_LINE, c.WHITE)
+        if g.hard:
+            self._text(x + 12, y + 61, t.CHAPTER_HARDER_HARD, c.PINK)
+            for i, line in enumerate(t.CHAPTER_HARD_RULES):
+                self._text(x + 16, y + 70 + i * 8, line, c.WHITE)
+            return
+        for i, name in enumerate(t.CHAPTER_CARD_YEARS):
+            ry = y + 60 + i * 9
+            self._text(x + 12, ry, name, c.LBLUE)
+            self._text(x + 52, ry, t.CHAPTER_CARD_TAX.format(v=round(c.CHAPTER_TAX[i] * 100)), c.PINK)
+            self._text(x + 104, ry, t.CHAPTER_CARD_RIVAL[i], c.WHITE)
+        self._text(x + 12, y + 88, t.CHAPTER_CARD_ALWAYS, c.GRAY)
+
     def _draw_chapter(self, x, y, w, h, mode):
-        """第 2 章の画面。offer: 始める前 / started: ハードで始まったところ / progress: 進みぐあい（年ごとの点と、目標）。"""
+        """第 2 章の画面。offer: 始める前 / progress: 進みぐあい（年ごとの点と、目標）。"""
         g = self.game
         self._text(x + (w - self.font.text_width(t.CHAPTER_TITLE)) // 2, y + 3, t.CHAPTER_TITLE, c.YELLOW)
         if mode == "progress":
@@ -2086,8 +2122,7 @@ class MainView:
         else:
             self._text(x + (w - self.font.text_width(t.CHAPTER_SUB)) // 2, y + 14, t.CHAPTER_SUB, c.WHITE)
             self._text(x + 8, y + 26, t.CHAPTER_HARDER, c.PINK)
-            rules = t.CHAPTER_HARD_RULES if g.hard else t.CHAPTER_RULES
-            for i, line in enumerate(rules):
+            for i, line in enumerate(t.CHAPTER_RULES):
                 self._text(x + 12, y + 34 + i * 8, line.format(v=round(c.HARD_INFLATION * 100)), c.WHITE)
         gy = y + (64 if mode == "progress" else 69)
         self._text(x + 8, gy, t.CHAPTER_GOALS, c.LIME)

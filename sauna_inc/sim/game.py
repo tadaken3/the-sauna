@@ -126,7 +126,8 @@ class Game:
         self.visits = []         # 今年の覆面調査員の点
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
         self.ending = ""         # 出したエンディングのキー（まだなら空）
-        self.chapter = {}        # 第 2 章: {"from": 始めたときの発表の回数, "month": 始めた月}。始めていなければ空
+        self.chapter = {}        # 第 2 章: {"from": 始めたときの発表の回数, "month": 始めた月, "end": 結末の月}。始めていなければ空
+        self.chapter_asked = False  # 第 2 章の案内を見て、返事をしたか（前のセーブを開いたときに 1 回だけ出すため）
         self.finale = ""         # 第 2 章の結末のキー（まだなら空）
         self._schedule_inspections()
         self._refresh_candidates()
@@ -1947,11 +1948,12 @@ class Game:
         if not self.tough:
             return 1
         start = 0 if self.hard else self.chapter["month"] // 12
-        return (1 + const.HARD_INFLATION) ** (self.month // 12 - start)
+        now = self.chapter.get("end", self.month)  # 第 2 章が終わったら、そこで止まる
+        return (1 + const.HARD_INFLATION) ** (now // 12 - start)
 
     def _raise_prices(self):
         """4 月: 物価が上がり、スタッフの時給も同じだけ上がる（希望もいっしょに上がるので、やる気は変わらない）。"""
-        if not self.tough or self.month % 12:
+        if not self.tough or self.finale or self.month % 12:
             return
         for s in self.staff.values():
             if s:
@@ -2237,7 +2239,7 @@ class Game:
         """エンディングまでに残っている発表の回数（今年の分を含む）。"""
         return max(0, const.DEADLINE_YEARS - len(self.judgments))
 
-    # --- 第 2 章「10 年のれん」-------------------------------------------
+    # --- 第 2 章「のれんを守る 5 年」-------------------------------------
     @property
     def tough(self):
         """物価・古び・税金が効いているか（ハードモードか、第 2 章に入った店）。"""
@@ -2251,12 +2253,37 @@ class Game:
         if not self.can_start_chapter():
             return False
         self.chapter = {"from": len(self.judgments), "month": self.month}
+        self.chapter_asked = True
         if not self.hard:  # 築年数は数えていなかったので、建てた順に散らす（いちばん古い部屋は、もうすぐ古びる）
             order = sorted(r["id"] for r in self.rooms)
             step = const.HARD_AGE_FREE / max(1, len(order) - 1)
             self.ages = {str(k): round(const.HARD_AGE_FREE - i * step) for i, k in enumerate(order)}
             self._rooms_changed()
         return True
+
+    def chapter_step(self):
+        """第 2 章のきびしさの段（0 → 1 → 2。1 年ごとに上がる）。"""
+        return min(len(const.CHAPTER_TAX) - 1, (self.month - self.chapter["month"]) // 12)
+
+    def tax_rate(self):
+        """税金の割合。「ふつう」の店は、第 2 章の 3 年目までにだんだん上がる。"""
+        if self.hard:
+            return const.HARD_TAX
+        return const.CHAPTER_TAX[self.chapter_step()] if self.chapter else 0
+
+    def rival_rate(self):
+        """ライバルが動く確率の倍率。"""
+        if self.hard:
+            return const.HARD_RIVAL
+        return const.CHAPTER_RIVAL[self.chapter_step()] if self.chapter else 1
+
+    def _notice_chapter_step(self):
+        """月初め: 第 2 章のきびしさが上がった月に知らせる。"""
+        if self.hard or not self.chapter:
+            return
+        passed = self.month - self.chapter["month"]
+        if passed % 12 == 0 and 0 < passed // 12 < len(const.CHAPTER_TAX):
+            self.events.append(("chapter_step", 0, 0, passed // 12))
 
     @property
     def chapter_results(self):
@@ -2339,6 +2366,7 @@ class Game:
             self.events.append(("chapter", 0, 0, bool(self.hard)))
         elif self.chapter and not self.finale and not self.chapter_left:
             self.finale = judging.finale(self.chapter_results, self.funds - self.loan - self.shark)
+            self.chapter["end"] = self.month  # 物価の上昇は、ここまで
             self.events.append(("finale", 0, 0, self.finale))
         self._schedule_inspections()
 
@@ -2529,12 +2557,13 @@ class Game:
         self._update_fans()
         self._master_grows()
         self._raise_prices()
+        self._notice_chapter_step()
         self._refresh_candidates()
 
     # --- ライバル ------------------------------------------------------
     def _rival_moves(self):
         """ときどき、ライバルのどこかが動く。"""
-        if self.rng.random() >= rivals.ACTION_CHANCE * (const.HARD_RIVAL if self.tough else 1):
+        if self.rng.random() >= rivals.ACTION_CHANCE * self.rival_rate():
             return
         roster = rivals.roster(self.location)
         index = self.rng.randrange(len(roster))
@@ -2644,7 +2673,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "hard", "ages", "chapter", "finale")
+                 "hard", "ages", "chapter", "chapter_asked", "finale")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2907,11 +2936,16 @@ class Game:
         game.shikishi = list(game.shikishi)
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
         ch = game.chapter  # 第 2 章: 形がおかしければ、始めていないことにする
-        if not (isinstance(ch, dict) and set(ch) == {"from", "month"} and all(type(v) is int for v in ch.values())
+        if not (isinstance(ch, dict) and set(ch) - {"end"} == {"from", "month"} and all(type(v) is int for v in ch.values())
                 and game.ending and const.DEADLINE_YEARS <= ch["from"] <= len(game.judgments) and 0 <= ch["month"] <= game.month):
             game.chapter = {}
+        game.chapter = dict(game.chapter)
         if game.finale not in judging.FINALES or not game.chapter or game.chapter_left:
             game.finale = ""
+        if not game.finale:
+            game.chapter.pop("end", None)
+        elif not game.chapter["month"] <= game.chapter.get("end", -1) <= game.month:
+            game.chapter["end"] = game.month
         ids = {str(r["id"]) for r in game.rooms}  # 築月数: 形がおかしければ、新しい部屋として読む
         if not (game.tough and all(k in ids and type(v) is int and 0 <= v <= 12_000 for k, v in game.ages.items())):
             game.ages = {}

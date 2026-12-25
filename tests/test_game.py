@@ -4744,7 +4744,7 @@ def test_guests_wear_the_house_robe_in_the_lobby_rooms():
         assert base != trim and base not in (isov.C["ui0"], isov.C["line"])
 
 
-# --- 第 2 章「10 年のれん」（7-203）---------------------------------------
+# --- 第 2 章「のれんを守る 5 年」（7-203）---------------------------------------
 def _five_years(hard=False, seed=3):
     g = Game(seed, "lab", hard=hard)
     for year in range(const.DEADLINE_YEARS):
@@ -4842,16 +4842,46 @@ def test_chapter_two_screens(monkeypatch):
     g = _five_years()
     v = MainView(g, 512, font, small)
     mid = lambda r: ((r[0] + r[2] // 2) * 2, (r[1] + r[3] // 2) * 2)  # noqa: E731
-    v._show_overlay("chapter", "offer")
+    assert (v.overlay, v.overlay_data) == ("chapter", "offer")           # 5 年目を終えた店を開くと、案内が出る
     v.tap(*mid(v._overlay_button()))                                     # あとで
-    assert v.overlay is None and not g.chapter
+    assert v.overlay is None and not g.chapter and g.chapter_asked
+    again = MainView(Game.from_dict(json.loads(json.dumps(g.to_dict()))), 512, font, small)
+    assert again.overlay is None                                         # 案内は 1 回だけ
     v.bar_chapter = True
     v.tap(*mid(v.lay.msg_area))                                          # 下の帯から、もう一度
     assert (v.overlay, v.overlay_data) == ("chapter", "offer")
     v.tap(*mid(v._chapter_start_button()))
-    assert v.overlay is None and g.chapter
+    assert g.chapter and (v.overlay, v.overlay_data) == ("chapter", "started")   # 始まりの画面
+    v.tap(*mid(v._overlay_button()))
+    assert v.overlay is None
     v.bar_chapter = True
     v.tap(*mid(v.lay.msg_area))
     assert v.overlay_data == "progress"
     for key in judging.FINALES:
         v.overlay, v.overlay_data = "finale", key
+
+
+def test_chapter_two_gets_harder_year_by_year_and_prices_stop_at_the_end():
+    g = _five_years()
+    assert (g.tax_rate(), g.rival_rate()) == (0, 1)
+    g.start_chapter()
+    start, seen = g.month, []
+    for passed in (0, 11, 12, 23, 24, 48):
+        g.month = start + passed
+        g.events.clear()
+        g._notice_chapter_step()
+        seen.append((g.tax_rate(), g.rival_rate(), [e[3] for e in g.events]))
+    assert seen == [(0.10, 1.0, []), (0.10, 1.0, []), (0.20, 1.5, [1]), (0.20, 1.5, []),
+                    (const.HARD_TAX, const.HARD_RIVAL, [2]), (const.HARD_TAX, const.HARD_RIVAL, [])]
+    hard = _five_years(hard=True)
+    assert (hard.tax_rate(), hard.rival_rate()) == (const.HARD_TAX, const.HARD_RIVAL)
+    _add_years(g, (0,) * 4)
+    g._close_year()
+    prices, wage = g.prices(), g.staff["front"]["wage"]
+    assert g.finale and prices > 1
+    g.month = (g.month // 12 + 3) * 12
+    g.events.clear()
+    g._raise_prices()
+    assert g.prices() == prices and g.staff["front"]["wage"] == wage and not g.events
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.prices() == prices and back.chapter == g.chapter
