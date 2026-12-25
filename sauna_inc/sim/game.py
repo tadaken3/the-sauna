@@ -126,6 +126,8 @@ class Game:
         self.visits = []         # 今年の覆面調査員の点
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
         self.ending = ""         # 出したエンディングのキー（まだなら空）
+        self.chapter = {}        # 第 2 章: {"from": 始めたときの発表の回数, "month": 始めた月}。始めていなければ空
+        self.finale = ""         # 第 2 章の結末のキー（まだなら空）
         self._schedule_inspections()
         self._refresh_candidates()
         # 開業時の入浴料は、そのステージでサウナーが納得する額（東京は高く、地方都市は安い）
@@ -1604,7 +1606,7 @@ class Game:
         """今月末に払う見こみ（内訳）。水道代と消耗品は、今月ここまでの客のぶん（月末までに増える）。"""
         costs = eco.monthly_costs(self)
         costs["repay"] = sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
-        if self.hard:
+        if self.tough:
             costs["tax"] = eco.tax(self)
         return costs
 
@@ -1941,12 +1943,15 @@ class Game:
 
     # --- ハードモード: 物価と老朽化（7-201）-------------------------------
     def prices(self):
-        """物価の倍率。毎年 4 月に上がる。「ふつう」はいつも 1。"""
-        return (1 + const.HARD_INFLATION) ** (self.year - 1) if self.hard else 1
+        """物価の倍率。毎年 4 月に上がる。「ふつう」は、第 2 章に入ってから上がる（それまでは 1）。"""
+        if not self.tough:
+            return 1
+        start = 0 if self.hard else self.chapter["month"] // 12
+        return (1 + const.HARD_INFLATION) ** (self.month // 12 - start)
 
     def _raise_prices(self):
         """4 月: 物価が上がり、スタッフの時給も同じだけ上がる（希望もいっしょに上がるので、やる気は変わらない）。"""
-        if not self.hard or self.month % 12:
+        if not self.tough or self.month % 12:
             return
         for s in self.staff.values():
             if s:
@@ -1955,7 +1960,7 @@ class Game:
         self.events.append(("prices", 0, 0, round(const.HARD_INFLATION * 100)))
 
     def room_age(self, room_id):
-        """その部屋を建てて（全面改装して）からの月数。「ふつう」では数えない（0）。"""
+        """その部屋を建てて（全面改装して）からの月数。「ふつう」では、第 2 章まで数えない（0）。"""
         return self.ages.get(str(room_id), 0)
 
     def _aged_years(self, room_id):
@@ -1981,7 +1986,7 @@ class Game:
 
     def renew_cost(self, room_id):
         """全面改装の費用。まだ古びていない・工事中・「ふつう」なら None。"""
-        if not self.hard or self._aged_years(room_id) <= 0 or self.world.by_id[room_id].broken:
+        if not self.tough or self._aged_years(room_id) <= 0 or self.world.by_id[room_id].broken:
             return None
         room = self.room(room_id)
         build = fa.build_cost(room["kind"], room["w"], room["d"]) or fa.FACILITIES[room["kind"]]["up_cost"]
@@ -2008,7 +2013,7 @@ class Game:
             fac = self.world.by_id[room["id"]]
             room["wear"] = round(min(100.0, room["wear"] + const.WEAR_PER_MONTH + const.WEAR_PER_USE * fac.uses), 1)
             fac.uses = 0
-            if self.hard:
+            if self.tough:
                 self.ages[str(room["id"])] = self.room_age(room["id"]) + 1
             if not fac.broken and self.rng.random() < max(0.0, room["wear"] - threshold) / scale:
                 build = fa.build_cost(room["kind"], room["w"], room["d"]) or fa.FACILITIES[room["kind"]]["up_cost"]
@@ -2232,6 +2237,54 @@ class Game:
         """エンディングまでに残っている発表の回数（今年の分を含む）。"""
         return max(0, const.DEADLINE_YEARS - len(self.judgments))
 
+    # --- 第 2 章「10 年のれん」-------------------------------------------
+    @property
+    def tough(self):
+        """物価・古び・税金が効いているか（ハードモードか、第 2 章に入った店）。"""
+        return self.hard or bool(self.chapter)
+
+    def can_start_chapter(self):
+        return bool(self.ending) and not self.chapter and not self.bankrupt
+
+    def start_chapter(self):
+        """第 2 章を始める。「ふつう」の店は、ここから物価が上がり、部屋が古びはじめる。"""
+        if not self.can_start_chapter():
+            return False
+        self.chapter = {"from": len(self.judgments), "month": self.month}
+        if not self.hard:  # 築年数は数えていなかったので、建てた順に散らす（いちばん古い部屋は、もうすぐ古びる）
+            order = sorted(r["id"] for r in self.rooms)
+            step = const.HARD_AGE_FREE / max(1, len(order) - 1)
+            self.ages = {str(k): round(const.HARD_AGE_FREE - i * step) for i, k in enumerate(order)}
+            self._rooms_changed()
+        return True
+
+    @property
+    def chapter_results(self):
+        """第 2 章に入ってからの発表（最後の結末まで）。"""
+        if not self.chapter:
+            return []
+        start = self.chapter["from"]
+        return self.judgments[start:start + const.CHAPTER_YEARS]
+
+    @property
+    def chapter_left(self):
+        """第 2 章の、残っている発表の回数（始めていなければ 0）。"""
+        return const.CHAPTER_YEARS - len(self.chapter_results) if self.chapter else 0
+
+    def chapter_red_years(self):
+        """第 2 章に入ってから、1 年の利益が赤字だった年の数。"""
+        return sum((r.get("report") or {}).get("profit", 0) < 0 for r in self.chapter_results)
+
+    def chapter_streak(self):
+        """いま、続けて選出されている年数（第 2 章のぶん）。殿堂入りに届いたら、とぎれても減らない。"""
+        results = self.chapter_results
+        if judging.streak(results) >= const.CHAPTER_STREAK:
+            return const.CHAPTER_STREAK
+        n = 0
+        while n < len(results) and results[-1 - n].get("selected"):
+            n += 1
+        return n
+
     @property
     def best_hats(self):
         return max((r["hats"] for r in self.judgments), default=0)
@@ -2281,6 +2334,12 @@ class Game:
         if not self.ending and len(self.judgments) >= const.DEADLINE_YEARS:
             self.ending = judging.ending(self.judgments, self.funds)
             self.events.append(("ending", 0, 0, self.ending))
+            if self.hard:  # ハードは、そのまま第 2 章へ
+                self.start_chapter()
+            self.events.append(("chapter", 0, 0, bool(self.hard)))
+        elif self.chapter and not self.finale and not self.chapter_left:
+            self.finale = judging.finale(self.chapter_results, self.funds - self.loan - self.shark)
+            self.events.append(("finale", 0, 0, self.finale))
         self._schedule_inspections()
 
     # --- 進行 ---------------------------------------------------------
@@ -2411,7 +2470,7 @@ class Game:
         s_principal, s_interest = eco.shark_payment(self.shark)  # まちかど金融は利息が重い
         self.shark -= s_principal
         costs["repay"] += s_principal + s_interest
-        if self.hard:
+        if self.tough:
             costs["tax"] = eco.tax(self)
         sales_total = sum(self.sales.values())
         self.funds -= sum(costs.values())
@@ -2475,7 +2534,7 @@ class Game:
     # --- ライバル ------------------------------------------------------
     def _rival_moves(self):
         """ときどき、ライバルのどこかが動く。"""
-        if self.rng.random() >= rivals.ACTION_CHANCE * (const.HARD_RIVAL if self.hard else 1):
+        if self.rng.random() >= rivals.ACTION_CHANCE * (const.HARD_RIVAL if self.tough else 1):
             return
         roster = rivals.roster(self.location)
         index = self.rng.randrange(len(roster))
@@ -2585,7 +2644,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "hard", "ages")
+                 "hard", "ages", "chapter", "finale")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2847,8 +2906,14 @@ class Game:
             return None
         game.shikishi = list(game.shikishi)
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        ch = game.chapter  # 第 2 章: 形がおかしければ、始めていないことにする
+        if not (isinstance(ch, dict) and set(ch) == {"from", "month"} and all(type(v) is int for v in ch.values())
+                and game.ending and const.DEADLINE_YEARS <= ch["from"] <= len(game.judgments) and 0 <= ch["month"] <= game.month):
+            game.chapter = {}
+        if game.finale not in judging.FINALES or not game.chapter or game.chapter_left:
+            game.finale = ""
         ids = {str(r["id"]) for r in game.rooms}  # 築月数: 形がおかしければ、新しい部屋として読む
-        if not (game.hard and all(k in ids and type(v) is int and 0 <= v <= 12_000 for k, v in game.ages.items())):
+        if not (game.tough and all(k in ids and type(v) is int and 0 <= v <= 12_000 for k, v in game.ages.items())):
             game.ages = {}
         low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
         water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}

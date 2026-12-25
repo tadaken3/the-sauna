@@ -5,6 +5,7 @@
 
 import const as c
 from sim import facilities as fa
+from sim import judging
 
 
 def _picked(game):
@@ -20,8 +21,10 @@ def _last(game, aspect):
 
 
 RULES = (
+    ("hall", lambda g: judging.streak(g.chapter_results) >= c.CHAPTER_STREAK),               # 第 2 章で殿堂入り
     ("hard_legend", lambda g: g.hard and any(r.get("selected") for r in g.judgments)),       # ハードモードで選出
     ("legend", lambda g: any(r.get("selected") for r in g.judgments)),                       # 今行くべき 11 施設
+    ("long_noren", lambda g: g.finale == "old"),                                            # 第 2 章を守り抜いた
     ("survivor", lambda g: g.shark > 0 and g.year >= 2),                                    # 高利の借金を抱えて 2 年目
     ("heat_hall", lambda g: g.star_master()),                                               # 名物熱波師
     ("cold_demon", lambda g: "single" in g.kinds or {("depth", "deep"), ("source", "well")} <= _picked(g)),

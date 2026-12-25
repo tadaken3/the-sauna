@@ -805,6 +805,9 @@ ACHIEVEMENTS = {
     "decorator": ("飾りつけ名人", "飾りを6つ置く"),
     "quotes5": ("迷言コレクター", "迷言を5つ集める"),
     "ending": ("5年のれんを守る", "5年目のムシュランまで続ける"),
+    "hall": ("殿堂入り", "第2章で、3年つづけて選ばれる"),
+    "ten_years": ("10年のれん", "第2章の終わりまで店を守る"),
+    "all_black": ("黒字の五年", "第2章を、赤字の年なしで終える"),
     "hard_hat": ("いばらの一歩", "ハードモードでハットを取る"),
     "hard_ending": ("荒波のれん", "ハードモードで5年目を終える"),
     "tv_cm": ("お茶の間デビュー", "テレビCMを流す"),
@@ -1024,6 +1027,8 @@ SHARE_RATING = "★{rating}"
 SHARE_LINE = "{stage} {year}年目  {result}"
 # 店の称号（sim/titles.py）: (称号, どうすると付くか)
 TITLES = {
+    "hall": ("殿堂の名店", "3年つづけて、11施設に選ばれた"),
+    "long_noren": ("10年のれん", "第2章の終わりまで店を守った"),
     "hard_legend": ("逆境の伝説", "ハードで、ムシュランの11施設に選ばれた"),
     "legend": ("今行くべき伝説の一軒", "ムシュランの11施設に選ばれた"),
     "survivor": ("なぜか潰れない店", "高利の借金を抱えて2年目"),
@@ -1367,5 +1372,37 @@ ENDINGS = {  # (見出し, 一言)
     "struggle": ("まだ道なかば", "ここから、もう一度"),
 }
 ENDING_HEAD = "5年間、おつかれさまでした"
+# 第 2 章（7-203）
+FINALES = {  # 結末: (見出し, 一言)
+    "hall": ("殿堂入り", "この店の名は、ずっと語りつがれる"),
+    "old": ("のれんを守りぬいた", "苦しい年もこえて、今日も湯気が立つ"),
+    "close": ("のれんを下ろす日", "借金が資金をこえた。ここから立て直せるか"),
+}
+FINALE_HEAD = "第2章「10年のれん」 おつかれさまでした"
+FINALE_STATS = ("来たお客さん {v}万人", "ととのった人 {v}万人", "いちばんの点 {v}点", "第2章の利益 {v}")
+FINALE_NOTE = "このまま続けられる"
+CHAPTER_TITLE = "第2章「10年のれん」"
+CHAPTER_SUB = "あと5年。店を守りつづける、次の勝負"
+CHAPTER_HARDER = "ここからきびしくなること"
+CHAPTER_RULES = ("・物価が、毎年4月に{v}%上がる", "・部屋が古びる（全面改装で新品に）", "・もうけに税金がかかる", "・ライバルがよく動く")
+CHAPTER_HARD_RULES = ("・物価と税金は、いままでどおり", "・部屋の古びは、これからが本番", "・ライバルも、手をゆるめない")
+CHAPTER_GOALS = "めざすこと"
+CHAPTER_GOAL_HALL = "殿堂入り: 11施設に{n}年つづけて選ばれる"
+CHAPTER_GOAL_BLACK = "赤字の年を出さずに、5年を終える"
+CHAPTER_STREAK = "いま{v}年つづけて"
+CHAPTER_HALL_DONE = "殿堂入り！"
+CHAPTER_BLACK_OK = "赤字なし"
+CHAPTER_BLACK_NG = "赤字{v}年"
+CHAPTER_YEAR = "{y}年目"
+CHAPTER_POINTS = "{v}点"
+CHAPTER_SELECTED = "選出"
+CHAPTER_RED = "赤字"
+CHAPTER_BLACK = "黒字"
+CHAPTER_LATER = "あとで"
+CHAPTER_START = "第2章へ"
+CHAPTER_STARTED = "第2章「10年のれん」が始まった！"
+BAR_CHAPTER_OPEN = "第2章を始められる（タップ）"
+BAR_CHAPTER = "10年のれん あと{n}回"
+BAR_CHAPTER_LAST = "10年のれん 最後の年！"
 ENDING_STATS = ("来たお客さん {v}万人", "ととのった人 {v}万人", "いちばんの点 {v}点", "5年の利益 {v}")
 ENDING_NOTE = "5回目の発表が終わった。このまま続けられる"

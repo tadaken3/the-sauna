@@ -377,7 +377,7 @@ class Panel:
         if kind != "reception" and not fixed:
             cards += [("shrink_w", kind), ("move", kind)]  # 移動は長押しと同じ。カードからも始められる
         cards += [("repair", kind)]
-        if self.game.hard and kind not in ("reception", "locker"):  # ハードモード: 古びた部屋を新しくする
+        if self.game.tough and kind not in ("reception", "locker"):  # ハードモード: 古びた部屋を新しくする
             if self.game.renew_cost(self.room_id) is not None:  # 古びてきたら、部屋の札のすぐとなりに
                 cards.insert(1, ("renew", kind))
             else:

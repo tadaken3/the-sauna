@@ -2111,8 +2111,16 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
     for z in (4, 8, 12):
         pyxel.line(*iso.plan(x0 + 4, y0 + 2, z), *iso.plan(x0 + 4, y1 - 2, z), C["metal0"])
     _shikishi(iso, getattr(game, "shikishi", ()), x0, x1, cy0, fac.side, y0)
+    if game.finale in PLAQUE:  # 第 2 章を終えた記念の額（奥に壁のない向きでは、カウンターの上に立てる）
+        sx, sy = iso.plan(x0 + 9, y0 + 0.3, 30) if fac.side == "up" else iso.plan((x0 + x1) / 2 + 8, cy0 + 2, 18)
+        pyxel.rect(sx - 6, sy, 13, 9, C["deck0"])
+        pyxel.rectb(sx - 6, sy, 13, 9, C["gold"])
+        pyxel.rect(sx - 4, sy + 2, 9, 5, C[PLAQUE[game.finale]])
+        for k in (-2, 0, 2):  # 字の見立て
+            pyxel.line(sx + k, sy + 3, sx + k, sy + 5, C["line"])
 
 
+PLAQUE = {"hall": "gold", "old": "cloth"}  # 結末 → 額の地の色
 SHIKISHI_INK = {"influencer": "pink", "tv": "water1", "hot": "fire0", "totonoi": "plant0", "yu": "water0",
                 "meshi": "bottle0", "mono": "sofa0"}
 

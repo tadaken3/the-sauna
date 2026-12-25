@@ -3,7 +3,9 @@
 kind: normal（ふつうの実績。毎月たしかめる）/ challenge（しばり。ムシュランの発表のときの店の姿でたしかめる）
 """
 
+import const
 from sim import facilities as fa
+from sim import judging
 
 WARM = fa.WARM_KINDS
 CHEAP_PRICE = 1500
@@ -37,6 +39,9 @@ RULES = (
     ("ending", "normal", lambda g: bool(g.ending)),
     ("hard_hat", "normal", lambda g: g.hard and any(r["hats"] for r in g.judgments)),
     ("hard_ending", "normal", lambda g: g.hard and bool(g.ending)),
+    ("hall", "normal", lambda g: judging.streak(g.chapter_results) >= const.CHAPTER_STREAK),
+    ("ten_years", "normal", lambda g: g.finale in ("hall", "old")),
+    ("all_black", "challenge", lambda g: bool(g.finale) and g.chapter_red_years() == 0),
     ("tv_cm", "normal", lambda g: g.ever_tv_cm),
     ("tv_cm_year", "normal", lambda g: g.tv_cm_year),
     # --- しばり（発表のときにたしかめる）---

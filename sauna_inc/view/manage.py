@@ -918,7 +918,7 @@ class Manage:
     def _cost_rows(self, costs):
         """支出の行 [(名前, キー, 額)]。ハードモードは税金の行がふえるので、電気・ガス・水道をまとめる。"""
         rows = [(label, key, costs.get(key, 0)) for key, label in t.PL_COSTS]
-        if not self.game.hard:
+        if not self.game.tough:
             return rows
         merged = ("electric", "gas", "water")
         total = (t.PL_UTILITIES, "utilities", sum(costs.get(k, 0) for k in merged))

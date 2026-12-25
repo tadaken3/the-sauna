@@ -143,7 +143,9 @@ class Memories:
         if item.get("selected"):
             rows.append((t.MEMORIES_SELECTED, C["gold"]))
         rows.append((t.MEMORIES_HATS.format(n=item.get("hats", 0), a=item.get("awards", 0)), C["bpdim"]))
-        if item.get("ending"):
+        if item.get("finale") in t.FINALES:  # 第 2 章の結末
+            rows.append((t.FINALES[item["finale"]][0], C["gold"]))
+        elif item.get("ending"):
             rows.append((t.ENDINGS.get(item["ending"], ("",))[0], C["gold"]))
         if item.get("bankrupt"):
             state = (t.MEMORIES_BANKRUPT, C["pink"])

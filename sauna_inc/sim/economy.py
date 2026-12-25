@@ -74,8 +74,8 @@ def monthly_costs(game):
 
 
 def tax(game):
-    """ハードモードの税金: 先月の利益（返済と税金を引く前）のうち、c.HARD_TAX_FREE をこえたぶんにかかる。「ふつう」は 0。"""
-    if not game.hard or not game.history:
+    """ハードモードと第 2 章の税金: 先月の利益（返済と税金を引く前）のうち、c.HARD_TAX_FREE をこえたぶんにかかる。「ふつう」は 0。"""
+    if not game.tough or not game.history:
         return 0
     last = game.history[-1]
     before = last["profit"] + last["costs"].get("repay", 0) + last["costs"].get("tax", 0)

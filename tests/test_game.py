@@ -4742,3 +4742,116 @@ def test_guests_wear_the_house_robe_in_the_lobby_rooms():
         g.brand["color"] = color
         base, trim = isov.customer_wear(g, cu)
         assert base != trim and base not in (isov.C["ui0"], isov.C["line"])
+
+
+# --- 第 2 章「10 年のれん」（7-203）---------------------------------------
+def _five_years(hard=False, seed=3):
+    g = Game(seed, "lab", hard=hard)
+    for year in range(const.DEADLINE_YEARS):
+        g.month = 12 * (year + 1)
+        g.events.clear()
+        g._close_year()
+    return g
+
+
+def _add_years(g, picks, profit=1):
+    for selected in picks:
+        g.judgments.append(dict(g.judgments[-1], selected=selected, report={"profit": profit}))
+
+
+def test_chapter_two_starts_only_when_chosen():
+    g = G(3)
+    assert not g.can_start_chapter() and not g.start_chapter()
+    g = _five_years()
+    assert [e for e in g.events if e[0] == "chapter"] == [("chapter", 0, 0, False)]
+    assert g.can_start_chapter() and not g.tough and g.prices() == 1 and "tax" not in g.month_bill() and g.ages == {}
+    before = {f.id: f.quality for f in g.world.facilities}
+    assert g.start_chapter() and g.tough and not g.start_chapter()
+    assert g.prices() == 1 and g.chapter_left == const.CHAPTER_YEARS
+    assert {f.id: f.quality for f in g.world.facilities} == before      # 始めた日には、まだ何も下がらない
+    ages = [g.ages[str(k)] for k in sorted(r["id"] for r in g.rooms)]
+    assert ages[0] == const.HARD_AGE_FREE and ages[-1] == 0 and ages == sorted(ages, reverse=True)
+    rent = g.rent
+    g.month, g.tick, g.funds = 71, MONTH - 1, 10 ** 9
+    g.step()
+    assert ("prices", 0, 0, 4) in g.events and g.rent == round(rent * 1.04) and "tax" in g.month_bill()
+
+
+def test_hard_mode_goes_straight_into_chapter_two():
+    g = _five_years(hard=True)
+    assert ("chapter", 0, 0, True) in g.events and g.chapter and not g.can_start_chapter()
+    assert g.prices() == pytest.approx(1.04 ** 5)                       # 物価は、開業からの続き
+
+
+def test_chapter_two_finales():
+    from sim import achievements, titles
+    for picks, profit, worth, want in (((0, 1, 1, 1, 0), 1, 1, "hall"), ((1, 1, 0, 1, 1), -1, 1, "old"), ((0,) * 5, 1, -1, "close")):
+        g = _five_years()
+        g.start_chapter()
+        _add_years(g, picks[:4], profit)
+        assert g.chapter_left == 1 and not g.finale
+        g.funds, g.loan = (10 ** 9, 0) if worth > 0 else (0, 5_000_000)
+        real = judging.judge
+        judging.judge = lambda game, visits, p=picks: dict(real(game, visits), selected=bool(p[4]))
+        try:
+            g.month = 120
+            g.events.clear()
+            g._close_year()
+        finally:
+            judging.judge = real
+        assert g.finale == want and ("finale", 0, 0, want) in g.events and g.chapter_left == 0
+        assert len(g.chapter_results) == const.CHAPTER_YEARS
+        got = achievements.check(g, judged=True)
+        assert ("hall" in got) == (want == "hall") and ("ten_years" in got) == (want != "close")
+        assert titles.title(g) == "hall" if want == "hall" else titles.title(g) != "hall"
+        back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        assert back.finale == want and back.chapter == g.chapter and back.ages == g.ages
+        g.events.clear()
+        g._close_year()                                                  # 11 年目からは、数えない
+        assert g.finale == want and len(g.chapter_results) == const.CHAPTER_YEARS and not [e for e in g.events if e[0] == "finale"]
+
+
+def test_chapter_progress_counts():
+    g = _five_years()
+    g.start_chapter()
+    _add_years(g, (1, 1))
+    assert (g.chapter_streak(), g.chapter_red_years()) == (2, 0)
+    _add_years(g, (0,), -5)
+    assert (g.chapter_streak(), g.chapter_red_years()) == (0, 1)
+
+
+def test_broken_chapter_in_a_save_is_ignored():
+    g = _five_years()
+    g.start_chapter()
+    data = json.loads(json.dumps(g.to_dict()))
+    old = {k: v for k, v in data.items() if k not in ("chapter", "finale")}
+    assert Game.from_dict(old).chapter == {} and Game.from_dict(old).can_start_chapter()
+    for bad in ({"from": 5}, {"from": 99, "month": 60}, {"from": 5, "month": "a"}, {"from": 5, "month": 9999}):
+        back = Game.from_dict(dict(data, chapter=bad))
+        assert back is not None and back.chapter == {} and back.ages == {}
+    assert Game.from_dict(dict(data, finale="hall")).finale == ""
+
+
+def test_chapter_two_screens(monkeypatch):
+    import audio
+    monkeypatch.setattr(audio, "play", lambda *a, **k: None)
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    g = _five_years()
+    v = MainView(g, 512, font, small)
+    mid = lambda r: ((r[0] + r[2] // 2) * 2, (r[1] + r[3] // 2) * 2)  # noqa: E731
+    v._show_overlay("chapter", "offer")
+    v.tap(*mid(v._overlay_button()))                                     # あとで
+    assert v.overlay is None and not g.chapter
+    v.bar_chapter = True
+    v.tap(*mid(v.lay.msg_area))                                          # 下の帯から、もう一度
+    assert (v.overlay, v.overlay_data) == ("chapter", "offer")
+    v.tap(*mid(v._chapter_start_button()))
+    assert v.overlay is None and g.chapter
+    v.bar_chapter = True
+    v.tap(*mid(v.lay.msg_area))
+    assert v.overlay_data == "progress"
+    for key in judging.FINALES:
+        v.overlay, v.overlay_data = "finale", key

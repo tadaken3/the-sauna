@@ -182,6 +182,7 @@ class MainView:
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
         self.panel.on_landmark = self.open_landmark
+        self.bar_chapter = False       # 下の帯に、いま第 2 章の知らせが出ているか
         self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
@@ -229,6 +230,13 @@ class MainView:
             return None
         if showing == "report" and hit(self._report_share_button(), px, py):
             self._share_report()
+            return None
+        if showing == "chapter" and self.overlay_data == "offer" and hit(self._chapter_start_button(), px, py):
+            self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
+            if self.game.start_chapter():
+                audio.play("goal")
+                self.celebrate(60)
+                self.flash(t.CHAPTER_STARTED, 180, "good")
             return None
         if showing:
             if hit(self._overlay_button(), px, py):
@@ -332,7 +340,10 @@ class MainView:
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
-            self.goal_guide()
+            if self.bar_chapter:  # 第 2 章のこと: 始める画面か、いまの進みぐあい
+                self._show_overlay("chapter", "offer" if self.game.can_start_chapter() else "progress")
+            else:
+                self.goal_guide()
         elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
             pass  # 体をタップした客をえらぶ（部屋の中の人も）。部屋へは、客のカードの「…をひらく」から
         elif (not self.panel.is_open and not self.guests_hidden and not self._room_under(hx, hy)
@@ -699,6 +710,10 @@ class MainView:
                     self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
             elif kind == "ending":
                 self._show_overlay("ending", amount)
+            elif kind == "finale":
+                self._show_overlay("finale", amount)
+            elif kind == "chapter":  # 5 回目の発表のあと: 第 2 章へ進むか（ハードは、もう始まっている）
+                self._show_overlay("chapter", "started" if amount else "offer")
             elif kind == "unlock":
                 self.flash(t.MSG_UNLOCKED.format(v=c.UNLOCK_RATING[amount], name=t.FACILITIES[amount][0]), 150, "good")
 
@@ -1331,7 +1346,7 @@ class MainView:
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
-               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi),
+               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi), g.finale,
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
@@ -1618,6 +1633,13 @@ class MainView:
             shown.append((t.BAR_DEADLINE.format(n=g.years_left), c.PINK))
         elif g.years_left == 1:
             shown.append((t.BAR_DEADLINE_LAST, c.PINK))
+        chapter = None
+        if g.can_start_chapter():
+            chapter = (t.BAR_CHAPTER_OPEN, c.PINK)
+        elif g.chapter_left:
+            chapter = (t.BAR_CHAPTER.format(n=g.chapter_left) if g.chapter_left > 1 else t.BAR_CHAPTER_LAST, c.PINK)
+        if chapter:
+            shown.append(chapter)
         if goal:  # 目標は長めに出す（ほかの知らせと交互に）。タップすると、やり方が出てそこへ連れていく
             text = t.BAR_GOAL.format(name=t.GOALS[goal[0]])
             if self.font.text_width(text) > mw - 2:
@@ -1629,13 +1651,16 @@ class MainView:
             if left:
                 name = t.FACILITIES[left[0]][0]
                 shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))
+        self.bar_chapter = False
         if self.panel.is_open:
             text = self.panel.description()
             col = c.PINK if self.panel.shortage() else c.WHITE  # 買うと月末に足りなくなる
         elif g.preopen:
             text, col = t.BAR_PREOPEN, c.YELLOW
         else:
-            text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
+            item = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
+            self.bar_chapter = item is chapter
+            text, col = item
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
 
     def _draw_debt_badge(self):
@@ -1816,20 +1841,26 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":  # 題の下に一枚絵が入るぶん、縦に長い
             return self.lay.ox + 18, 12, 220, 126
-        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending", "landmark"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending", "landmark", "finale", "chapter"):
             return self.lay.ox + 8, 12, 240, 120
         return self.lay.ox + 28, 30, 200, 84
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy", "awards", "landmark"):
+        if self.overlay == "chapter" and self.overlay_data == "offer":  # 左が「あとで」、右が「第2章へ」
+            return x + 14, y + h - 22, 96, 18
+        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy", "awards", "landmark", "chapter"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
+
+    def _chapter_start_button(self):
+        x, y, w, h = self._overlay_rect()
+        return x + w - 110, y + h - 22, 96, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy", "awards", "landmark")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy", "awards", "landmark", "finale", "chapter")
         key = (self.overlay, id(self.overlay_data))  # 出てからのフレーム数（お祝いの動き用）
         self.overlay_age = self.overlay_age + 1 if key == self.overlay_key else 0
         self.overlay_key = key
@@ -1846,6 +1877,17 @@ class MainView:
             return
         if self.overlay == "ending":
             self._draw_ending(x, y, w, h, self.overlay_data)
+            uikit.button(self._overlay_button(), label, self.font.font, "primary")
+            return
+        if self.overlay == "chapter":
+            offer = self.overlay_data == "offer"
+            self._draw_chapter(x, y, w, h, self.overlay_data)
+            uikit.button(self._overlay_button(), t.CHAPTER_LATER if offer else label, self.font.font, "normal" if offer else "primary")
+            if offer:
+                uikit.button(self._chapter_start_button(), t.CHAPTER_START, self.font.font, "primary")
+            return
+        if self.overlay == "finale":
+            self._draw_ending(x, y, w, h, self.overlay_data, chapter=True)
             uikit.button(self._overlay_button(), label, self.font.font, "primary")
             return
         if self.overlay == "incident":
@@ -2023,15 +2065,55 @@ class MainView:
             self.confetti.append([fx, fy, math.cos(a) * v, math.sin(a) * v, col, rng.randrange(22, 34)])
         self.confetti = self.confetti[-320:]
 
-    def _draw_ending(self, x, y, w, h, key):
+    def _draw_chapter(self, x, y, w, h, mode):
+        """第 2 章の画面。offer: 始める前 / started: ハードで始まったところ / progress: 進みぐあい（年ごとの点と、目標）。"""
+        g = self.game
+        self._text(x + (w - self.font.text_width(t.CHAPTER_TITLE)) // 2, y + 3, t.CHAPTER_TITLE, c.YELLOW)
+        if mode == "progress":
+            for i in range(c.CHAPTER_YEARS):  # 5 年ぶんの札
+                cx = x + 8 + i * 46
+                done = g.chapter_results[i] if i < len(g.chapter_results) else None
+                uikit.panel((cx, y + 17, 42, 42), border="gold" if done and done.get("selected") else "ui3", shadow=False)
+
+                def mid(dy, s, col, left=cx):
+                    self._text(left + (42 - self.font.text_width(s)) // 2, y + 17 + dy, s, col)
+                mid(2, t.CHAPTER_YEAR.format(y=g.chapter["from"] + i + 1), c.WHITE if done else c.GRAY)
+                if done:
+                    red = (done.get("report") or {}).get("profit", 0) < 0
+                    mid(12, t.CHAPTER_POINTS.format(v=done["total"]), c.WHITE)
+                    mid(21, t.CHAPTER_SELECTED if done.get("selected") else "-", c.YELLOW if done.get("selected") else c.GRAY)
+                    mid(31, t.CHAPTER_RED if red else t.CHAPTER_BLACK, c.PINK if red else c.LIME)
+        else:
+            self._text(x + (w - self.font.text_width(t.CHAPTER_SUB)) // 2, y + 14, t.CHAPTER_SUB, c.WHITE)
+            self._text(x + 8, y + 26, t.CHAPTER_HARDER, c.PINK)
+            rules = t.CHAPTER_HARD_RULES if g.hard else t.CHAPTER_RULES
+            for i, line in enumerate(rules):
+                self._text(x + 12, y + 34 + i * 8, line.format(v=round(c.HARD_INFLATION * 100)), c.WHITE)
+        gy = y + (64 if mode == "progress" else 69)
+        self._text(x + 8, gy, t.CHAPTER_GOALS, c.LIME)
+        goals_ = [t.CHAPTER_GOAL_HALL.format(n=c.CHAPTER_STREAK), t.CHAPTER_GOAL_BLACK]
+        for i, line in enumerate(goals_):
+            step = 18 if mode == "progress" else 9
+            self._text(x + 12, gy + (9 + i * step if mode == "progress" else 9 + i * 8), line, c.WHITE)
+        if mode == "progress":
+            n, red = g.chapter_streak(), g.chapter_red_years()
+            hall = n >= c.CHAPTER_STREAK
+            for i, (s, col) in enumerate(((t.CHAPTER_HALL_DONE if hall else t.CHAPTER_STREAK.format(v=n), c.YELLOW if hall else c.LBLUE),
+                                          (t.CHAPTER_BLACK_NG.format(v=red) if red else t.CHAPTER_BLACK_OK, c.PINK if red else c.LIME))):
+                self._text(x + 20, gy + 18 + i * 18, s, col)
+
+    def _draw_ending(self, x, y, w, h, key, chapter=False):
         """5 年の区切り: 光の筋・大きな見出し・ハットが飛びこむ・5 年の数字が数え上がる・花火と紙ふぶき。
 
-        「まだ道なかば」は静かに出す（光も花火もなし）。
+        「まだ道なかば」は静かに出す（光も花火もなし）。chapter: 第 2 章の結末（数字は第 2 章の 5 年ぶん）。
         """
         g, age, S = self.game, self.overlay_age, c.UI_SCALE
-        title, sub = t.ENDINGS[key]
-        party = key != "struggle"
-        grand = key in ("legend", "listed", "popular")
+        title, sub = (t.FINALES if chapter else t.ENDINGS)[key]
+        head, note, stats = ((t.FINALE_HEAD, t.FINALE_NOTE, t.FINALE_STATS) if chapter
+                             else (t.ENDING_HEAD, t.ENDING_NOTE, t.ENDING_STATS))
+        results = g.chapter_results if chapter else g.judgments[:c.DEADLINE_YEARS]
+        party = key not in ("struggle", "close")
+        grand = key in ("legend", "listed", "popular", "hall")
         if party:
             if age == 0:
                 audio.play("win")
@@ -2048,13 +2130,13 @@ class MainView:
                 pyxel.tri(cx, cy, cx + math.cos(a0) * 400, cy + math.sin(a0) * 400,
                           cx + math.cos(a1) * 400, cy + math.sin(a1) * 400, isov.C["ui4"])
             pyxel.clip()
-        self._text(x + (w - self.font.text_width(t.ENDING_HEAD)) // 2, y + 2, t.ENDING_HEAD, c.GRAY)
+        self._text(x + (w - self.font.text_width(head)) // 2, y + 2, head, c.GRAY)
         tw = self.font.text_width(title)
         tx = x + (w - tw) // 2
         col = (c.YELLOW if age // 8 % 2 == 0 or age >= 64 else c.WHITE) if party else c.PINK
         self._zoom(tx, y + 15, tw, 10, lambda: self._text(tx, y + 15, title, col))
         self._text(x + (w - self.font.text_width(sub)) // 2, y + 33, sub, c.WHITE)
-        hats = g.best_hats  # これまでの最高のハット: 1 つずつ上から飛びこむ
+        hats = max((r["hats"] for r in results), default=0)  # この 5 年の最高のハット: 1 つずつ上から飛びこむ
         pyxel.clip((x + 2) * S, (y + 43) * S, (w - 4) * S, (h - 45) * S)
         for i in range(3):
             hx, hy = x + w // 2 - 27 + i * 19, y + 46
@@ -2071,9 +2153,9 @@ class MainView:
                 self._hat(hx, hy - drop, c.YELLOW)
         pyxel.clip()
         # 5 年の数字: 数え上がる
-        reports = [r.get("report") or {} for r in g.judgments]
+        reports = [r.get("report") or {} for r in results]
         values = (sum(r.get("guests", 0) for r in reports) / 10_000, sum(r.get("totonou", 0) for r in reports) / 10_000,
-                  max((r["total"] for r in g.judgments), default=0), sum(r.get("profit", 0) for r in reports))
+                  max((r["total"] for r in results), default=0), sum(r.get("profit", 0) for r in reports))
         begin = 20 + hats * 16 + 8
         k = max(0.0, min(1.0, (age - begin) / 50))
         if age == begin + 50 and party:
@@ -2081,10 +2163,10 @@ class MainView:
         for i, value in enumerate(values):
             shown = value * k
             text = (t.yen(int(shown)) if i == 3 else f"{shown:.1f}" if i < 2 else str(round(shown)))
-            line = t.ENDING_STATS[i].format(v=text)
+            line = stats[i].format(v=text)
             lx = x + 16 + (i % 2) * 112
             self._text(lx, y + 63 + (i // 2) * 11, line, c.LIME if k >= 1 else c.LBLUE)
-        self._text(x + (w - self.font.text_width(t.ENDING_NOTE)) // 2, y + 86, t.ENDING_NOTE, c.GRAY)
+        self._text(x + (w - self.font.text_width(note)) // 2, y + 86, note, c.GRAY)
 
     def _draw_awards(self, x, y, w, h, result):
         """部門賞の一覧: 10 の賞と、何がほめられる賞か。ことし取れた賞は金色（点は出さない）。"""

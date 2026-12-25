@@ -235,6 +235,25 @@ def fame(result):
     return 1 + c.FAME_PER_HAT * result["hats"] + c.FAME_PER_AWARD * len(result["awards"]) + selected
 
 
+FINALES = ("hall", "old", "close")  # 第 2 章の結末（text_ja.FINALES）
+
+
+def streak(results):
+    """続けて選出された回数の、いちばん長いもの。"""
+    best = now = 0
+    for r in results:
+        now = now + 1 if r.get("selected") else 0
+        best = max(best, now)
+    return best
+
+
+def finale(results, worth):
+    """第 2 章の結末。hall: 3 年つづけて選出、old: のれんを守った、close: 借金が資金より多い（worth = 資金 − 借金 が負）。"""
+    if streak(results) >= c.CHAPTER_STREAK:
+        return "hall"
+    return "old" if worth >= 0 else "close"
+
+
 def ending(results, funds):
     """5 回の結果からエンディングを決める（text_ja.ENDINGS のキー）。
 

@@ -29,6 +29,7 @@ def entry(game, closed=False):
         "selected": any(r.get("selected") for r in judged),
         "awards": sum(len(r["awards"]) for r in game.judgments),
         "ending": game.ending,
+        "finale": game.finale,
         "closed": bool(closed or game.bankrupt),
         "bankrupt": bool(game.bankrupt),
         "rooms": [{k: r[k] for k in ROOM_KEYS} for r in game.rooms],

@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、HARD（1 でハードモード）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、HARD（1 でハードモード）、CHAPTER（1 で、5 年目のあと第 2 章に入る）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sauna_inc"))
 import const  # noqa: E402
 from sim.game import Game  # noqa: E402
 from sim import facilities as fa  # noqa: E402
+from sim import judging  # noqa: E402
 import text_ja  # noqa: E402
 
 RESERVE = 4_000_000  # これだけは手元に残して買う
@@ -384,7 +385,7 @@ def run_best_ad(game):
 
 def can_pay(game, cost):
     """ハードモードの買いもの: 払っても、月末の支払いに足りるか（人は、買う前の知らせを見て決める）。「ふつう」では見ない。"""
-    return not game.hard or not cost or game.short_after(cost) == 0
+    return not game.tough or not cost or game.short_after(cost) == 0
 
 
 def buy_landmark(game):
@@ -449,8 +450,12 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
 
     out("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
     for _ in range(years * 4):
-        if bankrupt and game.hard:  # ハードモードは、つぶれたら終わり（「ふつう」は、前の数字とくらべられるように回しつづける）
+        if bankrupt and game.tough:  # ハードモードは、つぶれたら終わり（「ふつう」は、前の数字とくらべられるように回しつづける）
             break
+        if env.get("CHAPTER") == "1" and game.ending and not game.chapter:
+            if not game.hard:  # 「ふつう」の計測は、序盤の倒産を見ないことにして回している。第 2 章からは数える
+                bankrupt, game.debt_months = 0, 0
+            game.start_chapter()
         label = f"{game.year} {text_ja.SEASONS[game.season]}"
         funds0, guests_sum, done = game.funds, 0, []
         game.stats = dict.fromkeys(game.stats, 0)
@@ -499,7 +504,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")
-            if game.hard and style != "idle" and tick % const.TICKS_PER_MONTH == const.TICKS_PER_MONTH * 3 // 4 and game.landing() < 0:
+            if game.tough and style != "idle" and tick % const.TICKS_PER_MONTH == const.TICKS_PER_MONTH * 3 // 4 and game.landing() < 0:
                 if game.borrow():  # 月末に足りない: 銀行で借りる
                     done.append("borrow")
             if tick % 300 == 0 and style != "idle":
@@ -558,6 +563,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         out("エンディング:", game.ending)
     last = game.judgments[-1] if game.judgments else None
     return dict(stage=stage, style=style, seed=seed, total=last["total"] if last else 0, hats=last["hats"] if last else 0,
+                finale=game.finale or "-", streak=judging.streak(game.chapter_results), red=game.chapter_red_years(),
                 first=game.judgments[0]["total"] if game.judgments else 0, ending=game.ending or "-", funds=game.funds,
                 profit=total["profit"], shop=total["shop"], goods_cost=total["goods_cost"], missed=total["missed"],
                 ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2),
