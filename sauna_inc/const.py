@@ -590,8 +590,8 @@ REPAIR_TICKS = 300            # 故障して使えない長さ
 # 空のあいだは、ボタンを出さない
 CONTACT_LINE_URL = "https://lin.ee/5MsSO1C"   # the-sauna.app の Contact と同じ
 
-# 公式 Instagram（経営 → その他、タイトルの右上）: https://www.instagram.com/… の形。空のあいだは、ボタンを出さない
-INSTAGRAM_URL = ""
+# 公式 Instagram（経営 → その他、タイトルの右上）: https://www.instagram.com/… の形。QR の目印（?…）は付けない。空のあいだは、ボタンを出さない
+INSTAGRAM_URL = "https://www.instagram.com/the_sauna_game"
 
 # --- ハードモード（7-201）-----------------------------------------------
 # 店を開くときにえらぶ（そのステージで受賞してから）。「ふつう」には、どれも効かない
