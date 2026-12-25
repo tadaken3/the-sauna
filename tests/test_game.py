@@ -4708,3 +4708,37 @@ def test_hard_mode_is_offered_only_after_winning_the_stage():
     fresh = Select(256, font, 100, [], owned=())
     fresh.tap(*at(fresh._modes()[1]))
     assert not fresh.hard
+
+
+def test_guests_wear_the_house_robe_in_the_lobby_rooms():
+    """館内着（7-202）: 食事処・ラウンジ・売店では、どの階でも腰タオルや私服ではなく、店の色の館内着。"""
+    from view import iso as isov
+    for floor in (0, 1):
+        g = Game(1, "city")
+        g.funds = 10 ** 9
+        while g.extend():
+            pass
+        assert g.buy_second_floor()
+        for kind, at in (("restaurant", floor), ("lounge", floor), ("shop", 0)):
+            assert any(g.build(kind, at, x, side) is not None for side in ("up", "down") for x in range(g.width))
+        seen = set()
+        for _ in range(MONTH * 2):
+            g.step()
+            for cu in g.customers:
+                wear, fac = isov.customer_wear(g, cu), cu.facility
+                if fac is None or cu.state == "leave":
+                    assert wear is None                          # 帰りは自分の服
+                elif fac.group in isov.WEAR_ROOMS:
+                    assert wear is not None
+                    seen.add((fac.group, fac.floor))
+                elif fac.group != "locker":
+                    assert wear is None                          # サウナ・お風呂・外気浴は、いままでどおり
+                elif wear:
+                    seen.add("locker")                           # 2 階で食べた人は、更衣室まで着たまま
+        assert seen == {("restaurant", floor), ("lounge", floor), ("shop", 0)} | ({"locker"} if floor else set())
+    cu = next(cu for cu in g.customers if cu.facility is not None)
+    cu.state, cu.facility = "use", next(f for f in g.world.facilities if f.group == "restaurant")
+    for color, (_, bg) in enumerate(const.LOGO_COLORS):          # どの店の色でも、黒い館内着にはしない
+        g.brand["color"] = color
+        base, trim = isov.customer_wear(g, cu)
+        assert base != trim and base not in (isov.C["ui0"], isov.C["line"])

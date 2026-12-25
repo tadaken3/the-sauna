@@ -330,10 +330,12 @@ KIND_SHIRT = {"sauner": ("plant0", "hatred", "accent0", "roof1"), "family": ("to
               "bather": ("house1", "metal2", "stone1", "roof1"), "worker": ("bldg1", "metal0", "bldg1", "metal1")}
 
 
-def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None, own=None):
+def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None, own=None, wear=None):
     """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）。
 
     own: 店のグッズ {"hat": 色, "tshirt": (地の色, マークの色), "towel": 色}（ある分だけ。その色で身につける）。
+
+    wear: 館内着の色 (地, 帯)。あれば、服のかわりに上下そろいの館内着を着る。
 
     kind: 客層（sauner / bather / family / worker）で見た目が変わる。
     mood: 表情（sweat 汗 / cold 水風呂 / relax お風呂 / totonou ととのう / sad 不満）。
@@ -380,7 +382,21 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
     pyxel.rect(sx - 4, sy - legs - 4, 9, 5, tw)
     pyxel.rect(sx - 6, top + 1, 2, body - 3, sk)
     pyxel.rect(sx + 5, top + 1, 2, body - 3, sk)
-    if clothed:  # 服: シャツ（長そで）とズボン。客層で色と形が変わる
+    if wear is not None:  # 館内着: 上下そろいの色に、白いえりと帯
+        pyxel.rect(sx - 4, top, 9, body, wear[0])
+        pyxel.rect(sx - 6, top + 1, 2, body - 4, wear[0])
+        pyxel.rect(sx + 5, top + 1, 2, body - 4, wear[0])
+        if pose == "sit":
+            pyxel.rect(sx - 3, sy - legs, 7, 2, wear[0])
+        else:
+            pyxel.rect(sx - 4, sy - legs, 9, 1, wear[0])
+            pyxel.rect(sx - 3, sy - legs + step, 2, max(1, legs - step - 2), wear[0])
+            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, max(1, legs - 3 + step), wear[0])
+        for k in range(3):  # えり
+            pyxel.pset(sx - 2 + k, top + k, C["towel0"])
+            pyxel.pset(sx + 2 - k, top + k, C["towel0"])
+        pyxel.rect(sx - 4, top + body - 3, 9, 1, wear[1])
+    elif clothed:  # 服: シャツ（長そで）とズボン。客層で色と形が変わる
         shirts = KIND_SHIRT.get(kind, SHIRTS)
         shirt, pants = C[shirts[(look >> 4) % len(shirts)]], C[PANTS[(look >> 11) % len(PANTS)]]
         if own.get("tshirt") is not None and kind != "worker":  # 店の T シャツ（胸にマークの色）
@@ -401,9 +417,9 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
             pyxel.rect(sx + 1, sy - legs + 1 - step, 2, max(1, legs - 2 + step - short), pants)
         else:
             pyxel.rect(sx - 3, sy - legs, 7, 2, pants)
-    if clothed and own.get("tshirt") is not None and kind != "worker":
+    if wear is None and clothed and own.get("tshirt") is not None and kind != "worker":
         pyxel.rect(sx - 1, top + 2, 3, 3, own["tshirt"][1])
-    if clothed:
+    if clothed or wear is not None:
         pass
     elif kind == "sauner" and pose != "sit":  # サウナー: 首にタオル
         pyxel.rect(sx - 4, top, 9, 2, C["towel0"])
@@ -2284,6 +2300,24 @@ def customer_goods(game, cu):
     if bought in ("hat", "tshirt", "towel"):
         own[bought] = {"hat": fg, "tshirt": (bg, fg), "towel": fg}[bought]
     return own
+
+
+WEAR_ROOMS = ("restaurant", "lounge", "shop")  # 館内着ですごす部屋
+WEAR_COLORS = {"ui0": "ui3", "line": "accent1"}  # 店の地の色が黒に近いときの、館内着の地（黒いままだと喪服に見える）
+
+
+def customer_wear(game, cu):
+    """館内着を着ているお客さんなら、その色（店の色から決めた (地, 帯)）。着ていなければ None。
+
+    食事処・ラウンジ・売店へ向かってから、出るまで。湯上がりに寄った人（2 階）は、更衣室で着替えるまで着たまま。
+    """
+    if cu.state == "leave" or cu.facility is None:
+        return None
+    here = cu.facility.group
+    if here in WEAR_ROOMS or (here == "locker" and any(k in WEAR_ROOMS for k in cu.steps[:cu.step])):
+        fg, bg = c.LOGO_COLORS[game.brand["color"]]
+        return (C[WEAR_COLORS[bg]], C[bg]) if bg in WEAR_COLORS else (C[bg], C[fg])
+    return None
 
 
 def shopping_bag(sx, sy, game, item):

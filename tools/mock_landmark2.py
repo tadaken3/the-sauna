@@ -150,15 +150,7 @@ WEAR = (("noren1", "noren0"), ("rtile0", "tree1"), ("accent1", "accent0"))  # �
 
 def guest(sx, sy, look, pose, n, mood=None, face=1):
     """館内着（作務衣）の客。上下そろいの色に、V のえりと帯。"""
-    base, trim = (C[k] for k in WEAR[n % len(WEAR)])
-    keep, isov.PANTS = isov.PANTS, (WEAR[n % len(WEAR)][0],)
-    isov.person(sx, sy, look, pose, face=face, clothed=True, mood=mood, own={"tshirt": (base, base)})
-    isov.PANTS = keep
-    top = sy - (4 if pose == "sit" else 7) - 8
-    for k in range(3):  # えり（白い線の V）
-        pyxel.pset(sx - 2 + k, top + k, C["towel0"])
-        pyxel.pset(sx + 2 - k, top + k, C["towel0"])
-    rect(sx - 4, top + 5, 9, 1, trim)
+    isov.person(sx, sy, look, pose, face=face, mood=mood, wear=tuple(C[k] for k in WEAR[n % len(WEAR)]))
 
 
 def city():

@@ -1431,7 +1431,8 @@ class MainView:
                     and cu.facility.group == "warm" and cu.state == "use":
                 hat = True  # 店のハットを持っている人は、サウナでかぶる
             isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True),
-                        kind=cu.ctype, mood=isov.customer_mood(cu), own=own)
+                        kind=cu.ctype, mood=isov.customer_mood(cu), own=own,
+                        wear=isov.customer_wear(self.game, cu))
             bought = getattr(cu, "bought", None)
             if bought and pose in ("stand", "walk"):
                 isov.shopping_bag(sx, sy, self.game, bought)

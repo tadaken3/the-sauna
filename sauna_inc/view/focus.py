@@ -66,7 +66,8 @@ class Focus:
         X, Y = x * S, y * S
         px.rect(X, Y, w * S, h * S, C["ui1"])
         isov.person(X + FACE_W // 2, Y + FACE_H - 1, cu.look, "stand", cu.skill == 2,
-                    clothed=not getattr(cu, "changed", True), kind=cu.ctype, mood=isov.customer_mood(cu))
+                    clothed=not getattr(cu, "changed", True), kind=cu.ctype, mood=isov.customer_mood(cu),
+                    wear=isov.customer_wear(self.game, cu))
         self.face = self.face or px.Image(FACE_W, FACE_H)
         self.face.blt(0, 0, px.screen, X, Y, FACE_W, FACE_H)
         px.rect(X, Y, w * S, h * S, C["ui1"])
