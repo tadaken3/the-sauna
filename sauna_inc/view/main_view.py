@@ -17,6 +17,7 @@ from view import gfx as ui
 from view import iso as isov
 from view import landmark
 from view import share as sharev
+from view import statue as statuev
 from view.ads import AdsMenu
 from view.scorecard import Scorecard
 from view import tutorial as tutorialv
@@ -68,7 +69,7 @@ def _label_rect(fn, sx, sy, args):
     if fn is isov._draw_store_sign:          # (店名, ロゴ, 字)
         tw = args[2].text_width(args[0])
         return sx - tw - 18, sy - 2, tw + 22, 16
-    if fn is isov._draw_extension_sign:      # (文, 字, 色)
+    if fn in (isov._draw_extension_sign, isov._draw_statue_sign):  # (文, 字, 色)
         tw = args[1].text_width(args[0])
         return sx - tw // 2 - 3, sy - 6, tw + 6, 12
     if fn in (isov._draw_sign, _draw_flow_tag):  # (文, 字, 字の色, 地の色)
@@ -157,6 +158,7 @@ class MainView:
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
         self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
+        self.view_x = 0               # お店の絵の、いま描いている左はし（_window）
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
@@ -187,6 +189,7 @@ class MainView:
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
+        self.statue = statuev.StatueMenu(game, self.lay, font, self.flash)  # 中庭の銅像
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
         if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ
             self.overlay, self.overlay_data = "chapter", "offer"
@@ -195,7 +198,7 @@ class MainView:
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open or self.photo):
+                or self.ads.is_open or self.statue.is_open or self.photo):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -265,7 +268,10 @@ class MainView:
         if self.tutorial is not None and not self.tutorial.done:  # 研修のあいだは、枠の中しか押せない
             if self.tutorial.gate(self, px, py, hx, hy) != "pass":
                 return None
-        if self.scorecard.tap(px, py) or self.ads.tap(px, py):
+        if self.scorecard.tap(px, py) or self.ads.tap(px, py) or self.statue.tap(px, py):
+            if self.statue.built:
+                self.statue.built = False
+                self.celebrate(90)
             if self.scorecard.go:  # やることの行: 直せるところへ
                 place, self.scorecard.go = self.scorecard.go, None
                 self._go_fix(place)
@@ -327,6 +333,7 @@ class MainView:
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
             self._touch_wing(hx, hy)
+        g_wings = len(self.isos) > 1 and self.tutorial is None
         sign = next((f for f, rect in self.extend_signs if hit(rect, *raw)), None)  # 札は絵の上に出ているので、札が先
         if sign is not None and self.tutorial is None:
             self._tap_extend(sign)
@@ -358,6 +365,9 @@ class MainView:
                 self._open_chapter()
             else:
                 self.goal_guide()
+        elif g_wings and not self.panel.is_open and statuev.touched(self.isos[0], hx, hy):  # 中庭: 銅像
+            self._close_panels()
+            self.statue.open()
         elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
             pass  # 体をタップした客をえらぶ（部屋の中の人も）。部屋へは、客のカードの「…をひらく」から
         elif (not self.panel.is_open and not self.guests_hidden and not self._room_under(hx, hy)
@@ -497,7 +507,7 @@ class MainView:
 
     def menu_open(self):
         """画面をおおうメニュー（経営・店の評価・宣伝）を開いているか。開いている間は時間が止まる。"""
-        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open
+        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open or self.statue.is_open
 
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
@@ -856,6 +866,8 @@ class MainView:
             if cost is not None:
                 isov.draw_extension(self.iso_at(f), self.game.width_of(f), self.game.extend_step(f),
                                     t.EXTEND_SIGN.format(cost=t.yen(cost)), self.small, f)
+        if self.game.wings and not self.game.statue and not self.panel.place:
+            isov.draw_statue_sign(self.isos[0], t.STATUE_SIGN, self.small)
         self._draw_steam()
         self._draw_guests()
         self._draw_scenery()
@@ -906,6 +918,7 @@ class MainView:
         self._draw_bar()
         self.scorecard.draw()
         self.ads.draw()
+        self.statue.draw()
         self._draw_toast()
         if self.overlay:
             self._draw_overlay()
@@ -922,6 +935,7 @@ class MainView:
     def _draw_scenery(self):
         for f in self._shown_floors():
             isov.scenery(self.iso_at(f), self.game, f)
+        statuev.draw(self.isos[0], self.game.statue)
 
     def _draw_tutorial(self):
         if self.tutorial is not None and not self.overlay:
@@ -1192,9 +1206,19 @@ class MainView:
         """［客］の下の、旅券（部品の座標）。"""
         return self.lay.ox + c.CORE_W - 20, c.HUD_H + 77, 18, 23
 
+    def _window(self):
+        """お店の絵のうち、このフレームに描く左はし。画面より広い店（2 つの棟）では、見ているところに合わせて動く。"""
+        left, _, right, _ = self._bounds()
+        W = self.screen_w
+        if left >= 0 and right <= W:
+            return 0
+        x = max(-(W // 2), min(W // 2, round(self._focus_point()[0] - W / 2)))
+        return x // 2 * 2  # 市松の網かけが、動かすたびにちらつかないように偶数で
+
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
         W, H = self.screen_w, c.SCREEN_H
+        pyxel.camera()
         self.world_img = self.world_img or pyxel.Image(W, H)
         self.world_img.blt(0, 0, pyxel.screen, 0, 0, W, H)
         z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
@@ -1206,7 +1230,7 @@ class MainView:
                 pyxel.rect(0, H + min(0, dy), W, max(0, -dy), isov.C[self.bg_ground])
             pyxel.blt(0, dy, self.bg_img, 0, 0, W, H)
         # blt の拡大は写す範囲の真ん中が基準: 画面 = (W/2, H/2) + (絵 - (W/2, H/2)) × z + (tx, ty)
-        tx = ax - W / 2 - (cx - W / 2) * z
+        tx = ax - W / 2 - (cx - self.view_x - W / 2) * z
         ty = ay - H / 2 - (cy - H / 2) * z
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
@@ -1269,6 +1293,7 @@ class MainView:
             self.manage.close()
         self.scorecard.close()
         self.ads.close()
+        self.statue.close()
         if show is not None:
             self._bring_into_view(isov.room_rect(show))
 
@@ -1480,13 +1505,29 @@ class MainView:
             self.bg_key = bg_key
         if key != self.scene_key or self.scene is None:
             isov.LABELS = []
-            isov.draw_shop(self.isos, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
-            self.scene_labels, isov.LABELS = isov.LABELS, None
-            self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
-            self.scene.blt(0, 0, pyxel.screen, 0, 0, self.iso.w, c.SCREEN_H)
+            W, H = self.iso.w, c.SCREEN_H
+            if not g.wings:
+                isov.draw_shop(self.isos, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
+                self.scene_labels = isov.LABELS
+                self.scene = self.scene or pyxel.Image(W, H)
+                self.scene.blt(0, 0, pyxel.screen, 0, 0, W, H)
+            else:  # 画面より広くなる店: 左半分と右半分に分けて描いて、画面 2 つぶんの絵にする
+                self.scene = self.scene or pyxel.Image(W * 2, H)
+                for k in (0, 1):
+                    isov.LABELS = []
+                    pyxel.camera(k * W - W // 2, 0)
+                    isov.draw_shop(self.isos, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
+                    self.scene.blt(k * W, 0, pyxel.screen, 0, 0, W, H)
+                self.scene_labels = isov.LABELS
+            isov.LABELS = None
             self.scene_key = key
+            drawn = not g.wings
         else:
-            pyxel.blt(0, 0, self.scene, 0, 0, self.iso.w, c.SCREEN_H)
+            drawn = False
+        self.view_x = self._window() if g.wings else 0
+        pyxel.camera(self.view_x, 0)  # このあと _present_world までは、お店の絵の座標のまま描ける
+        if not drawn:
+            pyxel.blt(self.view_x, 0, self.scene, self.view_x + (self.iso.w // 2 if g.wings else 0), 0, self.iso.w, c.SCREEN_H)
 
     def _draw_broken(self):
         """故障や改装の工事で使えない部屋に札を出す。"""
@@ -1823,7 +1864,7 @@ class MainView:
         bottom_panel = (self.panel.is_open and self.panel.rect()[1] > c.HUD_H) or \
                        (self.focus.is_open and self.focus.rect()[1] > c.HUD_H)
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
-        if self.scorecard.is_open or self.ads.is_open:  # 重ねた画面の中身にかぶらないよう、上の帯に出す
+        if self.scorecard.is_open or self.ads.is_open or self.statue.is_open:  # 重ねた画面の中身にかぶらないよう、上の帯に出す
             y = 1
         uikit.panel((x - 6, y - 1, tw + 12, 13), border=border)
         if mark:

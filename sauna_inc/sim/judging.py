@@ -127,6 +127,8 @@ def character(game):
         points += c.LANDMARK_CHARACTER
     if any(fa.second(k) for k in kinds):  # 二つめの名物（工事中は数えない）
         points += c.LANDMARK2_CHARACTER
+    if game.statue:  # 中庭の銅像
+        points += c.STATUES[game.statue]["character"]
     points += game.style_character() + game.look_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2

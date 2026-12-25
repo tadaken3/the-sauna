@@ -410,6 +410,14 @@ MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
 MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度タップで決定"
 MSG_EXTEND_WING = "{wing}を{n}マス増築 {cost} もう一度タップで決定"
+STATUE_SIGN = "＋銅像"  # 2 つの棟がある店の中庭（7-210）
+STATUES = {"think": "ととのう人", "fan": "熱波師", "pour": "水をかぶる人"}
+STATUE_TITLE = "銅像"
+STATUE_NOTE = "中庭に建てる。SNSの話題もふえる"
+STATUE_SWAP = "建てかえるときも、同じ値段"
+STATUE_EFFECT = "審査の個性 +{n}"
+STATUE_HERE = "建っている"
+MSG_STATUE_BUILT = "中庭に銅像「{name}」が建った！"
 MSG_EXTENDED = "建物を広げた！"
 
 

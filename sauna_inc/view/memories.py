@@ -9,6 +9,7 @@ import const as c
 import text_ja as t
 from sim import archive
 from view import iso as isov
+from view import statue as statuev
 from view import uikit
 from view.layout import hit
 from view.palette import C
@@ -72,6 +73,7 @@ class Memories:
             self.image = None
             return None
         isov.draw_shop(isov.projections(self.screen_w, game), game, 0, self.small)
+        statuev.draw(isov.projections(self.screen_w, game)[0], game.statue)
         self.image = self.image or px.Image(self.screen_w, c.SCREEN_H)
         self.image.blt(0, 0, px.screen, 0, 0, self.screen_w, c.SCREEN_H)
         return self.image

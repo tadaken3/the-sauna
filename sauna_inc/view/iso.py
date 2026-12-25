@@ -2116,6 +2116,15 @@ def draw_extension(iso, x0, step, text, font, floor=0):
     label(_draw_extension_sign, sx, sy, text, font, col, floor)
 
 
+def draw_statue_sign(iso, text, font):
+    """中庭の「＋銅像」の札。"""
+    label(_draw_statue_sign, *iso.p(loc.HALL * 1.5, loc.HALL * 1.5), text, font, C["gold"])
+
+
+def _draw_statue_sign(sx, sy, text, font, col):
+    _draw_extension_sign(sx, sy, text, font, col)
+
+
 def _draw_extension_sign(sx, sy, text, font, col, floor=0):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy - 6, tw + 6, 12, C["line"])

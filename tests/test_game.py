@@ -5170,7 +5170,7 @@ def test_wings_building_rules():
     assert not g.can_place("decor", 1, 2, "up", 1, 3) and g.can_place("decor", 1, 6, "up", 1, 3)
     assert not g.can_place("rest", 1, 5, "up", 2, 3) and g.can_place("rest", 1, 10, "down", 2, 3)
     assert g.build("shop", 1, 5, "up", 3, 3) and g.gate_of(1) == (8, 10)
-    assert g.extend(1) and not g.extend(1) and (g.width_of(0), g.width_of(1)) == (20, 24)  # 増築は館ごとに 1 回ずつ
+    assert g.extend(1) and g.extend(1) and (g.width_of(0), g.width_of(1)) == (20, 24)  # 増築は館ごと
     assert not g.can_place("sauna", 0, 20, "up", 3, 3) and g.can_place("sauna", 1, 20, "up", 3, 3)
     assert g.build("restaurant", 1, 8, "down") and g.gate_of(1)[0] > 8 and g.gate_of(0) == (8, 10)
     assert g._valid_rooms()
@@ -5209,7 +5209,7 @@ def test_wings_view_taps_and_drags():
     assert v.game.build("rest", 1, p["x"], p["side"], p["w"], p["d"])
     assert g.extend(1) and g.width_of(0) == 20
     old = json.loads(json.dumps(g.to_dict()))
-    assert Game.from_dict(old).west_width == 24
+    assert Game.from_dict(old).west_width == 22
     del old["west_width"]
     old["lot_width"] = 24
     assert Game.from_dict(old).west_width == 24                                 # はじめの試作のセーブ: 2 つの館が同じ幅
@@ -5226,3 +5226,54 @@ def test_extension_can_be_finished_with_taps():
     tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_extend.py")
     done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+
+
+def test_wings_wide_view_and_statue():
+    """画面より広くなった店でも、なぞって端まで見えて、触ったところが合う。中庭には高い銅像を 1 つ建てられる（7-210）。"""
+    from view.main_view import MainView
+    from view.gfx import UIFont
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    g = Game(3, "wings")
+    g.goal, g.funds = len(goals.GOALS), 10 ** 9
+    for f in (0, 1):
+        times = 0
+        while g.extend(f):
+            times += 1
+        assert times == 6 and g.width_of(f) == 32
+    ends = [g.build("sauna", f, 28, "up", 4, 3) for f in (0, 1)]
+    assert all(ends)
+    v = MainView(g, 512, font, small)
+    v.overlay, v.zoom_buttons = None, False
+    for f, way in ((0, -1), (1, 1)):
+        v.reset_zoom()
+        v._close_panels()
+        v.selected, v.drag_mode = None, None
+        v.pan(way * 200, 0)
+        x = v._window()                                                         # お店の絵のうち、描くところの左はし
+        assert (x > 0) == (f == 0) and x and x % 2 == 0
+        sx, sy = v.to_screen(*v.iso_at(f).plan(30 * const.CELL, 1.5 * const.CELL))
+        assert 0 < sx < 512
+        v.tap(sx, sy)
+        assert v.selected is not None and g.room(v.selected)["x"] == 28 and v.floor == f
+    # 銅像
+    v._close_panels()
+    v.selected = None
+    v.reset_zoom()
+    v.tap(*v.to_screen(*v.isos[0].p(12, 12)))
+    assert v.statue.is_open and v.menu_open() and v.speed == 0
+    x, y, w, h = v.statue.card(2)
+    before, plain = g.funds, judging.character(g)
+    for _ in range(2):
+        v.tap((x + w / 2) * 2, (y + h / 2) * 2)
+    assert g.statue == "pour" and before - g.funds == const.STATUES["pour"]["cost"] >= 10 ** 8 and not v.statue.is_open
+    assert judging.character(g) == min(const.ASPECT_MAX, plain + const.STATUES["pour"]["character"])
+    assert not g.build_statue("pour") and g.build_statue("think")          # 建てかえはできる（同じ値段）
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).statue == "think"
+    assert Game.from_dict(dict(data, statue="gold")) is None
+    del data["statue"]
+    assert Game.from_dict(data).statue == ""
+    other = Game(3, "city")
+    other.funds = 10 ** 9
+    assert not other.build_statue("think")                                  # 中庭のない店には建てられない

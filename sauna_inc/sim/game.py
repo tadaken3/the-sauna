@@ -101,6 +101,7 @@ class Game:
         self.incident_log = []     # これまでの対応 [キー, 結果]（a / b / a_lucky / b_lucky）。実績・年間レポート用
         self.theme = loc.STAGES[location].get("theme", "standard")   # 内装のテーマ（const.THEMES）。山あいは丸太小屋から
         self.facade = "standard"  # 外観（const.FACADES）
+        self.statue = ""          # 中庭の銅像（const.STATUES。2 つの棟がある店だけ。"" はまだない）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
@@ -275,7 +276,7 @@ class Game:
 
     def extend_step(self, floor=0):
         """つぎの増築で広がるマス（列）。もう広げられなければ 0。floor: 2 つの棟の店は、どちらの館か。"""
-        return max(0, min(self.stage.get("extend_step", const.EXTEND_STEP), self.stage["width"] - self.width_of(floor)))
+        return max(0, min(const.EXTEND_STEP, self.stage["width"] - self.width_of(floor)))
 
     def extend_cost(self, floor=0):
         """建物を外がわへ増築する費用。もう広げられなければ None。"""
@@ -294,6 +295,14 @@ class Game:
             self.lot_width = after
         self._rooms_changed()
         self._emit(("extended", before, floor, after))  # 画面の演出用（広がったところが光る）
+        return True
+
+    def build_statue(self, kind):
+        """中庭に銅像を建てる（建てかえるときも、同じ値段）。"""
+        if not self.wings or kind not in const.STATUES or kind == self.statue or self.funds < const.STATUES[kind]["cost"]:
+            return False
+        self.funds -= const.STATUES[kind]["cost"]
+        self.statue = kind
         return True
 
     def channels(self):
@@ -2738,6 +2747,7 @@ class Game:
     def _update_reach(self):
         """月末: SNS の話題は冷め、映える部屋とたまのバズで温まる。常連は満足した客の割合に近づく。"""
         photo = sum(const.BUZZ_PHOTO.get(k, 0.0) for k in self.kinds)
+        photo += const.STATUES[self.statue]["buzz"] if self.statue else 0.0
         walking_ads = const.GOODS_BUZZ * self.goods_sold  # 売れたグッズは歩く広告
         self.goods_sold = 0
         self.buzz = self.buzz * const.BUZZ_DECAY + photo + walking_ads
@@ -2777,7 +2787,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("preopen", "buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
                  "brand", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "west_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
+                 "lot_width", "west_width", "statue", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
@@ -2998,6 +3008,8 @@ class Game:
             return None
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
+        if game.statue != "" and not (game.wings and game.statue in const.STATUES):
+            return None
         if "west_width" not in data:  # 館ごとに増築できる前のセーブ（ほかのステージでは使わない）
             game.west_width = game.lot_width
         if not 0 < game.west_width <= game.stage["width"]:

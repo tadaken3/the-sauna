@@ -507,6 +507,12 @@ PIER_TEMP = 12           # 湖の桟橋の水温（決まっている）
 FUN_PIER = 0.5           # 楽しさ: 湖に飛びこんだ
 THEATER_LOYLY = 0.10     # サウナシアターのオートロウリュ: 熱波師がいなくても付く、質の上乗せ
 FUN_THEATER = 0.6        # 楽しさ: サウナシアターの音と光とオートロウリュ
+# 中庭の銅像（2 つの棟がある店だけ。7-210）: 値段・審査の個性の点・毎月の SNS の話題。建てかえるときも同じ値段
+STATUES = {
+    "think": dict(cost=100_000_000, character=2, buzz=0.04),  # ととのう人
+    "fan": dict(cost=200_000_000, character=3, buzz=0.06),    # 熱波師
+    "pour": dict(cost=300_000_000, character=4, buzz=0.08),   # 水をかぶる人（噴水）
+}
 LANDMARK2_CHARACTER = 3  # 二つめの名物もある（7-205）
 LANDMARK2_WORK = TICKS_PER_MONTH * 6  # 二つめの名物の工事: 半年。そのあいだは使えない
 FUN_KURA = 0.6           # 楽しさ: 蔵の横丁で食べた
