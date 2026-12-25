@@ -29,7 +29,7 @@ PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
 TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
 # 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
-GENRES = (("all", ()), ("star", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater", "smoke")), ("water", ("water", "single", "pier")),
+GENRES = (("all", ()), ("star", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater", "smoke")), ("water", ("water", "single", "pier", "sky")),
           ("bath", ("bath", "open_bath", "soda", "jet", "wash", "grand_bath")), ("rest", ("rest", "indoor_rest", "lounge")),
           ("shop", ("restaurant", "shop", "kura")), ("look", ()))   # star: 名物設備（まだ建てていないときだけ出るタブ。もとのジャンルにも入っている）
 STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
@@ -109,9 +109,14 @@ class Panel:
         if not self.place:
             return None
         p = self.place
-        if p["side"] == "hall":  # 名物の部屋は、いつも建物の右どなり
-            p["x"] = self.game.width
+        if self._fixed(p):  # 名物の部屋は、いつも建物の右どなり（天空の水風呂は、右はしにそろえる）
+            p["x"] = self.game.width - (p["w"] if p["side"] != "hall" else 0)
         return p["x"], self.game.place_y(p["side"], p["d"]), p["w"], p["d"], self._can(p)
+
+    @staticmethod
+    def _fixed(p):
+        """場所も大きさも決まっている名物の枠か。"""
+        return fa.fixed_place(p["kind"])
 
     def _can(self, p, x=None, side=None, w=None):
         x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
@@ -127,6 +132,10 @@ class Panel:
         g = self.game
         if not decor and fa.zone(kind) == "hall":  # 名物の大きな部屋: 置く場所は、建物の右どなりに決まっている
             self.place, self.armed = {"kind": kind, "x": g.width, "w": w, "d": d, "side": "hall"}, None
+            return True
+        if not decor and fa.zone(kind) == "sky":  # 天空の水風呂: 画面を、これからできる 3 階に切りかえる
+            self.empty = (fa.SKY, cx, want)
+            self.place, self.armed = {"kind": kind, "x": g.width - w, "w": w, "d": d, "side": "down"}, None
             return True
         if not self.tapped and decor and floor == 0:
             # マスをえらばずに開いた: 飾りは受付のすぐとなり（受付と同じ、奥の壁ぞいの列）に。手前の列は売店と食事処のためにあけておく
@@ -186,7 +195,7 @@ class Panel:
     def move_place(self, cx, side=None, grab=0):
         """枠を指の下へ（左右と、上か下か）。置けない場所なら、近くの置ける列にずらす。"""
         p, g = self.place, self.game
-        if p["side"] == "hall":  # 名物の部屋は動かせない
+        if self._fixed(p):  # 名物の部屋は動かせない
             return
         side = side or p["side"]
         x = max(0, min(g.width - p["w"], cx - grab))
@@ -200,7 +209,7 @@ class Panel:
 
     def _resize(self, axis, step):
         p = self.place
-        if p["kind"].startswith("decor:") or p["side"] == "hall":  # 飾りは 1 列。名物の部屋は大きさが決まっている
+        if p["kind"].startswith("decor:") or self._fixed(p):  # 飾りは 1 列。名物の部屋は大きさが決まっている
             return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         nw = max(min_w, min(max_w, p["w"] + step))
@@ -213,7 +222,7 @@ class Panel:
     def _fit(self):
         """枠を、そこの空きいっぱいの幅にする（大きさの上限まで）。"""
         p = self.place
-        if p["kind"].startswith("decor:") or p["side"] == "hall":
+        if p["kind"].startswith("decor:") or self._fixed(p):
             return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         left, right = self._free_run(p)
@@ -280,7 +289,7 @@ class Panel:
                   and (outdoor or not fa.outdoor_only(k)) and g.floor_allows(k, floor)]
         here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
         rest = [card for card in builds if card not in here]
-        return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
+        return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") and floor != fa.SKY else [])
 
     def genres(self):
         """いま出すタブ（カードが 1 枚もないジャンルは出さない）。"""
@@ -357,7 +366,7 @@ class Panel:
                 cards += [("stove", kind)]
         if kind in fa.CONVERT:  # ドライサウナ: ロウリュサウナに改修できる
             cards += [("convert", kind)]
-        if kind == "water":  # 水風呂: 部屋ごとの水温
+        if kind in fa.TEMP_WATER:  # 水風呂: 部屋ごとの水温
             cards += [("temp_down", kind), ("temp_up", kind)]
         if kind in fa.FOOD_KINDS:  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
@@ -478,8 +487,8 @@ class Panel:
             after = g.landing() - self._buying()
             return t.REPAY_NOTE.format(v=t.yen_short(repay)) + " " + t.LANDING_NOTE.format(v=t.yen_short(after))
         if self.place:
-            if self.place["side"] == "hall":
-                return t.PLACE_LANDMARK
+            if self._fixed(self.place):
+                return t.PLACE_SKY if self.place["kind"] == "sky" else t.PLACE_LANDMARK
             return t.MSG_DECOR_HINT if self.place["kind"].startswith("decor:") else t.MSG_PLACE_HINT
         if self.look:
             names = t.THEME_NAMES if self.look["what"] == "theme" else t.FACADE_NAMES
@@ -1017,9 +1026,9 @@ class Panel:
         self._text(x, y + 25, price, c.YELLOW if cost <= g.funds else c.PINK)
         running = t.PLACE_RUNNING.format(cost=t.yen(g.running_cost(p["kind"], p["w"], p["d"])))  # 毎月ふえる費用
         self._text(x + self.font.text_width(price) + 3, y + 25, running, c.GRAY)
-        fixed = p["side"] == "hall"  # 名物の部屋: 場所も大きさも決まっている
+        fixed = self._fixed(p)  # 名物の部屋: 場所も大きさも決まっている
         if fixed and ok:
-            self._text(b["w-"][0], b["back"][1] + 1, t.PLACE_LANDMARK, c.LBLUE)
+            self._text(b["w-"][0], b["back"][1] + 1, t.PLACE_SKY if p["kind"] == "sky" else t.PLACE_LANDMARK, c.LBLUE)
         else:
             uikit.button(b["fit"], t.BTN_FIT, f, "normal" if not fixed else "disabled")
         pushed = ok and not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"])
@@ -1114,7 +1123,7 @@ class Panel:
             lines = [t.SAMESHI_CARD, t.sameshi_name(dish) if dish else t.SAMESHI_CARD_NONE,
                      t.SAMESHI_STAGES[sameshi.stage(dish)] if dish else t.SAMESHI_CARD_OPEN]
         elif action in ("temp_down", "temp_up"):
-            water = room["kind"] == "water"
+            water = room["kind"] in fa.TEMP_WATER
             low, high, step = c.WATER_RANGE if water else c.SAUNA_RANGE
             now = game.water_temp_of(self.room_id) if water else room["temp"]
             new = max(low, min(high, now + (step if action == "temp_up" else -step)))
@@ -1130,7 +1139,7 @@ class Panel:
             lines = [t.CARD_CONVERT, t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_CONVERT_TO.format(name=t.FACILITIES[fa.CONVERT[kind]][0])]
         else:
-            lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
+            lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, t.CARD_SKY_DEMOLISH if kind == "sky" else ""]
 
         enabled = action == "info" or (cost is not None and cost <= game.funds)
         if action == "demolish":

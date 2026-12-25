@@ -912,7 +912,7 @@ class Manage:
     def _draw_settings(self):
         g, ox = self.game, self.lay.ox
         kinds = g.world.kinds()
-        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater", "smoke"}), "water_temp": "water" in kinds,
+        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater", "smoke"}), "water_temp": bool(kinds & {"water", "sky"}),
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
                 "loyly": g.auto_loyly_room(), "aufguss": bool(g.loyly_room() and g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):

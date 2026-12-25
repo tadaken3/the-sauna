@@ -422,13 +422,33 @@ class MainView:
         g = self.game
         if g.has_2f:
             self._close_panels()
-            self.floor = 1 - self.floor
+            self.floor = (self.floor + 1) % g.floors
+            if self.floor == fa.SKY:
+                self._show_sky()
         elif g.funds < c.SECOND_FLOOR_COST:
             self.flash(t.MSG_FLOOR_CONFIRM.split(" もう")[0] + " " + t.MSG_NO_FUNDS)
         elif self._confirmed("floor", t.MSG_FLOOR_CONFIRM) and g.buy_second_floor():
             self._close_panels()
             self.floor = 1
             self.flash(t.MSG_FLOOR_BUILT)
+
+    def _show_sky(self):
+        """天空（3 階）のまん中を、画面に入れる。"""
+        w = fa.default_size("sky")[0]
+        self._bring_into_view(((self.game.width - w) * c.CELL, 2 * c.CELL, self.game.width * c.CELL, c.GRID_H * c.CELL))
+
+    def _sync_floor(self):
+        """天空の水風呂の場所を見せるあいだは、まだない 3 階を出す。やめたら（とりこわしたら）屋上にもどす。"""
+        p = self.panel
+        if p.place and p.place["kind"] == "sky":
+            if self.floor != fa.SKY:
+                self.floor = fa.SKY
+                self._show_sky()
+            return
+        top = self.game.floors - 1
+        self.floor = min(self.floor, top)
+        if p.empty is not None and p.empty[0] > top:
+            p.empty = (top,) + tuple(p.empty[1:])
 
     def menu_open(self):
         """画面をおおうメニュー（経営・店の評価・宣伝）を開いているか。開いている間は時間が止まる。"""
@@ -466,8 +486,13 @@ class MainView:
         goal, where = goals.current(g), goals.guide(g)
         if goal is None:  # 目標をぜんぶ終えた: 次は名物設備
             left = g.landmark_goal()
-            if left and all(row[3] for row in left[1]):  # そろっている: 建てる一覧へ
-                self.floor = fa.hall_floor(left[0])
+            if g.sky_bare():  # 天空の奥の列に、外気浴のイスを
+                self.floor = fa.SKY
+                self._show_sky()
+                self.open_build()
+                self.panel.set_genre("rest")
+            elif left and all(row[3] for row in left[1]):  # そろっている: 建てる一覧へ
+                self.floor = min(fa.hall_floor(left[0]), g.floors - 1)
                 self._open_star()
             else:
                 self.open_landmark()
@@ -568,13 +593,11 @@ class MainView:
                     self.totonou_next = ui.frame_count + PAY_MERGE_FRAMES
             elif kind == "pay":
                 # 同じ階の金額表示は 1 つだけ。速度を上げても重なって読めなくならないように
-                floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
-                                 for cu in self.game.customers) else 0
+                floor = next((cu.floor for cu in self.game.customers if cu.floor and abs(cu.x - x) < 1 and abs(cu.y - y) < 1), 0)
                 self.popups = [p for p in self.popups if p[3] != c.YELLOW or p[5] != floor]
                 self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=t.yen(amount)), c.YELLOW, 30, floor])
             elif kind == "totonou":
-                floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
-                                 for cu in self.game.customers) else 0
+                floor = next((cu.floor for cu in self.game.customers if cu.floor and abs(cu.x - x) < 1 and abs(cu.y - y) < 1), 0)
                 self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60, floor])
                 self._sparkle(x + 4, y + 4, floor)
             elif kind == "business":
@@ -609,7 +632,7 @@ class MainView:
             elif kind == "landmark_open":  # 二つめの名物の工事が終わった
                 self.glow = {"id": x, "left": GLOW_FRAMES}
                 self.celebrate(90)
-                self.flash(t.MSG_LANDMARK_BUILT.format(name=t.FACILITIES[amount][0]), 240, "good")
+                self.flash(t.MSG_SKY_OPEN if self.game.sky_bare() else t.MSG_LANDMARK_BUILT.format(name=t.FACILITIES[amount][0]), 240, "good")
             elif kind == "extended":  # 建物を右へ広げた: 広がった列を光らせて、紙ふぶき
                 area = (x * c.CELL, 0, amount * c.CELL, c.GRID_H * c.CELL)
                 self.glow = {"area": area, "floor": self.floor, "left": GLOW_FRAMES}
@@ -762,6 +785,7 @@ class MainView:
         self.panel.prefer_top = sy > top + h / 2
 
     def draw(self):
+        self._sync_floor()
         self._sync_panel_side()
         if self.tutorial is not None:
             self.tutorial.update(self)
@@ -1425,7 +1449,7 @@ class MainView:
         queued = {id(cu) for fac in self.game.world.facilities for cu in fac.queue}
         shown, cells = [], {}
         for cu in self._guests_here():
-            if id(cu) in hidden or isov.behind_hall(self.game, *isov.feet(cu)):
+            if id(cu) in hidden or (self.floor == 0 and isov.behind_hall(self.game, *isov.feet(cu))):
                 continue  # 行列の後ろの人と、名物の部屋の高い壁のかげの人は描かない
             seated = cu.lot is not None and not cu.path
             if not seated and id(cu) not in queued and cu is not self.focus.customer:
@@ -1504,6 +1528,8 @@ class MainView:
             return None
         px, py = self.iso.unplan(hx, hy)
         cx, cy = int(px // c.CELL), int(py // c.CELL)
+        if self.floor == fa.SKY and cx < self.game.width - fa.default_size("sky")[0]:
+            return None  # 天空: 左がわは、下の屋上が見えているだけ
         if 0 <= cx < (self.game.full_width if self.game.hall_on(self.floor) else self.game.width) and 0 <= cy < c.GRID_H:
             return cx, cy  # 名物の部屋がある階は、右どなりまで
         return None
@@ -1667,6 +1693,8 @@ class MainView:
             shown = [x for other in shown for x in (item, other)]
         else:  # 目標をぜんぶ終えたあとは、名物設備をめざす（タップすると、何が足りないかが出る）
             left = g.landmark_goal()
+            if g.sky_bare():
+                shown.append((t.BAR_SKY_CHAIRS, c.YELLOW))
             if left:
                 name = t.BAR_LANDMARK_NAMES.get(left[0], t.FACILITIES[left[0]][0])
                 shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))

@@ -224,6 +224,15 @@ class Game:
         """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
         return {k: v for k, v in const.UNLOCK_RATING.items() if self.landmark_open(k)}
 
+    @property
+    def floors(self):
+        """いまある階の数。天空の水風呂を建てると（工事中から）、3 階ができる。"""
+        return 1 + self.has_2f + any(r["floor"] == fa.SKY for r in self.rooms)
+
+    def sky_bare(self):
+        """天空の水風呂が開いているのに、奥の列にイスがないか（ないと、水風呂のあと下の階まで歩いて体が温まり直す）。"""
+        return "sky" in self.kinds and not any(r["floor"] == fa.SKY and r["kind"] == "rest" for r in self.rooms)
+
     def landmark_open(self, kind):
         """名物なら、このステージのものか。二つめは、第 2 章に入ってから。名物でなければ True。"""
         return fa.landmark(kind) is None or (fa.landmark(kind) == self.location and (bool(self.chapter) or not fa.second(kind)))
@@ -245,9 +254,9 @@ class Game:
         rows = []
         if kind in const.UNLOCK_RATING:
             rows.append(("rating", int(self.rating * 10) / 10, const.UNLOCK_RATING[kind], self.is_unlocked(kind)))
-        if fa.zone(kind) == "hall" and fa.hall_floor(kind):
+        if fa.hall_floor(kind):
             rows.append(("floor2", int(self.has_2f), 1, self.has_2f))
-        if fa.zone(kind) == "hall":
+        if fa.fixed_place(kind):
             rows.append(("extend", self.width, self.stage["width"], self.width >= self.stage["width"]))
         cost = self.build_cost(kind)
         rows.append(("funds", self.funds, cost, self.funds >= cost))
@@ -1072,12 +1081,12 @@ class Game:
 
     def coldest_water(self):
         """いちばん冷たい水風呂の温度（シングルをふくむ。水風呂がなければ、店の水温）。"""
-        temps = [self.water_temp_of(r["id"]) for r in self.rooms if r["kind"] in fa.WATER_KINDS]
+        temps = [self.water_temp_of(r["id"]) for r in self.open_rooms if r["kind"] in fa.WATER_KINDS]
         return min(temps, default=self.water_temp)
 
     def change_room_temp(self, room_id, direction):
         room = self.room(room_id)
-        if room is not None and room["kind"] == "water":  # 水風呂: 部屋ごとの水温
+        if room is not None and room["kind"] in fa.TEMP_WATER:  # 水風呂: 部屋ごとの水温
             new = _step_value(self.water_temp_of(room_id), const.WATER_RANGE, direction)
             if new == self.water_temp_of(room_id):
                 return False
@@ -1421,6 +1430,11 @@ class Game:
         if zone == "hall":  # 名物の大きな部屋: 増築を最後まで済ませた建物の、すぐ右どなり。1 店に 1 つ
             return (floor == fa.hall_floor(kind) and side == "hall" and x == self.width == self.stage["width"]
                     and not any(fa.zone(r["kind"]) == "hall" and r["floor"] == floor and r["id"] != ignore for r in self.rooms))
+        if zone == "sky":  # 天空の水風呂: ビルの 3 階。増築を最後まで済ませた建物の、右はしにそろえる
+            return floor == fa.SKY and side == "down" and x == self.width - fa.default_size(kind)[0] and self.width == self.stage["width"]
+        if floor == fa.SKY:  # 天空の奥の列: 外気浴のイスだけ
+            sky = next((r for r in self.rooms if r["kind"] == "sky"), None)
+            return sky is not None and kind == "rest" and side == "up" and x >= sky["x"]
         if side not in const.ZONES or not self.spot_ok(kind, floor, x, side, w):
             return False
         roof = self.stage.get("rooftop")
@@ -1447,7 +1461,7 @@ class Game:
         if not (min_w <= w <= max_w and min_d <= d <= max_d):
             return False
         limit = self.width + (w if kind != "decor" and fa.zone(kind) == "hall" else 0)  # 名物の部屋は建物の右どなり
-        if x < 0 or x + w > limit or not 0 <= floor < (2 if self.has_2f else 1):
+        if x < 0 or x + w > limit or not 0 <= floor < (fa.SKY + 1 if kind == "sky" and self.has_2f else self.floors):
             return False
         if kind != "decor":
             if fa.landmark(kind) and any(r["kind"] == kind and r["id"] != ignore for r in self.rooms):
@@ -1583,7 +1597,7 @@ class Game:
         """飾りを置けるか。浴場のもの（ハットかけ）は、更衣室より奥（2 階はどこでも）だけ。"""
         if const.DECOR.get(kind, {}).get("zone") == "bath" and floor == 0 and x < self.gate[1]:
             return False
-        return self.can_place("decor", floor, x, side, 1, const.ROOM_D)
+        return floor != fa.SKY and self.can_place("decor", floor, x, side, 1, const.ROOM_D)
 
     def add_decor(self, kind, floor, x, side):
         spec = const.DECOR.get(kind)
@@ -1609,6 +1623,10 @@ class Game:
         """その種類を、その階に置けることがあるか。ビルの中の店（rooftop）は、屋外のものは屋上だけ、浴場の屋内のものは 1 階だけ。"""
         if fa.zone(kind) == "hall":  # 名物の大きな部屋は、決まった階の右どなり
             return floor == fa.hall_floor(kind)
+        if fa.zone(kind) == "sky":  # まだない階なので、その下の屋上の一覧に出す
+            return floor == fa.SKY - 1
+        if floor == fa.SKY:
+            return kind == "rest" and not self.works  # 天空のイスは、水風呂ができあがってから
         if not self.stage.get("rooftop") or fa.zone(kind) in ("front", "gate"):
             return True
         return (fa.zone(kind) == "open") == (floor > 0)
@@ -1677,7 +1695,7 @@ class Game:
             if room["kind"] not in fa.CONVERT:
                 return None
             change = {"kind": fa.CONVERT[room["kind"]]}
-        elif action in ("temp_up", "temp_down") and room["kind"] == "water":  # 水風呂の温度: 部屋の外（water_temps）に持つ
+        elif action in ("temp_up", "temp_down") and room["kind"] in fa.TEMP_WATER:  # 水風呂の温度: 部屋の外（water_temps）に持つ
             key, had = str(room_id), self.water_temps.get(str(room_id))
             before = eco.monthly_costs(self)
             self.water_temps[key] = _step_value(self.water_temp_of(room_id), const.WATER_RANGE, 1 if action == "temp_up" else -1)
@@ -1824,6 +1842,8 @@ class Game:
 
     def can_build_at(self, kind, floor, x, side, w, d):
         """そこに建てられるか（そのまま置けるか、更衣室と浴場を右へずらせば置ける）。"""
+        if floor == fa.SKY and kind != "sky" and not self.floor_allows(kind, floor):
+            return False
         return self.can_place(kind, floor, x, side, w, d) or self.lobby_push(kind, floor, x, side, w, d) > 0
 
     def expand_cost(self, room_id, axis):
@@ -2078,6 +2098,8 @@ class Game:
         if room is None or room["kind"] in ("reception", "locker"):  # 受付と更衣室はこわせない
             return False
         self.rooms.remove(room)
+        if room["kind"] == "sky":  # 天空の階ごとなくなる（イスも）
+            self.rooms[:] = [r for r in self.rooms if r["floor"] != fa.SKY]
         self._rooms_changed()
         return True
 
@@ -3004,7 +3026,7 @@ class Game:
             game.works = {}
         game.works = dict(game.works)
         low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
-        water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}
+        water_ids = {str(r["id"]) for r in game.rooms if r["kind"] in fa.TEMP_WATER}
         temps = game.water_temps
         if not (isinstance(temps, dict) and all(k in water_ids and type(v) is int and low <= v <= high for k, v in temps.items())):
             game.water_temps = {}

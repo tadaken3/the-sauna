@@ -57,6 +57,7 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "pier": ("湖の桟橋", "名物設備。湖に飛びこむ", ""),
     "kura": ("蔵のサ飯横丁", "名物設備。屋台が3つ", ""),
     "smoke": ("けむりの大サウナ小屋", "名物設備。薪でいぶす", ""),
+    "sky": ("天空の水風呂", "名物設備。街の明かりの上", ""),
 }
 EMPTY_LOT = ("空きスペース", "建てるものをえらぶ")
 CARD_EXPAND_W = "横に広げる"
@@ -114,7 +115,7 @@ MSG_NO_SPACE = "空きがない。建物の右を増築しよう"
 MSG_CANT_PLACE = "ここには置けない"
 # 置ける場所のちがう種類を、ちがう場所に置こうとしたとき（sim/facilities の zone）
 ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）へ", "open": "浴場の手前（屋外）へ",
-             "gate": "ロビーと浴場のあいだへ", "hall": "増築を最後まで済ませると建てられる"}
+             "gate": "ロビーと浴場のあいだへ", "hall": "増築を最後まで済ませると建てられる", "sky": "増築を最後まで済ませると建てられる"}
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
 # 名物設備の目標の画面（view/landmark.py）
 LANDMARK_TITLE = "目標: 名物『{name}』"
@@ -123,6 +124,7 @@ LANDMARK_NOTES = {
     "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
     "kura": ("屋台が3つ。サ飯をもう1品持てる", "大浴場の上、2階に。工事は半年", "店の話題と、審査の『個性』も上がる"),
     "smoke": ("煙突のない、薪のスモークサウナ", "12人だけ。質はいちばん。工事は半年", "店の話題と、審査の『個性』も上がる"),
+    "sky": ("街の明かりに、そのまま入っていく", "屋上のさらに上、3階に。工事は半年", "奥にはイスも置ける。『個性』も上がる"),
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
@@ -133,11 +135,15 @@ LANDMARK_CLOSE = "とじる"
 BAR_LANDMARK = "次は名物『{name}』"
 BAR_LANDMARK_NAMES = {"smoke": "大サウナ小屋"}  # 下の帯に入りきらない名前の、短い呼び方
 BAR_LANDMARK_READY = "『{name}』を建てよう"
+CARD_SKY_DEMOLISH = "階ごと。イスも消える"  # 天空の水風呂のとりこわし
 MSG_LANDMARK_WORK = "『{name}』の工事が始まった。完成は半年後"
 WORK_LEFT = "工事中 あと{n}か月"
 KURA_STALLS = ("カレー", "ラーメン", "定食")
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
 PLACE_LANDMARK = "建物の右どなりに建て増す"
+BAR_SKY_CHAIRS = "天空にイスを置こう"
+MSG_SKY_OPEN = "『天空の水風呂』が完成！ 奥に外気浴を置こう"
+PLACE_SKY = "3階の手前いっぱいに建てる"
 MSG_PUSH_HINT = "更衣室と浴場が右へずれる"  # ロビーに足すとき
 MSG_EXPANDED = "{name}を広げた！"
 MSG_PLACE_HINT = "枠を動かして『建てる』"
@@ -396,7 +402,7 @@ THOUGHTS.update({f"kid_{k}_{i}": s for k, lines in _KID_JOKES.items() for i, s i
 
 # --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
 BAR_RANK = "{business} 人気{rank}位"
-BTN_FLOOR = ("1F", "2F")
+BTN_FLOOR = ("1F", "2F", "天空")
 BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階を増築 5,000万円 もう一度タップで決定"
 MSG_FLOOR_BUILT = "2階ができた！"
@@ -409,12 +415,13 @@ def set_stage(rooftop):
     """ステージに合わせて、階の呼び名を入れかえる。ビルの中の店（都心）は、2 階が屋上。お店をひらくときに呼ぶ。"""
     global BTN_FLOOR, BTN_ADD_FLOOR, MSG_FLOOR_CONFIRM, MSG_FLOOR_BUILT
     upper, add = ("屋上", "屋上をひらく") if rooftop else ("2階", "2階を増築")
-    BTN_FLOOR = ("1F", "屋上" if rooftop else "2F")
+    BTN_FLOOR = ("1F", "屋上" if rooftop else "2F", "天空")
     BTN_ADD_FLOOR = "+屋上" if rooftop else "+2F"
     MSG_FLOOR_CONFIRM = add + " 5,000万円 もう一度タップで決定"
     MSG_FLOOR_BUILT = upper + "ができた！"
     GOALS["floor2"] = "屋上をひらこう" if rooftop else "2階を増築しよう"
     GOAL_HINTS["floor2"] = f"下の『{BTN_ADD_FLOOR}』を押すと、" + ("屋上を使える" if rooftop else "2階を増築できる")
+    LANDMARK_ROWS["floor2"] = "屋上をひらく" if rooftop else "2階を建てる"
     ZONE_HINT["bath"] = "1階（屋内）へ" if rooftop else "浴場の奥（屋内）へ"
     ZONE_HINT["open"] = "屋上へ" if rooftop else "浴場の手前（屋外）へ"
 

@@ -751,6 +751,8 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     if clear is not None:
         pyxel.cls(clear)
     p, GW = iso.p, game.width
+    if floor == fa.SKY:
+        return _sky_floor(iso, game, font, shadow)
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
     night = scene == "tokyo"  # 夜の街: 店の明かりが地面にもれる
@@ -1769,6 +1771,127 @@ def _smoke_live(iso, fac, f):
             pyxel.circ(cx + h // 3 - 1 + int(2 * math.sin(i + f / 23)), cy - h - 1, max(1, r - 1), C["cloth"])
 
 
+def _sky_tower(o, w, cy0, cy1):
+    """天空の右はし: 階段の出口の小屋。"""
+    p = o.p
+    x0, y0, y1 = w - 1.3, cy0 + 0.15, cy1 - 0.15
+    o.box(x0, y0, w, y1, 0, 20, C["conc2"], C["conc1"], C["conc0"], C["steel0"])
+    o.quad(p(x0 + 0.35, y1, 0), p(x0 + 0.95, y1, 0), p(x0 + 0.95, y1, 14), p(x0 + 0.35, y1, 14), C["glow"])
+
+
+SKY_DROP = 34  # 屋上（2 階）から天空（3 階）までの高さ
+
+
+def _sky_floor(iso, game, font, shadow):
+    """都心の二つめの名物: 天空の水風呂（ビルの 3 階）。手前のふちまで水が張り、街へこぼれ落ちる。奥の列には外気浴のイス。
+
+    まだ建てていないとき（場所を見せるあいだ）は、床だけ。工事中は足場とシート。"""
+    sky = next((r for r in game.rooms if r["kind"] == "sky"), None)
+    w = fa.default_size("sky")[0]
+    left = game.width - w
+    o, base, d = _Off(iso, left), iso.p, GD
+    p, cy0, cy1 = o.p, c.ZONES["up"][1], c.ZONES["down"][0]
+    # 下に見える、自分の店のビル: 左は屋上（2 階）、右はこの階を支える壁。窓に明かり
+    iso.quad(base(0, 0, -SKY_DROP), base(left, 0, -SKY_DROP), base(left, d, -SKY_DROP), base(0, d, -SKY_DROP), C["deck1"])
+    for k in range(1, left * 2):
+        pyxel.line(*base(k / 2, 0, -SKY_DROP), *base(k / 2, d, -SKY_DROP), C["deck0"])
+    for y in (0, d):
+        for z in (5, 9):
+            pyxel.line(*base(0, y, z - SKY_DROP), *base(left, y, z - SKY_DROP), C["metal2"])
+        for k in range(left + 1):
+            pyxel.line(*base(k, y, -SKY_DROP), *base(k, y, 9 - SKY_DROP), C["metal1"])
+
+    def windows(x0, x1, top, face):
+        for row, z in enumerate(range(top - 8, -260, -22)):
+            for k in range(x0, x1):
+                lit = (k * 7 + row * 5 + k * row) % 9 < 5
+                a, b = k + 0.2, k + 0.8
+                if face == "front":
+                    pts = (base(a, d, z), base(b, d, z), base(b, d, z - 12), base(a, d, z - 12))
+                else:
+                    pts = (base(game.width, a, z), base(game.width, b, z), base(game.width, b, z - 12), base(game.width, a, z - 12))
+                iso.quad(*pts, C[("glow" if face == "front" else "win0") if lit else "night2"])
+    iso.quad(base(0, d, -SKY_DROP), base(left, d, -SKY_DROP), base(left, d, -290), base(0, d, -290), C["steel0"])
+    windows(0, left, -SKY_DROP, "front")
+    o.quad(p(0, d), p(w, d), p(w, d, -290), p(0, d, -290), C["steel0"])
+    o.quad(p(w, 0), p(w, d), p(w, d, -290), p(w, 0, -290), C["steel1"])
+    windows(left, game.width, -22, "front")
+    windows(0, d, -14, "right")
+    o.quad(p(w, 0), p(w, d), p(w, d, -7), p(w, 0, -7), C["conc2"])
+    fac = game.world.by_id[sky["id"]] if sky is not None else None
+    if fac is not None and fac.building:
+        _building_site(o, w, d)
+        return _sky_tower(o, w, cy0, cy1)
+    # デッキと、奥・左のガラスの手すり
+    o.floor(0, 0, w, d, C["deck2"])
+    for k in range(1, w * 3):
+        pyxel.line(*p(k / 3, 0), *p(k / 3, d), C["deck1"])
+    rooms = [r for r in game.rooms if r["floor"] == fa.SKY and r is not sky]
+    for cx in range(left, game.width):  # 空いているマスの目印（外気浴を建てられる）
+        for cy in range(*c.ZONES["up"]):
+            if not any(r["x"] <= cx < r["x"] + r["w"] and r["y"] <= cy < r["y"] + r["d"] for r in rooms):
+                pyxel.pset(*base(cx + 0.5, cy + 0.5), C[YARD_DOT["terrace"]])
+    pyxel.dither(0.5)
+    o.quad(p(0, 0), p(w, 0), p(w, 0, 13), p(0, 0, 13), C["water3"])
+    o.quad(p(0, 0), p(0, cy1), p(0, cy1, 13), p(0, 0, 13), C["water3"])
+    pyxel.dither(1.0)
+    for a, b in (((0, 0), (w, 0)), ((0, 0), (0, cy1))):
+        pyxel.line(*p(*a, 13), *p(*b, 13), C["metal2"])
+    if sky is None:
+        o.quad(p(0, d), p(w, d), p(w, d, -7), p(0, d, -7), C["conc1"])
+        return _sky_tower(o, w, cy0, cy1)
+    for r in sorted(rooms, key=lambda r: r["x"]):
+        _room(iso, game, r, game.world.by_id[r["id"]], font)
+    _sky_pool(o, w, d, cy1)
+    _sky_tower(o, w, cy0, cy1)
+    at = p(w / 2, cy1, 26)
+    label(_draw_sign, at[0], at[1], f"{t.FACILITIES['sky'][0]} {game.water_temp_of(sky['id'])}℃", font, "water3", "noren0")
+
+
+def _sky_pool(o, w, d, y0):
+    """ふちのない水風呂: 水の底の明かり、水に映る街の明かり、手前のふちからこぼれる水。"""
+    p = o.p
+    y0 += 0.25
+    o.floor(0, y0 - 0.25, w, y0, C["stone2"])
+    o.floor(0, y0, w, d, C["water0"])
+    o.floor(0, y0 + 0.6, w, d, C["water1"])
+    for k in range(w // 2):  # 底の明かり
+        a = p(k * 2 + 1, y0 + 0.4)
+        pyxel.dither(0.5)
+        pyxel.elli(a[0] - 8, a[1] - 3, 17, 7, C["water3"])
+        pyxel.dither(1.0)
+        pyxel.rect(a[0] - 1, a[1], 3, 2, C["glow"])
+    for k in range(w * 4):  # 水に映る街の明かり（たてに短くのびる）
+        a = p(0.3 + (k * 0.618 * w) % (w - 0.6), y0 + 0.9 + (k * 0.37) % (d - y0 - 1.2))
+        pyxel.rect(a[0], a[1] - 2, 2, 2 + k % 3, C[("win0", "neon1", "win0", "water3", "neon0")[k % 5]])
+    o.quad(p(0, d), p(w, d), p(w, d, -12), p(0, d, -12), C["water2"])  # こぼれる水
+    for k in range(w * 6):
+        pyxel.line(*p(k / 6, d, -1), *p(k / 6, d, -5 - (k * 7) % 8), C[("water3", "water1", "towel0")[k % 3]])
+    pyxel.line(*p(0, d), *p(w, d), C["towel0"])
+    o.box(0, d, w, d + 0.3, -16, 4, C["water1"], C["metal1"], C["metal1"])  # 受けるみぞ
+    o.quad(p(w, y0), p(w, d), p(w, d, -3), p(w, y0, -3), C["water3"])
+
+
+def _sky_live(iso, fac, f):
+    """天空の水風呂: 手前のふちを流れ落ちる水と、水に映る明かりのまたたき、入っている人のまわりの波紋。"""
+    n = fac.w * 3
+    for k in range(n):
+        z = (f // 2 + k * 5) % 11
+        a = iso.p(fac.x + k / 3 + 0.1, GD, -1 - z)
+        pyxel.line(a[0], a[1], a[0], a[1] + 2, C["towel0" if k % 2 else "water3"])
+    for k in range(10):
+        if (f // 24 + k) % 4 == 0:
+            a = iso.p(fac.x + 0.6 + (k * 0.618 * fac.w) % (fac.w - 1.2), fac.y + 1.0 + (k * 0.71) % 1.7)
+            pyxel.line(a[0], a[1], a[0] + 2, a[1], C["towel0"])
+    for i, cu in enumerate(fac.occupants):
+        if cu is None or cu.state != "use" or cu.path:
+            continue
+        sx, sy = fac.spots[i]
+        a, r = iso.plan(sx + 4, sy + 6), (f // 5 + i * 3) % 7
+        if 1 <= r <= 5:
+            pyxel.ellib(a[0] - r - 2, a[1] - r // 2 - 1, 2 * r + 5, r + 3, C["water3"])
+
+
 def behind_hall(game, px, py):
     """平面図の点（建物の中）が、右どなりの名物の部屋の高い壁のかげか。シアターの左の壁は高く、ガラスのとびらだけ透ける。"""
     hall = game.hall
@@ -1928,7 +2051,7 @@ def draw_zone_hint(iso, game, floor, kind, ignore=None):
     tall = [(sd, x0, x1) for art, sd, x0, x1 in (game.spots() if floor == 0 else ()) if art != "river"]
     pyxel.dither(0.5)
     for side, (top, bottom) in c.ZONES.items():
-        x = 0
+        x = game.width - fa.default_size("sky")[0] if floor == fa.SKY else 0
         while x < game.width:
             # ボイラー室・森は、見れば建てられないとわかる（暗くすると、平たくつぶれて見える）
             if game.zone_ok(kind, floor, x, side, 1, ignore) or any(sd == side and x0 <= x < x1 for sd, x0, x1 in tall):
@@ -2584,7 +2707,7 @@ def customer_pose(cu):
         if fac.group == "warm" and cu.spot is not None and cu.spot < len(fac.heights):
             z = fac.heights[cu.spot]
         else:
-            z = 4 if pose in ("bath", "lie", "sit") else 0
+            z = 4 if pose in ("bath", "lie", "sit") and fac.kind != "sky" else 0  # 天空の水面は、床と同じ高さ
         return pose, z, fac.group == "warm" and cu.skill == 2
     return ("walk" if cu.path else "stand"), 0, getattr(cu, "bought", None) == "hat"  # 買ったハットは、かぶって帰る
 
@@ -2997,6 +3120,8 @@ def live(iso, game, floor):
             _restaurant_live(iso, game, fac, f)
         if fac.kind == "kura" and not fac.building:
             _kura_live(iso, fac, f)
+        if fac.kind == "sky" and not fac.building:
+            _sky_live(iso, fac, f)
         if fac.kind == "smoke" and not fac.building:
             _smoke_live(iso, fac, f)
         if fac.kind == "indoor_rest":

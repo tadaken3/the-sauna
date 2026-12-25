@@ -82,7 +82,16 @@ FACILITIES = {
     # けむりの大サウナ小屋: 煙突のないスモークサウナ。長くいるので、1 日に入れる人は少ないが、質はいちばん
     "smoke": dict(group="warm", zone="hall", landmark="mountain", second=True, size=((7, 3), (7, 3), (7, 3)),
                   cost=200_000_000, up_cost=0, ticks=200, quality=1.25),
+    # 天空の水風呂（7-206）: ビルの 3 階。建てると、その階ができる。zone "sky": 建物の右はしにそろえて、手前のふちいっぱいに
+    "sky": dict(group="water", zone="sky", landmark="tokyo", second=True, floor=2, size=((14, 3), (14, 3), (14, 3)),
+                cost=300_000_000, up_cost=0, ticks=45, quality=1.25),
 }
+SKY = 2          # 天空（3 階）の階の番号
+SKY_ROWS = ((1.25, 7), (2.45, 7))  # 天空の水風呂の席: (手前へのマス, 人数)
+TEMP_WATER = ("water", "sky")  # 部屋ごとに水温を変えられる水風呂
+FIXED_ZONES = ("hall", "sky")  # 建てる場所と大きさが決まっている名物
+
+
 def _fix_depth():
     """奥行きを c.ROOM_D に決める。建てるときの幅は前の広さに近くし、1 マスあたりの建設費は変えない。"""
     for spec in FACILITIES.values():
@@ -211,6 +220,11 @@ def landmark(kind):
     return FACILITIES.get(kind, {}).get("landmark")
 
 
+def fixed_place(kind):
+    """場所も大きさも決まっている名物か（右どなりの大きな部屋・天空の水風呂）。"""
+    return FACILITIES.get(kind, {}).get("zone") in FIXED_ZONES
+
+
 def second(kind):
     """二つめの名物（第 2 章で建てる、工事に半年かかるもの）か。"""
     return FACILITIES.get(kind, {}).get("second", False)
@@ -290,6 +304,10 @@ def layout(kind, level, x, y, w, d, side):
     if kind == "pier":  # 桟橋の先のまわりの湖（庭の手前のふちより外）
         edge = c.GRID_H * c.CELL
         spots = [(round(X0 + sx * c.CELL - c.SPRITE / 2), round(edge + sy * c.CELL - c.SPRITE + 1)) for sx, sy in PIER_SWIM]
+        return spots, [0] * len(spots)
+    if kind == "sky":  # 奥と手前の 2 列。手前の列は、水のこぼれるふちにひじをのせる
+        spots = [(round(X0 + (i + 0.5 + 0.25 * (k % 2)) * W / (n + 0.25) - c.SPRITE / 2), round(Y0 + sy * c.CELL - c.SPRITE + 1))
+                 for i in range(SKY_ROWS[0][1]) for k, (sy, n) in enumerate(SKY_ROWS)]
         return spots, [0] * len(spots)
     if kind == "theater":
         seats = _theater_seats(w, d)

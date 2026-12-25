@@ -393,19 +393,23 @@ def buy_landmark(game):
 
     環境変数 LANDMARK=0 で買わない（名物設備の効き目を、前とあとで比べるとき）。
     """
+    if "sky" in game.kinds and os.environ.get("CHAIRS") != "0" and sum(r["floor"] == fa.SKY and r["kind"] == "rest" for r in game.rooms) < 3:
+        spot, cost = game.find_space("rest", fa.SKY, 4), fa.build_cost("rest", 4, const.ROOM_D)  # 天空の奥の列に、外気浴のイスを 3 つ（CHAIRS=0 で置かない）
+        if spot and game.funds >= cost + RESERVE and can_pay(game, cost) and game.build("rest", fa.SKY, *spot[:1], spot[1], 4) is not None:
+            return "sky chairs", cost
     kind = game.next_landmark()
     if kind is None or not game.buildable(kind) or (fa.second(kind) and os.environ.get("LANDMARK") == "1"):  # LANDMARK=1: 1 つめだけ
         return None
-    if fa.zone(kind) == "hall" and fa.hall_floor(kind) and not game.has_2f:
+    if fa.hall_floor(kind) and not game.has_2f:
         cost = const.SECOND_FLOOR_COST
         return ("floor2", cost) if game.funds >= cost + RESERVE and can_pay(game, cost) and game.buy_second_floor() else None
     cost = game.extend_cost()
-    if fa.zone(kind) == "hall" and cost is not None:  # 右どなりに建て増すには、増築を最後まで
+    if fa.fixed_place(kind) and cost is not None:  # 右どなりに建て増すには、増築を最後まで
         return ("extend", cost) if game.funds >= cost + RESERVE and can_pay(game, cost) and game.extend() else None
     cost = fa.build_cost(kind, *fa.default_size(kind))
     if game.funds < cost + RESERVE or not can_pay(game, cost):
         return None
-    spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind)
+    spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind, fa.hall_floor(kind))
     if spot and game.build(kind, fa.hall_floor(kind), *spot):
         return f"build {kind}", cost
     return None

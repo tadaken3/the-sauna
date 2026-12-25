@@ -307,6 +307,8 @@ class Customer:
             self._react_to_style(game, fac)
             if fac.kind == "pier":  # 湖に飛びこむ
                 self.fun = max(self.fun, c.FUN_PIER)
+            elif fac.kind == "sky":  # 天空の水風呂
+                self.fun = max(self.fun, c.FUN_SKY)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
             self.q_water *= self._arrive(fac)  # サウナから遠いと、着くまでに汗が冷える

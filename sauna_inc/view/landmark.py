@@ -24,9 +24,14 @@ def picture(kind, font):
     while game.extend():
         pass
     hall = fa.zone(kind) == "hall"
-    x, side = (game.width, "hall") if hall else game.find_space(kind)
+    sky = fa.zone(kind) == "sky"
+    game.has_2f = sky                            # 天空は 3 階なので、屋上もある店で描く
+    x, side = (game.width, "hall") if hall else game.find_space(kind, fa.hall_floor(kind))
     if fa.second(kind):                          # 二つめ: 条件も工事もなしで、できあがりを置く
         room = game._add_room(kind, fa.hall_floor(kind), x, side, *fa.default_size(kind))
+        if sky:                                  # 奥の列に、外気浴のイスもならべる
+            for k in range(3):
+                game._add_room("rest", fa.SKY, x + 1 + k * 4, "up", 3, c.ROOM_D)
         game._rooms_changed()
     else:
         room = game.room(game.build(kind, 0, x, side))
@@ -39,6 +44,11 @@ def picture(kind, font):
         bottom = iso.p(room["x"] + room["w"], room["d"])[1]
         iso.ox, iso.oy = W // 2 - cx, H - 14 - bottom
         isov._hall(iso, game, room, game.world.by_id[room["id"]], font, "ui0")
+    elif sky:                                    # 天空: 右はしの角から、街へこぼれるところ
+        cx, cy = iso.p(room["x"] + room["w"] - 4, room["y"] + 1)
+        iso.ox, iso.oy = W // 2 - cx, H // 2 + 8 - cy
+        isov.background(isov.Iso(512, gw=game.full_width), "tokyo", c.SCREEN_H, False, None)
+        isov.draw_building(iso, game, fa.SKY, font)
     else:                                        # 桟橋: 庭から湖へのびるところ
         cx, cy = iso.p(room["x"], room["y"] + room["d"])
         iso.ox, iso.oy = W // 2 + 18 - cx, H // 2 + 2 - cy

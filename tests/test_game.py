@@ -5025,3 +5025,77 @@ def test_second_landmark_goal_and_texts(monkeypatch):
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
             assert font.text_width(bar.format(name=text_ja.BAR_LANDMARK_NAMES.get(kind, text_ja.FACILITIES[kind][0]))) <= Layout(256).msg_area[2]
+
+
+# --- 天空の水風呂（7-206）-------------------------------------------------
+def test_sky_makes_the_third_floor():
+    g = _second_landmark("tokyo", "sky")
+    assert g.floors == 2 and g.floor_allows("sky", 1) and not g.can_place("rest", 2, g.width - 3, "up", 3, 3)
+    assert not g.can_place("sky", 2, 0, "down", 14, 3) and not g.can_place("sky", 1, g.width - 14, "down", 14, 3)
+    funds = g.funds
+    x = g.width - 14
+    rid = g.build("sky", 2, x, "down")
+    assert rid is not None and funds - g.funds == 300_000_000 and g.floors == 3 and "sky" not in g.kinds
+    assert not g.floor_allows("rest", 2) and g.build("rest", 2, x, "up") is None   # イスは、できあがってから
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).works == g.works
+    g.works[str(rid)] = 1
+    g.step()
+    assert "sky" in g.kinds and not g.can_decorate(2, x, "up")
+    assert g.build("bath", 2, x, "up") is None and g.build("rest", 2, x - 1, "up", 3, 3) is None
+    chair = g.build("rest", 2, g.width - 4, "up", 3, 3)
+    assert chair is not None and g.world.by_id[chair].rooftop
+    assert g.change_room_temp(rid, -1) and g.coldest_water() == g.water_temp_of(rid) < g.water_temp
+    sky, seen = g.world.by_id[rid], set()
+    assert len(set(sky.spots)) == sky.capacity == 14
+    for _ in range(MONTH * 3):
+        g.step()
+        for cu in g.customers:
+            seen.add(cu.floor)
+            assert cu.floor != 2 or cu.x >= x * const.CELL - 1                 # 床のないところは歩かない
+    assert 2 in seen
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.floors == 3 and back.water_temps == g.water_temps
+    assert g.demolish(rid) and g.floors == 2 and g.room(chair) is None          # 階ごとなくなる。上にいた客は下りてくる
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))) is not None
+    for _ in range(MONTH):
+        g.step()
+    assert all(cu.floor < 2 for cu in g.customers)
+
+
+def test_sky_floor_button_and_goal(monkeypatch):
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    import pyxel
+    import text_ja
+    g = _second_landmark("tokyo", "sky")
+    v = MainView(g, 512, UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf"))
+    monkeypatch.setattr(v, "_show_sky", lambda: None)
+    v.floor = 1
+    v.panel.open_empty(1, 5, None, False)
+    assert ("build", "sky") in v.panel._all_builds()
+    assert v.panel._start_place("sky")
+    v._sync_floor()
+    assert v.floor == 2 and v.panel.ghost() == (g.width - 14, 5, 14, 3, True)   # まだない 3 階を見せる
+    v.panel.place = None
+    v._sync_floor()
+    assert v.floor == 1 and v.panel.empty[0] == 1                               # やめたら屋上へ
+    g.build("sky", 2, g.width - 14, "down")
+    floors = []
+    for _ in range(4):
+        v._tap_floor()
+        floors.append(v.floor)
+    assert floors == [2, 0, 1, 2] and len(text_ja.BTN_FLOOR) == 3
+    v.panel.open_empty(2, g.width - 3, None, False)
+    g.works.clear()
+    g._rooms_changed()
+    assert [k for a, k in v.panel._all_builds() if a == "build"] == ["rest"] and not any(a == "decor" for a, _ in v.panel._all_builds())
+    assert g.sky_bare() and v.font.text_width(text_ja.BAR_SKY_CHAIRS) <= v.lay.msg_area[2]
+    g.goal = len(goals.GOALS)
+    v._close_panels()
+    v.floor = 0
+    v.goal_guide()                                                              # 下の帯をタップ: 天空の外気浴のカードへ
+    assert v.floor == 2 and v.panel.empty[0] == 2 and v.panel.genre == "rest"
+    assert v.panel._start_place("rest") and v.panel.ghost()[4]
+    p = v.panel.place
+    g.build("rest", 2, p["x"], p["side"], p["w"], p["d"])
+    assert not g.sky_bare()

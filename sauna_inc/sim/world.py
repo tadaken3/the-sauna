@@ -207,7 +207,10 @@ class World:
                 fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
         gate = next((f for f in self.by_id.values() if f.side == "full"), None)  # 更衣室（名物の部屋は "hall"）
         for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
-            if gate is None or fac.floor > 0 or fac is gate:
+            if fac.floor == fa.SKY:  # 天空: 床のあるところだけ
+                fac.bounds = (min(f.x for f in self.by_id.values() if f.floor == fa.SKY and f.kind == "sky") * c.CELL + 2
+                              if any(f.kind == "sky" for f in self.by_id.values()) else 0, None)
+            elif gate is None or fac.floor > 0 or fac is gate:
                 fac.bounds = (0, None)
             elif fac.x < gate.x:
                 fac.bounds = (0, gate.x * c.CELL - c.SPRITE - 1)
