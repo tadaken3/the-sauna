@@ -255,15 +255,26 @@ class Game:
         kinds = [k for k in fa.BUILDABLE if fa.landmark(k) and self.landmark_open(k) and k not in built]
         return min(kinds, key=fa.second, default=None)
 
-    def landmark_goal(self):
+    def landmarks(self):
+        """このステージの名物ぜんぶ（1 つめ → 二つめ）。建てたものも、まだ建てられないものも。"""
+        return sorted((k for k in fa.BUILDABLE if fa.landmark(k) == self.location), key=fa.second)
+
+    def landmark_goal(self, kind=None):
         """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
 
+        kind を渡すと、その名物のこと（建てたあとは built か work だけ。二つめは第 2 章の前でも、chapter と first を足して返す）。
         条件: rating ★（一度届けば、下がっても済み）/ floor2 2 階（2 階に建てるものだけ）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
         """
-        kind = self.next_landmark()
+        asked, kind = kind, kind or self.next_landmark()
         if kind is None:
             return None
         rows = []
+        if asked and any(r["kind"] == kind for r in self.rooms):  # 名物のタブから、建てたものを見る
+            done = kind in self.kinds
+            return kind, [("built" if done else "work", 0, 1, done)]
+        if not self.landmark_open(kind):  # 二つめを、第 2 章の前に見る
+            first = self.landmarks()[0]
+            rows += [("chapter", 0, 1, False), ("first", 0, 1, any(r["kind"] == first for r in self.rooms))]
         if kind in const.UNLOCK_RATING:
             rows.append(("rating", int(self.rating * 10) / 10, const.UNLOCK_RATING[kind], self.is_unlocked(kind)))
         if fa.hall_floor(kind):

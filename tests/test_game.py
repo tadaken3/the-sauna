@@ -4590,24 +4590,33 @@ def test_landmark_goal_shows_what_is_missing(monkeypatch):
         opened = []
         font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
         panel = Panel(g, Layout(256), font, lambda *a: None)
-        panel.on_landmark = lambda back: opened.append(back) or True
+        panel.on_landmark = lambda back, k: opened.append((back, k)) or True
         panel.open_empty(0, 5, None, False)
         assert "star" in panel.genres()
         panel.set_genre("star")
-        assert panel._cards() == [("build", kind)]
+        second = g.landmarks()[1]
+        assert panel._cards() == [("build", kind), ("build", second)]  # 二つめも、はじめから見える
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place is None            # 足りないうちは、目標の画面だけ
+        assert opened == [(True, kind)] and panel.place is None    # 足りないうちは、目標の画面だけ
         g.funds = 10 ** 9
         while g.extend():
             pass
         g.unlocked.append(kind)
         assert g.rating < 4.0 and all(r[3] for r in g.landmark_goal()[1])
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
+        assert opened == [(True, kind)] and panel.place["kind"] == kind  # そろったら、建てる枠が出る
         assert g.build(kind, 0, panel.place["x"], panel.place["side"]) is not None
         assert g.landmark_goal() is None
         panel.open_empty(0, 5, None, False)
-        assert "star" not in panel.genres()                        # 建てたら、タブは消える
+        assert "star" in panel.genres()                            # 建てたあとも、いつでも見られる
+        panel.set_genre("star")
+        for card in panel._cards():                                # 建てたものと、第 2 章の前の二つめ: 目標の画面だけ
+            panel._tap_card(card)
+            assert panel.place is None and opened[-1] == (True, card[1])
+        assert g.landmark_goal(kind) == (kind, [("built", 0, 1, True)])
+        rows = g.landmark_goal(second)[1]
+        assert [r[0] for r in rows[:2]] == ["chapter", "first"] and not rows[0][3] and rows[1][3] and len(rows) <= 6
+        assert not g.buildable(second)
         for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
@@ -5044,6 +5053,12 @@ def test_second_landmark_goal_and_texts(monkeypatch):
         for f in (0, 1):
             panel.open_empty(f, 5, None, False)
             assert ("build", kind) in panel._all_builds() if f == floor else ("build", kind) not in panel._all_builds()
+            panel.set_genre("star")
+            assert ("build", kind) in panel._cards()
+            panel._tap_card(("build", kind))                       # どの階で見ていても、建てる階へ移って枠を出す
+            assert panel.place["kind"] == kind and panel.empty[0] == floor
+            panel.place = None
+            panel.set_genre("all")
         for line in text_ja.LANDMARK_NOTES[kind]:
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):

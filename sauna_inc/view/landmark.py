@@ -70,17 +70,21 @@ def draw(rect, goal, font):
     kind, rows = goal
     im = _pictures.get(kind)
     px, py = x * S + 12, y * S + 38
-    text(x + 6, y + 5, t.LANDMARK_TITLE.format(name=t.FACILITIES[kind][0]), c.YELLOW)
+    own = rows[0][0] in ("built", "work")  # もう建てた
+    text(x + 6, y + 5, (t.LANDMARK_TITLE_BUILT if own else t.LANDMARK_TITLE).format(name=t.FACILITIES[kind][0]), c.YELLOW)
     if im:
         pyxel.blt(px, py, im, 0, 0, W, H)
     pyxel.rectb(px - 1, py - 1, W + 2, H + 2, isov.C["gold"])
     rx = x + 6 + W // S + 6
     for i, line in enumerate(t.LANDMARK_NOTES[kind]):
         text(rx, y + 18 + i * 10, line, c.WHITE)
-    top, step = (52, 10) if len(rows) < 4 else (47, 9)  # 条件が 4 つあるときは、つめて並べる
+    top, step = {4: (47, 9), 5: (46, 8), 6: (46, 7)}.get(len(rows), (52, 10))  # 条件が多いときは、つめて並べる
+    if own:
+        text(rx, y + top + 6, t.LANDMARK_ROWS[rows[0][0]], c.LIME if rows[0][3] else c.YELLOW)
+        return
     text(rx, y + top, t.LANDMARK_NEEDS, c.LBLUE)
     for i, (key, now, need, ok) in enumerate(rows):
-        ry = y + top + 11 + i * step
+        ry = y + top + (11 if len(rows) < 5 else 9) + i * step
         cx, cy = rx * S, ry * S + 2
         if ok:
             pyxel.line(cx, cy + 6, cx + 4, cy + 10, c.LIME)

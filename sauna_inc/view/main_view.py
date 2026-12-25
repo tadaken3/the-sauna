@@ -184,6 +184,7 @@ class MainView:
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
         self.panel.on_landmark = self.open_landmark
+        self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
         self.bar_chapter = False       # 下の帯に、いま第 2 章の知らせが出ているか
         self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
@@ -521,9 +522,9 @@ class MainView:
             cx = cell[0] if cell else self.game.width_of(self.floor) // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
-    def open_landmark(self, back=False):
-        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。"""
-        goal = self.game.landmark_goal()
+    def open_landmark(self, back=False, kind=None):
+        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。kind: どの名物か（なければ、次のもの）。"""
+        goal = self.game.landmark_goal(kind)
         if goal is None or self.tutorial is not None:
             return False
         landmark.picture(goal[0], self.small)

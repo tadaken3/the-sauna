@@ -119,6 +119,7 @@ ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
 # 名物設備の目標の画面（view/landmark.py）
 LANDMARK_TITLE = "目標: 名物『{name}』"
+LANDMARK_TITLE_BUILT = "名物『{name}』"
 LANDMARK_NOTES = {
     "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
     "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
@@ -128,8 +129,9 @@ LANDMARK_NOTES = {
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
-LANDMARK_ROWS = {"rating": "口コミ ★{v}", "floor2": "2階を建てる", "extend": "増築を最後まで", "funds": "資金 {v}"}
-LANDMARK_NOW = {"rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
+LANDMARK_ROWS = {"built": "建っている", "work": "工事中", "chapter": "第2章に入る", "first": "1つめの名物",
+                 "rating": "口コミ ★{v}", "floor2": "2階を建てる", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_NOW = {"chapter": "まだ", "first": "まだ", "rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
 BAR_LANDMARK = "次は名物『{name}』"
@@ -436,6 +438,7 @@ def set_stage(rooftop):
     ZONE_HINT["open"] = "屋上へ" if rooftop else "浴場の手前（屋外）へ"
 
 MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
+CARD_CHAPTER = "第2章で"  # 二つめの名物のカード
 CARD_LOCKED = "★{v}で解放"
 MSG_LOCKED = "★{v}になると建てられる"
 MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
