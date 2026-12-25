@@ -226,7 +226,7 @@ class World:
             elif gate is None or (fac.floor > 0 and not self.wings) or fac is gate:
                 fac.bounds = (0, None)
             elif fac.x < gate.x:
-                left = c.ZONES["down"][0] * c.CELL if fac.floor > 0 else 0  # 湯の棟の行列は、広間の通り道の手前まで
+                left = c.ZONES["down"][0] * c.CELL if fac.floor > 0 else 0  # 西館の行列は、広間の通り道の手前まで
                 fac.bounds = (left, gate.x * c.CELL - c.SPRITE - 1)
             else:
                 fac.bounds = ((gate.x + gate.w) * c.CELL + 1, None)

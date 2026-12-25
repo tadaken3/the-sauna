@@ -5135,7 +5135,7 @@ def test_wings_customers_turn_at_the_hall():
         now = {}
         for cu in g.customers:
             x, y = cu.x + const.SPRITE / 2, cu.y + const.SPRITE - 1
-            now[id(cu)] = (x, y, 0) if cu.floor == 0 else (y, x, 1)  # サウナの棟から数えた、足もとの場所
+            now[id(cu)] = (x, y, 0) if cu.floor == 0 else (y, x, 1)  # 東館から数えた、足もとの場所
             if id(cu) in was:
                 a, b, f = was[id(cu)]
                 assert abs(now[id(cu)][0] - a) + abs(now[id(cu)][1] - b) <= const.WALK_SPEED * 1.5

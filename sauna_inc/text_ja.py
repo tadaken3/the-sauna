@@ -403,7 +403,7 @@ THOUGHTS.update({f"kid_{k}_{i}": s for k, lines in _KID_JOKES.items() for i, s i
 # --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
 BAR_RANK = "{business} 人気{rank}位"
 BTN_FLOOR = ("1F", "2F", "天空")
-BTN_WING = ("サウナ", "湯")  # 2 つの棟がある店: いま触っている棟（押すと、もう片方へ）
+BTN_WING = ("東館", "西館")  # 2 つの棟がある店: いま触っている棟（押すと、もう片方へ）
 BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階を増築 5,000万円 もう一度タップで決定"
 MSG_FLOOR_BUILT = "2階ができた！"

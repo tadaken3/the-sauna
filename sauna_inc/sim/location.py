@@ -42,7 +42,7 @@ STAGES = {
                      spots=(("river", "down", 0, 3), ("forest", "up", 13, None)), start=16, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=26, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
-    # 試作: ∧ の字の大型スパ（設計書 7-207）。2 つの棟は「階」として持つ（0 = サウナの棟、1 = 湯の棟）。どちらも列は広間の奥の角から
+    # 試作: ∧ の字の大型スパ（設計書 7-207）。2 つの棟は「階」として持つ（0 = 東館、1 = 西館）。どちらも列は広間の奥の角から
     # 数え、はじめの HALL 列は 2 つの棟が重なる広間。trial: 開発用のビルドでだけえらべる。数字は地方都市から借りた仮のもの
     "wings": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 8, "full", 2, 8),
                          ("wash", 0, 10, "up", 2, 3), ("sauna", 0, 12, "up", 4, 3), ("water", 0, 16, "up", 2, 3), ("rest", 0, 11, "down", 4, 3),
@@ -66,7 +66,7 @@ HALL = c.GRID_H  # 2 つの棟がある店の、角の広間の 1 辺（マス�
 def hall_ok(floor, x, side):
     """2 つの棟がある店で、その列に物を置けるか。広間のマスは両方の棟から数えられるので、置ける棟を片方に決めておく。
 
-    広間の奥の壁ぎわは、右半分（受付の側）がサウナの棟、左の壁ぎわの手前が湯の棟。手前の角はサウナの棟。残りは通り道。
+    広間の奥の壁ぎわは、右半分（受付の側）が東館、左の壁ぎわの手前が西館。手前の角は東館。残りは通り道。
     """
     if x >= HALL:
         return True
@@ -76,7 +76,7 @@ def hall_ok(floor, x, side):
 
 
 def wing_at(x, y):
-    """サウナの棟から数えた床の点（マス）が、どちらの棟のものか。"""
+    """東館から数えた床の点（マス）が、どちらの棟のものか。"""
     if 0 <= x < HALL and 0 <= y < HALL:
         return int(y >= c.ZONES["down"][0] and x < c.ZONES["down"][0])
     return int(y > x)
