@@ -60,7 +60,7 @@ def lounger(o, x, y, who=None):
 
 
 def tokyo():
-    """都心: 夜景のインフィニティ水風呂。屋上の手前のふちまで水が張り、外へこぼれ落ちる。"""
+    """都心: 天空の水風呂。屋上の手前のふちまで水が張り、外へこぼれ落ちる。"""
     rnd = random.Random(4)
     o = isov.Iso(W, ox=188, oy=62)
     isov.background(o, "tokyo", H, False, None)
@@ -133,7 +133,7 @@ def tokyo():
         if pose == "bath":
             pyxel.ellib(sx - 9, sy - 5, 19, 7, C["water3"])
         isov.person(sx, sy, who, pose, mood=mood, face=-1 if pose == "bath" else 1)
-    sign(78, 12, "夜景のインフィニティ水風呂")
+    sign(66, 12, "天空の水風呂")
     sign(*o.p(15.3, 6.0, 4), "16℃", "water3", "noren0")
     save("tokyo")
 
