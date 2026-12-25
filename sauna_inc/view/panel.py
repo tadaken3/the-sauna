@@ -142,10 +142,10 @@ class Panel:
             front = next((r for r in g.rooms if r["kind"] == "reception" and r["floor"] == 0), None)
             if front:
                 cx, want = front["x"] + front["w"] + 0.5, room_side(front)
-        cx = g.width // 2 if cx is None else cx
+        cx = g.width_of(floor) // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):
-            for x in range(g.width - w + 1):
+            for x in range(g.width_of(floor) - w + 1):
                 if g.can_decorate(floor, x, side, kind[6:]) if decor else g.can_build_at(kind, floor, x, side, w, d):
                     score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
                     if not decor and not g.can_place(kind, floor, x, side, w, d):
@@ -168,7 +168,7 @@ class Panel:
         def free(col):
             if any(d["floor"] == floor and d["side"] == side and d["x"] == col for d in g.decor):
                 return False  # 飾りのある列は、空きではない
-            return 0 <= col < g.width and not any(
+            return 0 <= col < g.width_of(floor) and not any(
                 r["floor"] == floor and r["x"] <= col < r["x"] + r["w"] and r["y"] <= y < r["y"] + r["d"]
                 for r in g.rooms)
         left = right = p["x"]
@@ -198,9 +198,9 @@ class Panel:
         if self._fixed(p):  # 名物の部屋は動かせない
             return
         side = side or p["side"]
-        x = max(0, min(g.width - p["w"], cx - grab))
+        x = max(0, min(g.width_of(self.empty[0]) - p["w"], cx - grab))
         for dx in (0, -1, 1, -2, 2):
-            nx = max(0, min(g.width - p["w"], x + dx))
+            nx = max(0, min(g.width_of(self.empty[0]) - p["w"], x + dx))
             if self._can(p, nx, side):
                 x = nx
                 break
@@ -216,7 +216,7 @@ class Panel:
         if step > 0 and not self._can(p, w=nw) and self._can(p, p["x"] - 1, w=nw):
             p["x"] -= 1  # 右がふさがっていたら左へ広げる
         p["w"] = nw
-        p["x"] = max(0, min(self.game.width - p["w"], p["x"]))
+        p["x"] = max(0, min(self.game.width_of(self.empty[0]) - p["w"], p["x"]))
         self.armed = None
 
     def _fit(self):

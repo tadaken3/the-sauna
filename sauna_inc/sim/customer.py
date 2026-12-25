@@ -92,7 +92,7 @@ def _judge_route(route, kinds, inner=()):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0, wings=False):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0, wings=None):
         self.ctype = ctype
         self.counter = None  # 入った部屋を数える先（game.year_stats["rooms"]）
         self.profile = c.CUSTOMER[ctype]
@@ -100,7 +100,7 @@ class Customer:
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
         self.stairs_x = stairs_x    # 廊下の右端の階段（ステージの建物の幅で決まる）
         self.turn = None if wings else stairs_x  # 階を移る所（2 つの棟の店は、広間の角。world.path）
-        self.wings = wings
+        self.wings = wings          # 2 つの棟の店: 館ごとの、廊下のはしの x
         self.closet = None          # 服をあずけた更衣室の棟（2 つの棟の店）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
@@ -234,7 +234,7 @@ class Customer:
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
-        point = self.facility.wait_point(position, self.lane_y, self.stairs_x, leaving=self.changed)
+        point = self.facility.wait_point(position, self.lane_y, self.wings[self.facility.floor] if self.wings else self.stairs_x, leaving=self.changed)
         self._go(None, point, self.facility.floor)
 
     def enter(self, fac, spot):

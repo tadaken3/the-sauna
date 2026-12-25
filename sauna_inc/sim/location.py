@@ -47,7 +47,7 @@ STAGES = {
     "wings": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 8, "full", 2, 8),
                          ("wash", 0, 10, "up", 2, 3), ("sauna", 0, 12, "up", 4, 3), ("water", 0, 16, "up", 2, 3), ("rest", 0, 11, "down", 4, 3),
                          ("locker", 1, 8, "full", 2, 8), ("wash", 1, 10, "up", 3, 3), ("bath", 1, 13, "up", 5, 3), ("rest", 1, 14, "down", 3, 3)),
-                  wings=True, trial=True, scene="city", start=20, rent=300_000, rent_cell=7_500, wage=1_100, price=1.15, width=24, extend=5_000_000,
+                  wings=True, trial=True, scene="city", start=20, rent=300_000, rent_cell=7_500, wage=1_100, price=1.15, width=24, extend=2_500_000, extend_step=4,  # 増築は館ごとに 1 回ずつ
                   mix=(1.2, 1.2, 1.2, 1.2), season=(1.0, 1.0, 1.0, 1.0),
                   channels=dict(walk=0.3, word=0.3, sns=0.2, regular=0.2),
                   staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),

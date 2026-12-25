@@ -5170,7 +5170,8 @@ def test_wings_building_rules():
     assert not g.can_place("decor", 1, 2, "up", 1, 3) and g.can_place("decor", 1, 6, "up", 1, 3)
     assert not g.can_place("rest", 1, 5, "up", 2, 3) and g.can_place("rest", 1, 10, "down", 2, 3)
     assert g.build("shop", 1, 5, "up", 3, 3) and g.gate_of(1) == (8, 10)
-    assert g.extend() and g.extend()
+    assert g.extend(1) and not g.extend(1) and (g.width_of(0), g.width_of(1)) == (20, 24)  # 増築は館ごとに 1 回ずつ
+    assert not g.can_place("sauna", 0, 20, "up", 3, 3) and g.can_place("sauna", 1, 20, "up", 3, 3)
     assert g.build("restaurant", 1, 8, "down") and g.gate_of(1)[0] > 8 and g.gate_of(0) == (8, 10)
     assert g._valid_rooms()
 
@@ -5206,6 +5207,22 @@ def test_wings_view_taps_and_drags():
     v.pan(b[0] - a[0], b[1] - a[1])
     assert v.floor == 1 and v.panel.empty[0] == 1 and v.panel.ghost()[4]
     assert v.game.build("rest", 1, p["x"], p["side"], p["w"], p["d"])
+    assert g.extend(1) and g.width_of(0) == 20
+    old = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(old).west_width == 24
+    del old["west_width"]
+    old["lot_width"] = 24
+    assert Game.from_dict(old).west_width == 24                                 # はじめの試作のセーブ: 2 つの館が同じ幅
     # 試作のステージは、開発用のビルドの「えらぶ画面」にだけ出る
     assert "wings" not in loc.ORDER
     assert selectv.Select(256, font, 100).pages == 1 and "wings" in selectv.Select(256, font, 100, trials=True).stages
+
+
+def test_extension_can_be_finished_with_taps():
+    """増築の札（画面のはしに寄せて出る）を押すだけで、どのステージも最後まで増築できる。"""
+    import os
+    import subprocess
+    import sys
+    tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_extend.py")
+    done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]

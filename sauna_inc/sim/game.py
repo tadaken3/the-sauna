@@ -35,6 +35,7 @@ class Game:
         self.has_2f = bool(loc.STAGES.get(location, {}).get("wings"))  # 2 つの棟の店は、もう片方の棟を「2 階」として持つ
         stage = loc.STAGES.get(location, {})  # 開業時の幅はステージごと（start。なければ const.START_WIDTH）
         self.lot_width = min(stage.get("start", const.START_WIDTH), stage.get("width", const.START_WIDTH))
+        self.west_width = self.lot_width      # 2 つの棟の店: 西館の幅（lot_width は東館）
         self.buzz = const.START_BUZZ          # SNS の話題
         self.regulars = loc.STAGES.get(location, {}).get("regulars", const.START_REGULARS)  # 常連
         self.month_served = 0    # 今月に帰った客（常連の計算用）
@@ -194,7 +195,7 @@ class Game:
         """月の家賃 = 基本（ロビー・廊下。建物の幅に比例）＋ 部屋のマス数 × マスあたり。広げるほど高くなる。"""
         # 更衣室は建物を横切るが、家賃はほかの部屋と同じ奥行きで数える（通路ぶんは基本の家賃に入っている）
         cells = sum(r["w"] * min(r["d"], const.ROOM_D) for r in self.rooms)
-        base = self.stage["rent"] * self.width / self.stage["width"]
+        base = self.stage["rent"] * self.rent_width / self.stage["width"]
         return round((round(base / 1000) * 1000 + self.stage["rent_cell"] * cells) * self.prices())
 
     @property
@@ -205,6 +206,15 @@ class Game:
     def width(self):
         """建物のいまの幅（マス）。増築で広がる。"""
         return self.lot_width
+
+    def width_of(self, floor):
+        """その階の幅。2 つの棟の店は、館ごとに増築するので、ちがうことがある。"""
+        return self.west_width if self.wings and floor == 1 else self.lot_width
+
+    @property
+    def rent_width(self):
+        """家賃や内装の費用を数えるときの幅（2 つの棟の店は、平均）。"""
+        return (self.lot_width + self.west_width) / 2 if self.wings else self.lot_width
 
     @property
     def hall(self):
@@ -218,7 +228,7 @@ class Game:
     @property
     def full_width(self):
         """名物の部屋もふくめた、敷地の幅（マス）。画面で見せる範囲。"""
-        return self.width + max((r["w"] for r in self.rooms if fa.zone(r["kind"]) == "hall"), default=0)
+        return max(self.width, self.width_of(1)) + max((r["w"] for r in self.rooms if fa.zone(r["kind"]) == "hall"), default=0)
 
     @property
     def unlock_rating(self):
@@ -263,21 +273,27 @@ class Game:
         rows.append(("funds", self.funds, cost, self.funds >= cost))
         return kind, rows
 
-    def extend_cost(self):
-        """右へ EXTEND_STEP マス増築する費用。もう広げられなければ None。"""
-        step = min(const.EXTEND_STEP, self.stage["width"] - self.lot_width)
-        return None if step <= 0 else self.stage["extend"] * step
+    def extend_step(self, floor=0):
+        """つぎの増築で広がるマス（列）。もう広げられなければ 0。floor: 2 つの棟の店は、どちらの館か。"""
+        return max(0, min(self.stage.get("extend_step", const.EXTEND_STEP), self.stage["width"] - self.width_of(floor)))
 
-    def extend(self):
-        """建物を右へ増築する。"""
-        cost = self.extend_cost()
+    def extend_cost(self, floor=0):
+        """建物を外がわへ増築する費用。もう広げられなければ None。"""
+        return self.stage["extend"] * self.extend_step(floor) or None
+
+    def extend(self, floor=0):
+        """建物を外がわ（右。西館は左）へ増築する。"""
+        cost = self.extend_cost(floor)
         if cost is None or self.funds < cost:
             return False
         self.funds -= cost
-        before = self.lot_width
-        self.lot_width = min(self.stage["width"], self.lot_width + const.EXTEND_STEP)
+        before, after = self.width_of(floor), self.width_of(floor) + self.extend_step(floor)
+        if self.wings and floor == 1:
+            self.west_width = after
+        else:
+            self.lot_width = after
         self._rooms_changed()
-        self._emit(("extended", before, 0, self.lot_width))  # 画面の演出用（広がったところが光る）
+        self._emit(("extended", before, floor, after))  # 画面の演出用（広がったところが光る）
         return True
 
     def channels(self):
@@ -1477,7 +1493,7 @@ class Game:
             return False
         if not (min_w <= w <= max_w and min_d <= d <= max_d):
             return False
-        limit = self.width + (w if kind != "decor" and fa.zone(kind) == "hall" else 0)  # 名物の部屋は建物の右どなり
+        limit = self.width_of(floor) + (w if kind != "decor" and fa.zone(kind) == "hall" else 0)  # 名物の部屋は建物の右どなり
         if x < 0 or x + w > limit or not 0 <= floor < (fa.SKY + 1 if kind == "sky" and self.has_2f else self.floors):
             return False
         if kind != "decor":
@@ -1543,7 +1559,7 @@ class Game:
     # --- 見た目のこだわり（テーマ・外観・飾り）----------------------------
     def theme_cost(self, theme):
         spec = const.THEMES[theme]
-        return spec["cost"] + spec["per_col"] * self.width if theme != self.theme else None
+        return spec["cost"] + round(spec["per_col"] * self.rent_width) if theme != self.theme else None
 
     def set_theme(self, theme):
         cost = self.theme_cost(theme) if theme in const.THEMES else None
@@ -1780,7 +1796,7 @@ class Game:
         """建てられる場所 (x, side) を左から探す（自動プレイ・テスト用）。なければ None。"""
         dw, dd = fa.default_size(kind)
         for sd in ((side,) if side else ("up", "down")):
-            for x in range(self.width):
+            for x in range(self.width_of(floor)):
                 if self.can_place(kind, floor, x, sd, w or dw, d or dd):
                     return x, sd
         for sd in ((side,) if side else ("up", "down")):  # ロビーがいっぱいなら、更衣室と浴場を右へずらして足す
@@ -1828,7 +1844,7 @@ class Game:
     def _can_shift(self, x, n, floor=0):
         """列 x から右を n 列ずらせるか（建物の右はしに n 列の空きがある）。"""
         rooms, decor = self._shifted(x, floor)
-        return max([r["x"] + r["w"] for r in rooms] + [d["x"] + 1 for d in decor] + [x]) + n <= self.width
+        return max([r["x"] + r["w"] for r in rooms] + [d["x"] + 1 for d in decor] + [x]) + n <= self.width_of(floor)
 
     def _shift(self, x, n, floor=0):
         rooms, decor = self._shifted(x, floor)
@@ -2531,7 +2547,8 @@ class Game:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
                             self.skill_mix(), self.world.inner_kinds(),
-                            self.sameshi_draw(ctype), self.wings)
+                            self.sameshi_draw(ctype),
+                            (loc.stairs_x(self.width), loc.stairs_x(self.west_width)) if self.wings else None)
         customer.counter = self.year_stats["rooms"]
         if not inspector:  # 新規かリピーターか（割合どおりになるように、ためて決める）
             self._repeat_acc += self.repeat_share()
@@ -2760,7 +2777,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("preopen", "buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
                  "brand", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
+                 "lot_width", "west_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
@@ -2889,7 +2906,7 @@ class Game:
                 if set(d) != {"kind", "floor", "x", "side"} or d["kind"] not in const.DECOR or d["side"] not in const.ZONES:
                     return False
                 key = (d["floor"], d["x"], d["side"])
-                if key in seen or type(d["x"]) is not int or not 0 <= d["x"] < self.width:
+                if key in seen or type(d["x"]) is not int or not 0 <= d["x"] < self.width_of(d["floor"]):
                     return False
                 seen.add(key)
                 y = self.place_y(d["side"], const.ROOM_D)
@@ -2981,6 +2998,10 @@ class Game:
             return None
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
+        if "west_width" not in data:  # 館ごとに増築できる前のセーブ（ほかのステージでは使わない）
+            game.west_width = game.lot_width
+        if not 0 < game.west_width <= game.stage["width"]:
+            return None
         if not 0 < game.lot_width <= game.stage["width"]:
             return None
         if game.clean_name(game.shop_name) != game.shop_name:

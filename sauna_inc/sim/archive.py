@@ -34,6 +34,7 @@ def entry(game, closed=False):
         "bankrupt": bool(game.bankrupt),
         "rooms": [{k: r[k] for k in ROOM_KEYS} for r in game.rooms],
         "lot_width": game.lot_width,
+        "west_width": game.west_width,
         "has_2f": game.has_2f,
         "zones": 1,  # ロビー → 更衣室 → 浴場 の間取り（この印がない記録は、姿を描かない）
         "title": titles.title(game),
@@ -68,6 +69,7 @@ def rebuild(item):
         game.rooms = [dict(r) for r in item["rooms"]]
         game.next_id = max((r["id"] for r in game.rooms), default=0) + 1
         game.lot_width = int(item["lot_width"])
+        game.west_width = int(item.get("west_width", game.lot_width))
         game.has_2f = bool(item["has_2f"])
         game.brand.update({k: int(v) for k, v in item["brand"].items() if k in game.brand})
         game.shop_name = str(item.get("shop_name", ""))

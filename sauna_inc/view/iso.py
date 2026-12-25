@@ -756,8 +756,8 @@ def draw_shop(isos, game, floor, font, look=None, clear=None):
     shadow = background(isos[0], game.location, c.SCREEN_H)
     if clear is not None:
         pyxel.cls(clear)
-    w = game.width + 0.6
-    for iso in isos:  # 地面の影
+    for f, iso in enumerate(isos):  # 地面の影
+        w = game.width_of(f) + 0.6
         corners = (iso.p(-0.6, -0.6), iso.p(w, -0.6), iso.p(w, GD + 0.6), iso.p(-0.6, GD + 0.6))
         iso.quad(*[(x, y + 5) for x, y in corners], C[shadow])
     n, p = loc.HALL, isos[0].p  # 2 つの棟のあいだの中庭（石だたみ。背景の道や空が、谷間に見えないように）
@@ -814,7 +814,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None, part=None):
         shadow = background(iso, game.location, c.SCREEN_H, winter, pier_lake(iso, game) if clear is None else None)
         if clear is not None:
             pyxel.cls(clear)
-    p, GW = iso.p, game.width
+    p, GW = iso.p, game.width_of(floor)
     if floor == fa.SKY:
         return _sky_floor(iso, game, font, shadow)
     # 地面の影と土台
@@ -938,7 +938,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None, part=None):
 
 def _things(iso, game, floor, font, yard, winter, yx, hall, shadow):
     """部屋・飾り・地形の立っているもの（奥から順）と、庭のふち、右どなりの名物の部屋。"""
-    cy1, GW = c.ZONES["down"][0], game.width
+    cy1, GW = c.ZONES["down"][0], game.width_of(floor)
     rooms = [r for r in game.rooms if r["floor"] == floor and r is not hall]
     decor = [d for d in getattr(game, "decor", ()) if d["floor"] == floor]
     spots = game.spots() if floor == 0 else []
@@ -2102,8 +2102,8 @@ def _tent_back(iso, x0, y0, x1):
     pyxel.pset(cx + 2, cy - 18, C["stone2"])
 
 
-def draw_extension(iso, x0, step, text, font):
-    """建物の右どなりの、増築できる区画: 点線の枠と札。"""
+def draw_extension(iso, x0, step, text, font, floor=0):
+    """建物の外がわの、増築できる区画: 点線の枠と札。"""
     col = C["gold"] if (pyxel.frame_count // 20) % 2 else C["cap"]
     corners = [iso.p(x0, 0), iso.p(x0 + step, 0), iso.p(x0 + step, GD), iso.p(x0, GD)]
     for k in range(4):
@@ -2113,10 +2113,10 @@ def draw_extension(iso, x0, step, text, font):
             pyxel.line(round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n),
                        round(ax + (bx - ax) * (i + 1) / n), round(ay + (by - ay) * (i + 1) / n), col)
     sx, sy = iso.p(x0 + step / 2, GD / 2)
-    label(_draw_extension_sign, sx, sy, text, font, col)
+    label(_draw_extension_sign, sx, sy, text, font, col, floor)
 
 
-def _draw_extension_sign(sx, sy, text, font, col):
+def _draw_extension_sign(sx, sy, text, font, col, floor=0):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy - 6, tw + 6, 12, C["line"])
     pyxel.rectb(sx - tw // 2 - 3, sy - 6, tw + 6, 12, col)
@@ -2131,7 +2131,7 @@ def draw_zone_hint(iso, game, floor, kind, ignore=None):
     pyxel.dither(0.5)
     for side, (top, bottom) in c.ZONES.items():
         x = game.width - fa.default_size("sky")[0] if floor == fa.SKY else 0
-        while x < game.width:
+        while x < game.width_of(floor):
             if game.wings and not loc.hall_ok(floor, x, side):  # 広間の通り道と、もう片方の棟のもの
                 x += 1
                 continue
@@ -2140,7 +2140,7 @@ def draw_zone_hint(iso, game, floor, kind, ignore=None):
                 x += 1
                 continue
             x0 = x
-            while x < game.width and not game.zone_ok(kind, floor, x, side, 1, ignore) \
+            while x < game.width_of(floor) and not game.zone_ok(kind, floor, x, side, 1, ignore) \
                     and not any(sd == side and a <= x < b for sd, a, b in tall):
                 x += 1
             iso.floor(x0, top, x, bottom, C["line"], 1)

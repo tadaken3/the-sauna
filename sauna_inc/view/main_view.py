@@ -207,7 +207,7 @@ class MainView:
     def tap(self, px, py):
         """タップを処理する（実際の画面の座標）。最初からやり直すときだけ "restart" を返す。"""
         lay = self.lay
-        hx, hy = px, py
+        raw = hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
@@ -327,7 +327,10 @@ class MainView:
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
             self._touch_wing(hx, hy)
-        if hit(lay.btn_speed, px, py):
+        sign = next((f for f, rect in self.extend_signs if hit(rect, *raw)), None)  # 札は絵の上に出ているので、札が先
+        if sign is not None and self.tutorial is None:
+            self._tap_extend(sign)
+        elif hit(lay.btn_speed, px, py):
             if self.game.preopen:  # 開店前: このボタンで開店する
                 self.game.open_shop()
                 self.flash(t.MSG_OPENED)
@@ -361,7 +364,7 @@ class MainView:
               and self._pick_customer(hx, hy)):
             self.selected = None  # 廊下では、近くをタップしただけでもえらぶ
         elif self._on_extension(hx, hy):
-            self._tap_extend()
+            self._tap_extend(self.floor if self.game.wings else 0)
         else:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
@@ -369,6 +372,7 @@ class MainView:
 
     # --- 投影と、見えている階（2 つの棟がある店は、両方の棟が同時に見える）---------
     def _project(self):
+        self.extend_signs = []        # 増築の札 [(階, 画面の範囲)]。描いたときに控える
         self.isos = isov.projections(self.screen_w, self.game)
         for iso in self.isos:
             iso.animated = True
@@ -417,21 +421,22 @@ class MainView:
     def _on_extension(self, hx, hy):
         """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
         g = self.game
-        if (self.floor != 0 and not g.wings) or self.panel.place or g.extend_cost() is None:
+        if (self.floor != 0 and not g.wings) or self.panel.place or g.extend_cost(self.floor if g.wings else 0) is None:
             return False
         if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
             return False
         px, py = self.iso.unplan(hx, hy)
         cx, cy = px / c.CELL, py / c.CELL
-        return g.width <= cx < g.width + c.EXTEND_STEP and 0 <= cy < c.GRID_H
+        return g.width_of(self.floor) <= cx < g.width_of(self.floor) + g.extend_step(self.floor) and 0 <= cy < c.GRID_H
 
-    def _tap_extend(self):
+    def _tap_extend(self, floor=0):
         g = self.game
-        cost = g.extend_cost()
+        cost = g.extend_cost(floor)
         self._close_panels()
         if g.funds < cost:
             self.flash(t.MSG_NO_FUNDS)
-        elif self._confirmed("extend", t.MSG_EXTEND_CONFIRM.format(n=c.EXTEND_STEP, cost=t.yen(cost))) and g.extend():
+        elif self._confirmed(f"extend{floor}", (t.MSG_EXTEND_WING if g.wings else t.MSG_EXTEND_CONFIRM).format(
+                wing=t.BTN_WING[min(floor, 1)], n=g.extend_step(floor), cost=t.yen(cost))) and g.extend(floor):
             self.flash(t.MSG_EXTENDED)
 
     def _confirmed(self, name, prompt):
@@ -462,7 +467,7 @@ class MainView:
             self._close_panels()
             self.floor = (self.floor + 1) % g.floors
             if g.wings:  # もう片方の棟を、画面のまん中へ
-                self.center = self.iso.plan((loc.HALL + g.width) / 2 * c.CELL, c.GRID_H / 2 * c.CELL)
+                self.center = self.iso.plan((loc.HALL + g.width_of(self.floor)) / 2 * c.CELL, c.GRID_H / 2 * c.CELL)
             if self.floor == fa.SKY:
                 self._show_sky()
         elif g.funds < c.SECOND_FLOOR_COST:
@@ -503,7 +508,7 @@ class MainView:
             mid = self.to_world(w / 2, top + h / 2)
             self._touch_wing(*mid)
             cell = self._cell_at(*mid)
-            cx = cell[0] if cell else self.game.width // 2
+            cx = cell[0] if cell else self.game.width_of(self.floor) // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
     def open_landmark(self, back=False):
@@ -677,6 +682,8 @@ class MainView:
                 self.flash(t.MSG_SKY_OPEN if self.game.sky_bare() else t.MSG_LANDMARK_BUILT.format(name=t.FACILITIES[amount][0]), 240, "good")
             elif kind == "extended":  # 建物を右へ広げた: 広がった列を光らせて、紙ふぶき
                 area = (x * c.CELL, 0, amount * c.CELL, c.GRID_H * c.CELL)
+                if self.game.wings:
+                    self.floor = y  # どちらの館か
                 self.glow = {"area": area, "floor": self.floor, "left": GLOW_FRAMES}
                 self._bring_into_view(area)  # 広がったところが画面の外なら、見えるところへ
                 self._burst_at(area, 36)
@@ -843,10 +850,12 @@ class MainView:
             self._share()
         self._draw_scene()
         isov.LABELS = []  # このフレームの札（増築・金額）。拡大のあとで等倍に描く
-        if (self.floor == 0 or self.game.wings) and not self.panel.place and self.game.extend_cost() is not None:
-            for iso in self.isos:
-                isov.draw_extension(iso, self.game.width, c.EXTEND_STEP,
-                                    t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
+        self.extend_signs = []
+        for f in (self._shown_floors() if not self.panel.place else ()):
+            cost = self.game.extend_cost(f) if f == 0 or self.game.wings else None
+            if cost is not None:
+                isov.draw_extension(self.iso_at(f), self.game.width_of(f), self.game.extend_step(f),
+                                    t.EXTEND_SIGN.format(cost=t.yen(cost)), self.small, f)
         self._draw_steam()
         self._draw_guests()
         self._draw_scenery()
@@ -876,10 +885,16 @@ class MainView:
             sx, sy = self.to_screen(x, y)
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
-                sx = max(half, min(self.screen_w - half, sx))
+                right = self.screen_w
+                if self.zoom_buttons and self.tutorial is None:  # 右はしのボタンの下に、もぐらないように
+                    right = min(self._passport_button()[0], self._zoom_buttons()["in"][0]) * c.UI_SCALE - 4
+                sx = max(half, min(right - half, sx))
                 sy = max(c.HUD_H * c.UI_SCALE + 10, min(c.BAR_Y * c.UI_SCALE - 10, sy))
             placed.append([fn, round(sx), round(sy), args])
         for fn, sx, sy, args in _arrange_labels(placed):
+            if fn is isov._draw_extension_sign:  # 札そのものを押しても増築できるように、出した場所を控える
+                x, y, w, h = _label_rect(fn, sx, sy, args)
+                self.extend_signs.append((args[3], (x - 4, y - 8, w + 8, h + 16)))  # 指で押せるように、少し広く
             fn(sx, sy, *args)
         self._draw_zoom_buttons()
         self._draw_banner()
@@ -917,10 +932,10 @@ class MainView:
         """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
         if self.game.wings:  # 2 つの棟は、はじめから両方の端まで見せる
             cols = None
-        iso, gw = self.isos[0], min(self.game.full_width, cols or self.game.full_width)
-        left, right = (iso.p(0, isov.GD) if len(self.isos) == 1 else self.isos[1].p(gw, 0))[0] - 10, iso.p(gw, 0)[0] + 10
+        iso, gw = self.isos[0], min(self.game.width if self.game.wings else self.game.full_width, cols or self.game.full_width)
+        left, right = (iso.p(0, isov.GD) if len(self.isos) == 1 else self.isos[1].p(self.game.west_width, 0))[0] - 10, iso.p(gw, 0)[0] + 10
         roof = 24 if self.game.facade == "sento" else 0  # 銭湯の破風の上の看板
-        top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(gw, isov.GD)[1] + 8
+        top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(max(gw, self.game.west_width) if self.game.wings else gw, isov.GD)[1] + 8
         return left, top, right, bottom
 
     def _view_area(self):
@@ -1092,7 +1107,7 @@ class MainView:
         if room is None or cell is None:
             return
         side = "full" if m["side"] == "full" else (self._zone_of(cell[1]) or m["side"])  # 更衣室は左右にだけ動く
-        m["x"] = max(0, min(g.width - room["w"], cell[0] - room["w"] // 2))
+        m["x"] = max(0, min(g.width_of(room["floor"]) - room["w"], cell[0] - room["w"] // 2))
         m["side"] = side
         m["ok"] = g.can_move(m["id"], m["x"], side)
 
@@ -1448,7 +1463,7 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, None if g.wings else self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
+        key = (rooms, g.has_2f, g.location, (g.lot_width, g.west_width) if g.wings else self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi), g.finale, tuple(g.works),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
@@ -1592,7 +1607,7 @@ class MainView:
         cx, cy = int(px // c.CELL), int(py // c.CELL)
         if self.floor == fa.SKY and cx < self.game.width - fa.default_size("sky")[0]:
             return None  # 天空: 左がわは、下の屋上が見えているだけ
-        if 0 <= cx < (self.game.full_width if self.game.hall_on(self.floor) else self.game.width) and 0 <= cy < c.GRID_H:
+        if 0 <= cx < (self.game.full_width if self.game.hall_on(self.floor) else self.game.width_of(self.floor)) and 0 <= cy < c.GRID_H:
             return cx, cy  # 名物の部屋がある階は、右どなりまで
         return None
 

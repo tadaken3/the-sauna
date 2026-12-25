@@ -409,6 +409,7 @@ MSG_FLOOR_CONFIRM = "2階を増築 5,000万円 もう一度タップで決定"
 MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
 MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度タップで決定"
+MSG_EXTEND_WING = "{wing}を{n}マス増築 {cost} もう一度タップで決定"
 MSG_EXTENDED = "建物を広げた！"
 
 
