@@ -27,6 +27,7 @@ RIVALS = {
         dict(key="tabijitaku", scores=(15, 17, 13, 5, 9, 10, 15, 12, 13, 12), grow="cold"), # 宿の小さなサウナ。湧き水の水風呂
     ),
 }
+RIVALS["wings"] = RIVALS["city"]  # 試作のステージ（location.TRIALS）は、地方都市のライバルを借りる
 ACTIONS = ("renew", "event", "branch", "poach")
 ACTION_CHANCE = 0.12        # 毎月、どれかのライバルが動く確率
 RENEW_GAIN = 2              # 設備を新しくすると、その観点が上がる

@@ -21,24 +21,25 @@ CARD_W, CARD_H, CARD_GAP = 80, 78, 4
 class Select:
     PER_PAGE = 3  # 1 ページのカードの数。ステージが増えたら ◀ ▶ でめくる
 
-    def __init__(self, screen_w, font, best_rank, cleared=(), owned=None):
+    def __init__(self, screen_w, font, best_rank, cleared=(), owned=None, trials=False):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.best_rank = best_rank
         self.cleared = list(cleared)  # 受賞したことのあるステージ
         self.owned = device.owned_packs() if owned is None else frozenset(owned)  # 買った追加パック
+        self.stages = loc.ORDER + (loc.TRIALS if trials else ())  # trials: 試作のステージも出す（開発用のビルド）
         self.chosen = loc.ORDER[0]
         self.hard = False  # ハードモードで開く（そのステージで受賞してから、えらべる）
         self.page = 0
 
     @property
     def pages(self):
-        return (len(loc.ORDER) + self.PER_PAGE - 1) // self.PER_PAGE
+        return (len(self.stages) + self.PER_PAGE - 1) // self.PER_PAGE
 
     def _shown(self):
         """このページのステージ（カードの順）。"""
-        return loc.ORDER[self.page * self.PER_PAGE:(self.page + 1) * self.PER_PAGE]
+        return self.stages[self.page * self.PER_PAGE:(self.page + 1) * self.PER_PAGE]
 
     def _card(self, i):
         return self.ox + 6 + i * (CARD_W + CARD_GAP), 20, CARD_W, CARD_H

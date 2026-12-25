@@ -156,7 +156,7 @@ class App:
         cleared = self.meta["cleared"]
         if plat.is_dev():  # 開発用のビルド（TestFlight）: どのステージも最初から選べる（記録は書きかえない）
             cleared = list(location.ORDER)
-        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], cleared)
+        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], cleared, trials=plat.is_dev())
 
     def _play(self, game, new=False):
         self.game = game

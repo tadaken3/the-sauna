@@ -5099,3 +5099,90 @@ def test_sky_floor_button_and_goal(monkeypatch):
     p = v.panel.place
     g.build("rest", 2, p["x"], p["side"], p["w"], p["d"])
     assert not g.sky_bare()
+
+
+def test_wings_customers_turn_at_the_hall():
+    """∧ の字の試作（7-207）: 客は広間の角で曲がって棟を移る。飛ばない。着替えは、服をあずけた棟にもどって。"""
+    g = Game(3, "wings")
+    assert g.wings and g.floors == 2 and [r["floor"] for r in g.rooms if r["kind"] == "locker"] == [0, 1]
+    g.funds = 10 ** 9
+    was, hops, closets = {}, set(), 0
+    for _ in range(const.TICKS_PER_MONTH * 6):
+        g.step()
+        now = {}
+        for cu in g.customers:
+            x, y = cu.x + const.SPRITE / 2, cu.y + const.SPRITE - 1
+            now[id(cu)] = (x, y, 0) if cu.floor == 0 else (y, x, 1)  # サウナの棟から数えた、足もとの場所
+            if id(cu) in was:
+                a, b, f = was[id(cu)]
+                assert abs(now[id(cu)][0] - a) + abs(now[id(cu)][1] - b) <= const.WALK_SPEED * 1.5
+                hops |= {(f, cu.floor)} if f != cu.floor else set()
+            if cu.facility is not None and cu.facility.group == "locker" and cu.changed and cu.closet is not None:
+                assert cu.facility.floor == cu.closet
+                closets += 1
+        was = now
+    assert hops == {(0, 1), (1, 0)} and closets
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again is not None and again.wings and again.world.wings
+    bad = g.to_dict()
+    bad = json.loads(json.dumps(bad))
+    bad["rooms"] = [r for r in bad["rooms"] if not (r["kind"] == "locker" and r["floor"] == 1)]
+    assert Game.from_dict(bad) is None                                          # 更衣室は棟ごとに 1 つ
+
+
+def test_wings_building_rules():
+    """広間のマスは、片方の棟からだけ使える。ロビーに足すと、その棟の更衣室だけが右へずれる。"""
+    g = Game(3, "wings")
+    g.funds = 10 ** 9
+    owners = {}
+    for floor in (0, 1):
+        for side, (top, bottom) in const.ZONES.items():
+            for x in range(loc.HALL):
+                if loc.hall_ok(floor, x, side):
+                    for y in range(top, bottom):
+                        spot = (x, y) if floor == 0 else (y, x)
+                        assert spot not in owners and loc.wing_at(spot[0] + 0.5, spot[1] + 0.5) == floor
+                        owners[spot] = floor
+    assert not g.can_place("shop", 1, 2, "up", 3, 3) and not g.can_place("shop", 0, 2, "down", 3, 3)
+    assert not g.can_place("decor", 1, 2, "up", 1, 3) and g.can_place("decor", 1, 6, "up", 1, 3)
+    assert not g.can_place("rest", 1, 5, "up", 2, 3) and g.can_place("rest", 1, 10, "down", 2, 3)
+    assert g.build("shop", 1, 5, "up", 3, 3) and g.gate_of(1) == (8, 10)
+    assert g.extend() and g.extend()
+    assert g.build("restaurant", 1, 8, "down") and g.gate_of(1)[0] > 8 and g.gate_of(0) == (8, 10)
+    assert g._valid_rooms()
+
+
+def test_wings_view_taps_and_drags():
+    """両方の棟が同時に見えて、触ったほうの棟の部屋がえらばれる。建てる枠は、棟から棟へ引っぱれる。"""
+    from view import select as selectv
+    from view.main_view import MainView
+    from view.gfx import UIFont
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    g = Game(3, "wings")
+    g.goal, g.funds = len(goals.GOALS), 10 ** 9
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    for r in g.rooms:
+        v._close_panels()
+        v.selected = None
+        x, y = (r["x"] + r["w"] / 2) * const.CELL, (r["y"] + 1.5) * const.CELL
+        v.tap(*v.to_screen(*v.iso_at(r["floor"]).plan(x, y)))
+        assert v.selected == r["id"] and v.floor == r["floor"]
+        assert v.iso_at(r["floor"]).unplan(*v.iso_at(r["floor"]).plan(x, y)) == pytest.approx((x, y), abs=1)
+    v._close_panels()
+    v.floor = 0
+    v.open_build()
+    v.floor, v.panel.empty = 0, (0,) + tuple(v.panel.empty[1:])
+    assert v.panel._start_place("rest")
+    p = v.panel.place
+    a = v.to_screen(*v.isos[0].plan((p["x"] + 0.5) * const.CELL, 65))
+    b = v.to_screen(*v.isos[1].plan(11.5 * const.CELL, 65))
+    v.panel.rect = lambda: (0, 0, 0, 0)                                         # 枠の上にパネルが重ならないようにして、指だけを見る
+    assert v.can_pan(*a) and v.drag_mode == "ghost"
+    v.pan(b[0] - a[0], b[1] - a[1])
+    assert v.floor == 1 and v.panel.empty[0] == 1 and v.panel.ghost()[4]
+    assert v.game.build("rest", 1, p["x"], p["side"], p["w"], p["d"])
+    # 試作のステージは、開発用のビルドの「えらぶ画面」にだけ出る
+    assert "wings" not in loc.ORDER
+    assert selectv.Select(256, font, 100).pages == 1 and "wings" in selectv.Select(256, font, 100, trials=True).stages

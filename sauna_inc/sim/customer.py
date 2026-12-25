@@ -92,13 +92,16 @@ def _judge_route(route, kinds, inner=()):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0, wings=False):
         self.ctype = ctype
         self.counter = None  # 入った部屋を数える先（game.year_stats["rooms"]）
         self.profile = c.CUSTOMER[ctype]
         self.skill = rng.choices((0, 1, 2), skill_weights)[0]
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
         self.stairs_x = stairs_x    # 廊下の右端の階段（ステージの建物の幅で決まる）
+        self.turn = None if wings else stairs_x  # 階を移る所（2 つの棟の店は、広間の角。world.path）
+        self.wings = wings
+        self.closet = None          # 服をあずけた更衣室の棟（2 つの棟の店）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
@@ -187,7 +190,7 @@ class Customer:
     def _go(self, to_fac, dest, floor):
         """dest へ向かう。to_fac は入る部屋（廊下なら None）、floor は目的地の階。"""
         from_floor = self.floor if self.lot is None else self.lot.floor
-        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor, self.stairs_x)
+        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor, self.turn)
         self.lot = to_fac
 
     # --- 次の行き先を決める -------------------------------------------
@@ -200,7 +203,10 @@ class Customer:
         elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
             score = lambda f: f.quality * water_quality(game, f, self.skill)  # noqa: E731
         where = None
-        if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
+        if self.wings:  # 帰りは、服をあずけた棟の更衣室で着替える
+            if self.kind == "locker" and self.changed and self.closet is not None:
+                where = lambda f: f.floor == self.closet  # noqa: E731
+        elif fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
             where = lambda f: (f.floor > 0) == upstairs  # noqa: E731
         if self.kind in ("water", "rest") and self.came is not None:  # 同じ種類がいくつもあれば、近いほうが良く見える
@@ -216,7 +222,7 @@ class Customer:
 
     def _flow(self, fac):
         """直前の部屋から fac までの動線の良さ（world.flow）。"""
-        return w.flow(self.came, fac, self.stairs_x)
+        return w.flow(self.came, fac, self.turn)
 
     def _request(self):
         fac = self.facility
@@ -335,6 +341,7 @@ class Customer:
             game.pay(price * c.GROUP, self.x, self.y, "sameshi" if dish else "meal", price)
         elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
             self.changed = not self.changed
+            self.closet = fac.floor
         elif fac.group == "wash":  # 体を洗う
             self.washed = True
         elif fac.group == "shop":  # 棚のグッズ（か限定品）を 1 つ買う。何もなければ見るだけ

@@ -403,6 +403,7 @@ THOUGHTS.update({f"kid_{k}_{i}": s for k, lines in _KID_JOKES.items() for i, s i
 # --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
 BAR_RANK = "{business} 人気{rank}位"
 BTN_FLOOR = ("1F", "2F", "天空")
+BTN_WING = ("サウナ", "湯")  # 2 つの棟がある店: いま触っている棟（押すと、もう片方へ）
 BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階を増築 5,000万円 もう一度タップで決定"
 MSG_FLOOR_BUILT = "2階ができた！"
@@ -622,6 +623,7 @@ LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
     "tokyo": ("都心", "通りすがりが多い", "狭いビル・外気浴は屋上"),
     "city": ("地方都市", "街の銭湯を継ぐ", "地元の常連が頼り"),
     "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
+    "wings": ("大型スパ試作", "2つの棟と広間", "お金の釣り合いは仮"),  # 開発用のビルドだけ（location.TRIALS）
 }
 SELECT_TITLE = "どこに店をひらく？"
 SELECT_RENT = "家賃 {rent}/月"

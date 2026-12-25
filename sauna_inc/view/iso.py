@@ -38,6 +38,8 @@ class Iso:
         self.live = []  # 動くものの置き場所の控え（draw_building が書き、live が毎フレーム読む）
         self.animated = False  # live を毎フレーム呼ぶ画面か（お店の画面）。False なら、熱波師は止まった絵で描く（思い出など）
 
+    flip = False  # 左右を入れかえた投影か
+
     # --- 座標 ---------------------------------------------------------
     def p(self, x, y, z=0):
         return round(self.ox + (x - y) * self.tw), round(self.oy + (x + y) * self.th - z)
@@ -104,6 +106,24 @@ class Iso:
             self.floor(x0, y0, x1, y0 + width, C["line"], z)   # 奥の壁ぎわ
             self.floor(x0, y0, x0 + width, y1, C["line"], z)   # 左の壁ぎわ
             pyxel.dither(1.0)
+
+
+class MirrorIso(Iso):
+    """左右を入れかえた投影（∧ の字の店の、左の棟）。廊下が左下へのびる。部屋の絵は、そのまま使える。"""
+    flip = True
+
+    def p(self, x, y, z=0):
+        return round(self.ox - (x - y) * self.tw), round(self.oy + (x + y) * self.th - z)
+
+    def unplan(self, sx, sy):
+        return super().unplan(2 * self.ox - sx, sy)
+
+
+def projections(screen_w, game):
+    """その店の投影（階の順）。2 つの棟がある店は [右の棟, 左の棟]（広間の奥の角が、画面のまん中の上）、ほかは 1 つ。"""
+    if not game.wings:
+        return [Iso(screen_w, gw=game.full_width)]
+    return [cls(screen_w, ox=screen_w // 2, gw=game.full_width) for cls in (Iso, MirrorIso)]
 
 
 # =========================================================================
@@ -729,11 +749,48 @@ def _wall_color(kind):
     return _THEME.get("wall2", "wall2"), _THEME.get("wall1", "wall1")
 
 
-def draw_building(iso, game, floor, font, look=None, clear=None):
+def draw_shop(isos, game, floor, font, look=None, clear=None):
+    """店ぜんぶを描く（isos は projections）。2 つの棟がある店は両方の棟、ほかは floor の階。"""
+    if len(isos) == 1:
+        return draw_building(isos[0], game, floor, font, look, clear)
+    shadow = background(isos[0], game.location, c.SCREEN_H)
+    if clear is not None:
+        pyxel.cls(clear)
+    w = game.width + 0.6
+    for iso in isos:  # 地面の影
+        corners = (iso.p(-0.6, -0.6), iso.p(w, -0.6), iso.p(w, GD + 0.6), iso.p(-0.6, GD + 0.6))
+        iso.quad(*[(x, y + 5) for x, y in corners], C[shadow])
+    n, p = loc.HALL, isos[0].p  # 2 つの棟のあいだの中庭（石だたみ。背景の道や空が、谷間に見えないように）
+    isos[0].floor(n, n, n * 2, n * 2, C["stone2"])
+    for i in range(n, n * 2 + 1):
+        pyxel.line(*p(i, n), *p(i, n * 2), C["stone1"])
+        pyxel.line(*p(n, i), *p(n * 2, i), C["stone1"])
+    for part in ("base", "rooms"):  # 棟どうしが重なる広間で、床があとから部屋をかくさないように、段ごとに両方
+        for f in (1, 0):
+            draw_building(isos[f], game, f, font, look, clear, part)
+
+
+def _hall_floor(iso):
+    """2 つの棟がある店の、角の広間の床（両方の棟の通り道がまじわるので、ぜんぶ板張り）。iso は右の棟。"""
+    n, p = loc.HALL, iso.p
+    iso.floor(0, 0, n, n, T("floor1"))
+    for i in range(1, n * 2):
+        pyxel.line(*p(i / 2, 0), *p(i / 2, n), T("floor0"))
+    for floor in (0, 1):  # 空いているマスの目印
+        for side, (top, bottom) in c.ZONES.items():
+            for x in range(n):
+                if loc.hall_ok(floor, x, side):
+                    for y in range(top, bottom):
+                        pyxel.pset(*(p(x + 0.5, y + 0.5) if floor == 0 else p(y + 0.5, x + 0.5)), T("wall1"))
+
+
+def draw_building(iso, game, floor, font, look=None, clear=None, part=None):
     """背景・建物・部屋（動かないもの）を描く。look: ためしに見る (テーマ, 外観)。
-    clear に色の番号を渡すと、背景は描かずにその色でぬる（メイン画面が背景を別に描いて重ねる）。"""
+    clear に色の番号を渡すと、背景は描かずにその色でぬる（メイン画面が背景を別に描いて重ねる）。
+    part: 2 つの棟がある店（draw_shop）で、この段だけを描く。base 床と壁 / rooms 部屋。"""
     theme, facade = look or (getattr(game, "theme", "standard"), getattr(game, "facade", "standard"))
-    iso.live = []
+    if part != "rooms":
+        iso.live = []
     _THEME.clear()
     _THEME.update(THEMES.get(theme, {}))
     # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭）。2 階は手前がぜんぶベランダ。
@@ -742,28 +799,36 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     yx = game.gate[1] if floor == 0 else 0
     if roof and floor == 0:
         yx = game.width
+    x_front = 0  # 手前のふちの始まり
+    if part:
+        yx, x_front = game.gate_of(floor)[1], loc.HALL
     deck = roof and floor > 0
     wall_h = 8 if deck else WALL_H
     scene = loc.STAGES[game.location].get("scene", game.location)
-    yard = "forest" if game.stage.get("outdoor") and floor == 0 else ("garden" if scene == "city" and floor == 0 else "terrace")
+    yard = "forest" if game.stage.get("outdoor") and floor == 0 else ("garden" if scene == "city" and (floor == 0 or part) else "terrace")
     winter = yard == "forest" and game.season == 3
-    shadow = background(iso, game.location, c.SCREEN_H, winter, pier_lake(iso, game) if clear is None else None)
-    if clear is not None:
-        pyxel.cls(clear)
+    if part == "rooms":
+        return _things(iso, game, floor, font, yard, winter, yx, None, None)
+    shadow = None
+    if part is None:
+        shadow = background(iso, game.location, c.SCREEN_H, winter, pier_lake(iso, game) if clear is None else None)
+        if clear is not None:
+            pyxel.cls(clear)
     p, GW = iso.p, game.width
     if floor == fa.SKY:
         return _sky_floor(iso, game, font, shadow)
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
     night = scene == "tokyo"  # 夜の街: 店の明かりが地面にもれる
-    if night:
+    if night and part is None:
         for grow, col in ((2.6, "lit0"), (1.4, "lit1")):  # べた塗りの 2 段（網点だと、拡大したときにざらつく）
             g2 = [p(-grow, -grow), p(GW + grow, -grow), p(GW + grow, GD + grow), p(-grow, GD + grow)]
             iso.quad(*[(x, y + 5) for x, y in g2], C[col])
-    iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
+    if part is None:
+        iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
     cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
     side0, side1 = {"forest": ("deck0", "deck1"), "garden": ("stone0", "stone1"), "terrace": ("metal1", "metal2")}[yard]
-    iso.quad(p(0, GD), p(yx, GD), p(yx, GD, -6), p(0, GD, -6), C["wall0"])
+    iso.quad(p(x_front, GD), p(yx, GD), p(yx, GD, -6), p(x_front, GD, -6), C["wall0"])
     iso.quad(p(yx, GD), p(GW, GD), p(GW, GD, -6), p(yx, GD, -6), C[side0])  # 屋外の列の土台の断面
     iso.quad(p(GW, cy1), p(GW, GD), p(GW, GD, -6), p(GW, cy1, -6), C[side1])
     iso.quad(p(GW, 0), p(GW, cy1), p(GW, cy1, -6), p(GW, 0, -6), C["wall1"])
@@ -773,7 +838,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     spots = game.spots() if floor == 0 else []
     for spot in spots:
         _spot_ground(iso, spot, winter)
-    bx = game.gate[0] if floor == 0 else 0  # ここから右は浴場の通路
+    bx = game.gate_of(floor)[0] if floor == 0 or part else 0  # ここから右は浴場の通路
     iso.floor(0, cy0, bx, cy1, T("floor1"))
     for i in range(1, bx * 2):
         pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), T("floor0"))
@@ -787,10 +852,12 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     taken = {(cx, cy) for r in rooms for cx in range(r["x"], r["x"] + r["w"]) for cy in range(r["y"], r["y"] + r["d"])}
     decor = [d for d in getattr(game, "decor", ()) if d["floor"] == floor]
     taken |= {(d["x"], cy) for d in decor for cy in range(*c.ZONES[d["side"]])}
+    if part and floor == 0:
+        _hall_floor(iso)
     for side in ("up", "down"):  # 空いているマスに目印（ここに建てられる）
         for cy in range(*c.ZONES[side]):
             for cx in range(GW):
-                if (cx, cy) not in taken:
+                if (cx, cy) not in taken and (not part or cx >= loc.HALL):
                     if any(sd == side and x0 <= cx < x1 for _, sd, x0, x1 in spots):
                         continue  # 地形（ボイラー室・川・森）: 建てられない
                     if deck or (side == "down" and cx >= yx):
@@ -803,7 +870,10 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         _roof_back(iso, GW)
     iso.wall_y(0, 0, GW, wall_h, C["conc2"] if deck else T("wall2"))
     wall_end = 0 if deck else (cy1 if yx == 0 else GD)  # 屋外の列には壁がない（2 階のベランダ・屋上）
-    iso.wall_x(0, 0, wall_end, wall_h, T("wall1"))
+    if part:  # 右の棟の左の壁は、左の棟の奥の壁と同じもの（そちらで描いてある）
+        wall_end = GD if floor == 0 else 0
+    else:
+        iso.wall_x(0, 0, wall_end, wall_h, T("wall1"))
     if theme == "cabin":  # 丸太の段
         for z in range(5, wall_h, 5):
             pyxel.line(*p(0, 0, z), *p(GW, 0, z), C["log0"])
@@ -855,14 +925,23 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         iso.box(x0, y0, GW, y1, 0, 20, C["conc2"], C["conc1"], C["conc0"], C["steel0"])
         iso.quad(p(x0 + 0.35, y1, 0), p(x0 + 0.95, y1, 0), p(x0 + 0.95, y1, 14), p(x0 + 0.35, y1, 14), C["glow"])
         pyxel.line(*p(x0 + 0.65, y1, 0), *p(x0 + 0.65, y1, 14), C["fire1"])
-    elif game.has_2f:  # 階段（廊下の右端）
+    elif game.has_2f and part is None:  # 階段（廊下の右端）
         sx = loc.stairs_x(game.width)
         # 右どなりに名物の部屋があるときは、入口をふさがないように、廊下の奥がわに寄せる
         near = c.CORRIDOR_Y + (c.CORRIDOR_H // 2 if hall is not None else c.CORRIDOR_H - 2)
         for k in range(4):
             iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, near, 0,
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
+    if part is None:
+        _things(iso, game, floor, font, yard, winter, yx, hall, shadow)
 
+
+def _things(iso, game, floor, font, yard, winter, yx, hall, shadow):
+    """部屋・飾り・地形の立っているもの（奥から順）と、庭のふち、右どなりの名物の部屋。"""
+    cy1, GW = c.ZONES["down"][0], game.width
+    rooms = [r for r in game.rooms if r["floor"] == floor and r is not hall]
+    decor = [d for d in getattr(game, "decor", ()) if d["floor"] == floor]
+    spots = game.spots() if floor == 0 else []
     things = [(r["x"] + r["y"], r["x"], 0, r) for r in rooms] + \
              [(d["x"] + c.ZONES[d["side"]][0], d["x"], 1, d) for d in decor] + \
              [(sp[2] + c.ZONES[sp[1]][0], sp[2], 2, sp) for sp in spots if sp[0] != "river"]
@@ -2053,6 +2132,9 @@ def draw_zone_hint(iso, game, floor, kind, ignore=None):
     for side, (top, bottom) in c.ZONES.items():
         x = game.width - fa.default_size("sky")[0] if floor == fa.SKY else 0
         while x < game.width:
+            if game.wings and not loc.hall_ok(floor, x, side):  # 広間の通り道と、もう片方の棟のもの
+                x += 1
+                continue
             # ボイラー室・森は、見れば建てられないとわかる（暗くすると、平たくつぶれて見える）
             if game.zone_ok(kind, floor, x, side, 1, ignore) or any(sd == side and x0 <= x < x1 for sd, x0, x1 in tall):
                 x += 1
@@ -2681,13 +2763,19 @@ def customer_wear(game, cu):
     if not getattr(cu, "changed", True):
         return None
     x, y = feet(cu)
+    if game.wings and x < game.gate_of(cu.floor)[0] * c.CELL:  # 2 つの棟の店: 着替えたあとは、館内着で広間を渡る
+        return _wear_colors(game)
     for fac in game.world.facilities:
         if fac.group in WEAR_ROOMS and fac.floor == cu.floor:
             x0, y0, x1, y1 = room_rect(fac)
             if x0 <= x <= x1 and y0 <= y <= y1:
-                fg, bg = c.LOGO_COLORS[game.brand["color"]]
-                return (C[WEAR_COLORS[bg]], C[bg]) if bg in WEAR_COLORS else (C[bg], C[fg])
+                return _wear_colors(game)
     return None
+
+
+def _wear_colors(game):
+    fg, bg = c.LOGO_COLORS[game.brand["color"]]
+    return (C[WEAR_COLORS[bg]], C[bg]) if bg in WEAR_COLORS else (C[bg], C[fg])
 
 
 def shopping_bag(sx, sy, game, item):

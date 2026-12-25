@@ -42,6 +42,15 @@ STAGES = {
                      spots=(("river", "down", 0, 3), ("forest", "up", 13, None)), start=16, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=26, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
+    # 試作: ∧ の字の大型スパ（設計書 7-207）。2 つの棟は「階」として持つ（0 = サウナの棟、1 = 湯の棟）。どちらも列は広間の奥の角から
+    # 数え、はじめの HALL 列は 2 つの棟が重なる広間。trial: 開発用のビルドでだけえらべる。数字は地方都市から借りた仮のもの
+    "wings": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 8, "full", 2, 8),
+                         ("wash", 0, 10, "up", 2, 3), ("sauna", 0, 12, "up", 4, 3), ("water", 0, 16, "up", 2, 3), ("rest", 0, 11, "down", 4, 3),
+                         ("locker", 1, 8, "full", 2, 8), ("wash", 1, 10, "up", 3, 3), ("bath", 1, 13, "up", 5, 3), ("rest", 1, 14, "down", 3, 3)),
+                  wings=True, trial=True, scene="city", start=20, rent=300_000, rent_cell=7_500, wage=1_100, price=1.15, width=24, extend=5_000_000,
+                  mix=(1.2, 1.2, 1.2, 1.2), season=(1.0, 1.0, 1.0, 1.0),
+                  channels=dict(walk=0.3, word=0.3, sns=0.2, regular=0.2),
+                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
 }
 # 追加パック: パックの id → 商品 id（App Store Connect の非消耗型の課金アイテム）。
 # ステージのデータはアプリの中に入れて配り、買った人だけ解放する（遊びの中身をあとからダウンロードしない）
@@ -49,7 +58,28 @@ STAGES = {
 # 追加ステージの景色は、専用の描き方ができるまで scene で既存のステージの描き方を借りられる（scene="mountain" など）
 PACKS = {}
 
-ORDER = tuple(STAGES)
+ORDER = tuple(k for k, s in STAGES.items() if not s.get("trial"))
+TRIALS = tuple(k for k, s in STAGES.items() if s.get("trial"))  # 試作のステージ（開発用のビルドの、えらぶ画面にだけ出す）
+HALL = c.GRID_H  # 2 つの棟がある店の、角の広間の 1 辺（マス）
+
+
+def hall_ok(floor, x, side):
+    """2 つの棟がある店で、その列に物を置けるか。広間のマスは両方の棟から数えられるので、置ける棟を片方に決めておく。
+
+    広間の奥の壁ぎわは、右半分（受付の側）がサウナの棟、左の壁ぎわの手前が湯の棟。手前の角はサウナの棟。残りは通り道。
+    """
+    if x >= HALL:
+        return True
+    if side == "up":
+        return floor == 0 or x >= c.ZONES["down"][0]
+    return floor == 0 and x >= c.ZONES["down"][0]
+
+
+def wing_at(x, y):
+    """サウナの棟から数えた床の点（マス）が、どちらの棟のものか。"""
+    if 0 <= x < HALL and 0 <= y < HALL:
+        return int(y >= c.ZONES["down"][0] and x < c.ZONES["down"][0])
+    return int(y > x)
 
 
 def mix(stage):
@@ -67,6 +97,8 @@ def lock_reason(stage, cleared, owned=()):
     cleared: 受賞したことのあるステージ。owned: 買ったパックの id。
     本編は 東京 → 地方都市 → 山あい の順。最初のステージはいつでもえらべる。
     """
+    if stage in TRIALS:
+        return None
     pack = pack_of(stage)
     if pack is not None:
         return None if pack in owned else "purchase"

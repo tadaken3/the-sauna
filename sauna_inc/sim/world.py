@@ -131,11 +131,19 @@ class Facility:
         return None
 
 
+def turn_x(lane_y):
+    """広間の角で、もう片方の棟へ曲がる x（客の絵の左上）。足もとの列と行が同じになる点。"""
+    return lane_y + c.SPRITE - 1 - c.SPRITE / 2
+
+
 def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
     """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。
 
     階がちがうときは廊下の右端の階段を通る。("floor", 階) は「ここで階を移る」の印。
+    stairs_x が None なら 2 つの棟の店: 広間の角で曲がる。曲がる点は、どちらの棟から数えても同じ場所（足もとの列 = 行）。
     """
+    if stairs_x is None:
+        stairs_x = turn_x(lane_y)
     pts = []
     if from_fac is not None:
         pts += [from_fac.inside_door, (from_fac.door_x, lane_y)]
@@ -149,7 +157,10 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
 
 def walk_cells(from_fac, to_fac, stairs_x):
     """部屋の出入口から次の部屋の出入口まで、廊下を歩く距離（マス）。階がちがえば右端の階段を回る。"""
-    if from_fac.floor == to_fac.floor:
+    if stairs_x is None and from_fac.floor != to_fac.floor:  # 2 つの棟: 広間の角を曲がるだけ
+        turn = turn_x(c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) / 2)
+        px = abs(from_fac.door_x - turn) + abs(to_fac.door_x - turn)
+    elif from_fac.floor == to_fac.floor:
         px = abs(from_fac.door_x - to_fac.door_x)
     else:
         px = abs(from_fac.door_x - stairs_x) + abs(to_fac.door_x - stairs_x) + c.FLOW_STAIRS * c.CELL
@@ -176,9 +187,10 @@ class _Door:
 
 
 class World:
-    def __init__(self, rooms, outdoor=False, rooftop=False, river=None):
+    def __init__(self, rooms, outdoor=False, rooftop=False, river=None, wings=False):
         self.outdoor = outdoor
         self.rooftop = rooftop  # ビルの中の店: 屋外は屋上（2 階）だけ
+        self.wings = wings      # 2 つの棟がある店（階 = 棟。更衣室は棟ごとに 1 つ）
         self.river = river      # 川の (左, 右) の列。庭の水風呂は、この上にあるときだけ川の水風呂
         self.item_bonus = {}  # 小物による質の上乗せ（game が書きかえる。施設と共有）
         self.by_id = {}
@@ -205,15 +217,17 @@ class World:
             fac.outdoor = self.outdoor and fac.floor == 0 and fac.open
             if fac.outdoor and fac.kind == "water" and self.river is not None:
                 fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
-        gate = next((f for f in self.by_id.values() if f.side == "full"), None)  # 更衣室（名物の部屋は "hall"）
+        gates = {f.floor: f for f in self.by_id.values() if f.side == "full"}  # 更衣室（名物の部屋は "hall"）
         for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
+            gate = gates.get(fac.floor if self.wings else 0)
             if fac.floor == fa.SKY:  # 天空: 床のあるところだけ
                 fac.bounds = (min(f.x for f in self.by_id.values() if f.floor == fa.SKY and f.kind == "sky") * c.CELL + 2
                               if any(f.kind == "sky" for f in self.by_id.values()) else 0, None)
-            elif gate is None or fac.floor > 0 or fac is gate:
+            elif gate is None or (fac.floor > 0 and not self.wings) or fac is gate:
                 fac.bounds = (0, None)
             elif fac.x < gate.x:
-                fac.bounds = (0, gate.x * c.CELL - c.SPRITE - 1)
+                left = c.ZONES["down"][0] * c.CELL if fac.floor > 0 else 0  # 湯の棟の行列は、広間の通り道の手前まで
+                fac.bounds = (left, gate.x * c.CELL - c.SPRITE - 1)
             else:
                 fac.bounds = ((gate.x + gate.w) * c.CELL + 1, None)
         return removed
@@ -232,7 +246,9 @@ class World:
         return None
 
     def inner_kinds(self):
-        """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。"""
+        """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。2 つの棟の店は、館内着で広間のどこへでも。"""
+        if self.wings:
+            return {f.group for f in self.by_id.values() if fa.zone(f.kind) == "front" and not f.building}
         return {f.group for f in self.by_id.values() if f.floor > 0 and not f.building
                 and (fa.zone(f.kind) == "front" or f.group == "restaurant")}
 

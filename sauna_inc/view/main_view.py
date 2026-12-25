@@ -12,6 +12,7 @@ import const as c
 import text_ja as t
 from sim import facilities as fa
 from sim import goals, judging
+from sim import location as loc
 from view import gfx as ui
 from view import iso as isov
 from view import landmark
@@ -159,11 +160,10 @@ class MainView:
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
-        self.iso = isov.Iso(screen_w, gw=game.full_width)
-        self.iso.animated = True
+        self._project()
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
-        self.floor = 0            # 表示している階
+        self.floor = 0            # 表示している階（2 つの棟がある店では、いま触っている棟。絵には両方出る）
         self.selected = None      # えらんだ部屋の id
         self.speed_index = 0
         self.message = None       # 画面に一時的に出す知らせ
@@ -323,6 +323,7 @@ class MainView:
             return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
+            self._touch_wing(hx, hy)
         if hit(lay.btn_speed, px, py):
             if self.game.preopen:  # 開店前: このボタンで開店する
                 self.game.open_shop()
@@ -363,6 +364,40 @@ class MainView:
             self._tap_floor_cell(hx, hy)
         return None
 
+    # --- 投影と、見えている階（2 つの棟がある店は、両方の棟が同時に見える）---------
+    def _project(self):
+        self.isos = isov.projections(self.screen_w, self.game)
+        for iso in self.isos:
+            iso.animated = True
+
+    @property
+    def iso(self):
+        """いまの階（棟）の投影。"""
+        return self.iso_at(self.floor)
+
+    @iso.setter
+    def iso(self, value):
+        self.isos = [value]
+
+    def iso_at(self, floor):
+        return self.isos[floor if len(self.isos) > 1 else 0]
+
+    def _shown(self, floor):
+        """その階が、いま画面に見えているか。"""
+        return floor == self.floor or len(self.isos) > 1
+
+    def _shown_floors(self):
+        return (1, 0) if len(self.isos) > 1 else (self.floor,)
+
+    def _touch_wing(self, hx, hy):
+        """2 つの棟がある店: 触った点（お店の絵の座標）のある棟を、いまの棟にする。建てる枠も、その棟へ移る。"""
+        if len(self.isos) < 2 or self.moving is not None:
+            return
+        px, py = self.isos[0].unplan(hx, hy)
+        self.floor = loc.wing_at(px / c.CELL, py / c.CELL)
+        if self.panel.empty is not None:
+            self.panel.empty = (self.floor,) + tuple(self.panel.empty[1:])
+
     def _open_chapter(self):
         """第 2 章の画面: 始める前なら案内、始めたあとは進みぐあい。"""
         self._show_overlay("chapter", "offer" if self.game.can_start_chapter() else "progress")
@@ -379,7 +414,7 @@ class MainView:
     def _on_extension(self, hx, hy):
         """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
         g = self.game
-        if self.floor != 0 or self.panel.place or g.extend_cost() is None:
+        if (self.floor != 0 and not g.wings) or self.panel.place or g.extend_cost() is None:
             return False
         if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
             return False
@@ -423,6 +458,8 @@ class MainView:
         if g.has_2f:
             self._close_panels()
             self.floor = (self.floor + 1) % g.floors
+            if g.wings:  # もう片方の棟を、画面のまん中へ
+                self.center = self.iso.plan((loc.HALL + g.width) / 2 * c.CELL, c.GRID_H / 2 * c.CELL)
             if self.floor == fa.SKY:
                 self._show_sky()
         elif g.funds < c.SECOND_FLOOR_COST:
@@ -460,7 +497,9 @@ class MainView:
         tapped = cx is not None
         if cx is None:
             _, top, w, h = self._view_area()
-            cell = self._cell_at(*self.to_world(w / 2, top + h / 2))
+            mid = self.to_world(w / 2, top + h / 2)
+            self._touch_wing(*mid)
+            cell = self._cell_at(*mid)
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
@@ -801,12 +840,13 @@ class MainView:
             self._share()
         self._draw_scene()
         isov.LABELS = []  # このフレームの札（増築・金額）。拡大のあとで等倍に描く
-        if self.floor == 0 and not self.panel.place and self.game.extend_cost() is not None:
-            isov.draw_extension(self.iso, self.game.width, c.EXTEND_STEP,
-                                t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
-        isov.steam(self.iso, self.game, self.floor)
+        if (self.floor == 0 or self.game.wings) and not self.panel.place and self.game.extend_cost() is not None:
+            for iso in self.isos:
+                isov.draw_extension(iso, self.game.width, c.EXTEND_STEP,
+                                    t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
+        self._draw_steam()
         self._draw_guests()
-        isov.scenery(self.iso, self.game, self.floor)
+        self._draw_scenery()
         self._draw_sparkles()
         self._draw_broken()
         self._draw_popups()
@@ -816,7 +856,8 @@ class MainView:
         ghost = self.panel.ghost()
         if ghost is not None:
             if not self.panel.place["kind"].startswith("decor:"):
-                isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
+                for f in self._shown_floors():
+                    isov.draw_zone_hint(self.iso_at(f), self.game, f, self.panel.place["kind"])
             self._draw_spot_names()
             isov.draw_ghost(self.iso, *ghost)
             p = self.panel.place
@@ -856,6 +897,14 @@ class MainView:
             self._check_full_house()
         self._draw_confetti()
 
+    def _draw_steam(self):
+        for f in self._shown_floors():
+            isov.steam(self.iso_at(f), self.game, f)
+
+    def _draw_scenery(self):
+        for f in self._shown_floors():
+            isov.scenery(self.iso_at(f), self.game, f)
+
     def _draw_tutorial(self):
         if self.tutorial is not None and not self.overlay:
             self.tutorial.draw(self)
@@ -863,8 +912,10 @@ class MainView:
     # --- 拡大と、画面の点 ⇔ お店の絵の点 ------------------------------
     def _bounds(self, cols=None):
         """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
-        iso, gw = self.iso, min(self.game.full_width, cols or self.game.full_width)
-        left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
+        if self.game.wings:  # 2 つの棟は、はじめから両方の端まで見せる
+            cols = None
+        iso, gw = self.isos[0], min(self.game.full_width, cols or self.game.full_width)
+        left, right = (iso.p(0, isov.GD) if len(self.isos) == 1 else self.isos[1].p(gw, 0))[0] - 10, iso.p(gw, 0)[0] + 10
         roof = 24 if self.game.facade == "sento" else 0  # 銭湯の破風の上の看板
         top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(gw, isov.GD)[1] + 8
         return left, top, right, bottom
@@ -945,6 +996,7 @@ class MainView:
             gx, gy, grab = self.drag_ghost
             gx, gy = gx + dx, gy + dy
             self.drag_ghost = (gx, gy, grab)
+            self._touch_wing(*self.to_world(gx, gy))
             cell = self._cell_at(*self.to_world(gx, gy))
             if cell:
                 self.panel.move_place(cell[0], self._zone_of(cell[1]), grab)
@@ -974,6 +1026,12 @@ class MainView:
             return False
         p = self.panel.place
         if p and not hit(self.panel.rect(), sx // S, sy // S):
+            wing = self.floor
+            self._touch_wing(*self.to_world(sx, sy))
+            if self.floor != wing:  # もう片方の棟をなぞった: 枠はそのまま、絵を動かす
+                self.floor = wing
+                self.panel.empty = (wing,) + tuple(self.panel.empty[1:])
+                return True
             cell = self._cell_at(*self.to_world(sx, sy))
             if cell and p["x"] - 1 <= cell[0] <= p["x"] + p["w"] and self._zone_of(cell[1]) == p["side"]:
                 self.drag_mode = "ghost"  # 枠をつまんで動かす
@@ -987,6 +1045,7 @@ class MainView:
     def _room_at_screen(self, sx, sy):
         if not self.can_pan(sx, sy):
             return None
+        self._touch_wing(*self.to_world(sx, sy))
         cell = self._cell_at(*self.to_world(sx, sy))
         return self.game.room_at(self.floor, *cell) if cell else None
 
@@ -1210,7 +1269,7 @@ class MainView:
         wx, wy = self.to_world(sx, sy)
 
         def far(cu):
-            gx, gy = self.iso.plan(*isov.feet(cu), isov.customer_pose(cu)[1])
+            gx, gy = self.iso_at(cu.floor).plan(*isov.feet(cu), isov.customer_pose(cu)[1])
             return (gx - wx) ** 2 + (gy - 10 - wy) ** 2
         best = min(self._visible_guests(), key=far, default=None)
         if best is not None:
@@ -1236,9 +1295,9 @@ class MainView:
         for s in self.sparkles:
             s[2] += 0.5   # 上へ
             s[3] -= 1
-            if s[4] != self.floor:
+            if not self._shown(s[4]):
                 continue
-            sx, sy = self.iso.plan(s[0], s[1], s[2])
+            sx, sy = self.iso_at(s[4]).plan(s[0], s[1], s[2])
             col = isov.C["gold" if s[3] % 6 < 3 else "towel0"]
             pyxel.pset(sx, sy, col)
             if s[3] % 8 < 4:  # 十字にまたたく
@@ -1262,15 +1321,15 @@ class MainView:
         """部屋の上に小さな紙ふぶき（建てた・広げたとき）。"""
         import random
         room = self.game.room(room_id)
-        if room is None or room["floor"] != self.floor:
+        if room is None or not self._shown(room["floor"]):
             return
-        self._burst_at(isov.room_rect(room), n)
+        self._burst_at(isov.room_rect(room), n, room["floor"])
 
-    def _burst_at(self, area, n=24):
+    def _burst_at(self, area, n=24, floor=None):
         """平面図の範囲（px）の上に、小さな紙ふぶき。"""
         import random
         x0, y0, x1, y1 = area
-        sx, sy = self.to_screen(*self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2))
+        sx, sy = self.to_screen(*self.iso_at(self.floor if floor is None else floor).plan((x0 + x1) / 2, (y0 + y1) / 2))
         rng = random.Random(ui.frame_count + int(x0))
         cols = ("gold", "pink", "lime", "water2", "text")
         for _ in range(n):
@@ -1290,10 +1349,10 @@ class MainView:
         if self.glow["left"] <= 0 or area is None:
             self.glow = None
             return
-        if floor != self.floor or (self.glow["left"] // 6) % 2:
+        if not self._shown(floor) or (self.glow["left"] // 6) % 2:
             return
         x0, y0, x1, y1 = area
-        iso = self.iso
+        iso = self.iso_at(floor)
         corners = [iso.plan(x0, y0), iso.plan(x1, y0), iso.plan(x1, y1), iso.plan(x0, y1)]
         col = isov.C["gold"]
         for k in range(4):
@@ -1334,10 +1393,10 @@ class MainView:
         g, p = self.game, self.photo
         self._draw_scene()
         isov.LABELS = []
-        isov.steam(self.iso, g, self.floor)
+        self._draw_steam()
         if p["guests"]:
             self._draw_guests(solid=True)
-        isov.scenery(self.iso, g, self.floor)
+        self._draw_scenery()
         isov.LABELS = None  # 行列の札などは写さない
         self._present_world()
         for fn, x, y, args in self.scene_labels:  # 看板と温度の札は写す
@@ -1362,9 +1421,9 @@ class MainView:
         import device
         g = self.game
         self._draw_scene()
-        isov.steam(self.iso, g, self.floor)
+        self._draw_steam()
         self._draw_guests(solid=True)
-        isov.scenery(self.iso, g, self.floor)
+        self._draw_scenery()
         keep = (self.zoom_free, self.center)
         self.zoom_free, self.center = 1.0, None  # シェアの絵は等倍・建物を真ん中に。背景も敷く
         self._present_world()
@@ -1386,13 +1445,12 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
+        key = (rooms, g.has_2f, g.location, None if g.wings else self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi), g.finale, tuple(g.works),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
-            self.iso = isov.Iso(self.screen_w, gw=g.full_width)
-            self.iso.animated = True
+            self._project()
             self.scene_key = None
         lake_h = self._bg_lake()
         bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox, lake_h)
@@ -1404,7 +1462,7 @@ class MainView:
             self.bg_key = bg_key
         if key != self.scene_key or self.scene is None:
             isov.LABELS = []
-            isov.draw_building(self.iso, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
+            isov.draw_shop(self.isos, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
             self.scene_labels, isov.LABELS = isov.LABELS, None
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
             self.scene.blt(0, 0, pyxel.screen, 0, 0, self.iso.w, c.SCREEN_H)
@@ -1415,10 +1473,10 @@ class MainView:
     def _draw_broken(self):
         """故障や改装の工事で使えない部屋に札を出す。"""
         for fac in self.game.world.facilities:
-            if not fac.broken or fac.floor != self.floor:
+            if not fac.broken or not self._shown(fac.floor):
                 continue
             x0, y0, x1, y1 = isov.room_rect(fac)
-            sx, sy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 30)
+            sx, sy = self.iso_at(fac.floor).plan((x0 + x1) / 2, (y0 + y1) / 2, 30)
             label = t.RENEWING if fac.renewing else t.BROKEN
             if fac.building:
                 label = t.WORK_LEFT.format(n=math.ceil(fac.broken / c.TICKS_PER_MONTH))
@@ -1428,7 +1486,7 @@ class MainView:
                 pyxel.text(sx - tw // 2, sy + 1, label, c.WHITE, self.small)
 
     def _guests_here(self):
-        return [cu for cu in self.game.customers if cu.floor == self.floor and cu.x > 0]
+        return [cu for cu in self.game.customers if self._shown(cu.floor) and cu.x > 0]
 
     def _visible_guests(self):
         """描くお客さん。人が重なってごちゃごちゃしないように、見た目だけ間引く（数や動きは変えない）。
@@ -1440,11 +1498,11 @@ class MainView:
         fast = c.SPEEDS[self.speed_index] >= 2
         hidden = set()
         for fac in self.game.world.facilities:
-            if fac.floor != self.floor or len(fac.queue) <= QUEUE_SHOWN:
+            if not self._shown(fac.floor) or len(fac.queue) <= QUEUE_SHOWN:
                 continue
             hidden.update(id(cu) for cu in fac.queue[QUEUE_SHOWN:])
             head = fac.queue[0]
-            sx, sy = self.iso.plan(*isov.feet(head))
+            sx, sy = self.iso_at(head.floor).plan(*isov.feet(head))
             isov.label(isov._draw_sign, sx, sy - 36, t.QUEUE_BADGE.format(n=len(fac.queue)), self.small, "text", "accent0")
         queued = {id(cu) for fac in self.game.world.facilities for cu in fac.queue}
         shown, cells = [], {}
@@ -1453,7 +1511,7 @@ class MainView:
                 continue  # 行列の後ろの人と、名物の部屋の高い壁のかげの人は描かない
             seated = cu.lot is not None and not cu.path
             if not seated and id(cu) not in queued and cu is not self.focus.customer:
-                key = (int(cu.x // CROWD_CELL), int(cu.y // 6))
+                key = (cu.floor, int(cu.x // CROWD_CELL), int(cu.y // 6))
                 cells[key] = cells.get(key, 0) + 1
                 if cells[key] > (1 if fast else 2):
                     continue
@@ -1469,21 +1527,22 @@ class MainView:
 
     def _draw_guests(self, solid=False):
         """solid: 撮影・シェアの絵（うすくしない）。"""
-        iso = self.iso
         here = self._visible_guests()
         faint = (self.arranging() or self.guests_hidden) and not solid
         if faint:  # 床と部屋が見えるように、客は市松で半透明に
             pyxel.dither(0.5)
-        self._draw_guest_list(iso, here)
+        self._draw_guest_list(here)
         if faint:
             pyxel.dither(1.0)
 
-    def _draw_guest_list(self, iso, here):
+    def _draw_guest_list(self, here):
         for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
             pose, z, hat = isov.customer_pose(cu)
+            iso = self.iso_at(cu.floor)
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
             face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
+            face = -face if iso.flip else face
             own = isov.customer_goods(self.game, cu)
             if own.get("hat") is not None and pose in ("sit", "stand", "walk") and cu.facility is not None \
                     and cu.facility.group == "warm" and cu.state == "use":
@@ -1500,7 +1559,7 @@ class MainView:
         best, best_key = None, None
         for cu in self._visible_guests():
             _, z, _ = isov.customer_pose(cu)
-            sx, sy = self.iso.plan(*isov.feet(cu), z)
+            sx, sy = self.iso_at(cu.floor).plan(*isov.feet(cu), z)
             if abs(hx - sx) <= GUEST_HIT_W and sy - GUEST_HIT_H <= hy <= sy + 2:
                 key = sum(isov.feet(cu))
                 if best is None or key > best_key:
@@ -1513,7 +1572,7 @@ class MainView:
         for cu in self._guests_here():
             if cu.lot is not None and not cu.path:
                 continue
-            sx, sy = self.iso.plan(*isov.feet(cu))
+            sx, sy = self.iso_at(cu.floor).plan(*isov.feet(cu))
             d = (sx - hx) ** 2 + (sy - 10 - hy) ** 2
             if d < best_d:
                 best, best_d = cu, d
@@ -1579,18 +1638,18 @@ class MainView:
 
     def _draw_focus_mark(self):
         cu = self.focus.customer
-        if cu is None or cu.floor != self.floor or cu.x <= 0:
+        if cu is None or not self._shown(cu.floor) or cu.x <= 0:
             return
         pose, z, _ = isov.customer_pose(cu)
-        sx, sy = self.iso.plan(*isov.feet(cu), z)
+        sx, sy = self.iso_at(cu.floor).plan(*isov.feet(cu), z)
         col = c.WHITE if (pyxel.frame_count // 8) % 2 else c.YELLOW
         pyxel.tri(sx - 4, sy - 34, sx + 4, sy - 34, sx, sy - 28, col)
 
     def _draw_popups(self):
         for p in self.popups:
             x, y, text, col, left, floor = p
-            if floor == self.floor:
-                sx, sy = self.iso.plan(x + 4, y + 8)
+            if self._shown(floor):
+                sx, sy = self.iso_at(floor).plan(x + 4, y + 8)
                 isov.label(_draw_popup, sx, sy - 34, text, col, self.small)
             p[1] -= 0.3
             p[4] = left - 1
@@ -1598,11 +1657,11 @@ class MainView:
 
     def _draw_selection(self, room_id):
         room = self.game.room(room_id)
-        if room is None or room["floor"] != self.floor:
+        if room is None or not self._shown(room["floor"]):
             return
         x0, y0, x1, y1 = isov.room_rect(room)
         col = c.WHITE if (pyxel.frame_count // 15) % 2 else c.YELLOW
-        iso = self.iso
+        iso = self.iso_at(room["floor"])
         corners = [iso.plan(x0, y0), iso.plan(x1, y0), iso.plan(x1, y1), iso.plan(x0, y1)]
         for k in range(4):
             a, b = corners[k], corners[(k + 1) % 4]
@@ -1652,7 +1711,7 @@ class MainView:
             if on:
                 ui.circ(rect[0] + rect[2] - 3, rect[1] + 4, 2, c.YELLOW)
         if self.game.has_2f:
-            self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")
+            self._button(lay.btn_floor, (t.BTN_WING if self.game.wings else t.BTN_FLOOR)[self.floor], "primary" if self.floor else "normal")
         else:
             self._button(lay.btn_floor, t.BTN_ADD_FLOOR, "disabled")
 
