@@ -145,6 +145,22 @@ def lantern(x, y, col="red"):
     rect(x - 2, y + 7, 5, 1, C["line"])
 
 
+WEAR = (("noren1", "noren0"), ("rtile0", "tree1"), ("accent1", "accent0"))  # 館内着の色（地, 帯とえり）
+
+
+def guest(sx, sy, look, pose, n, mood=None, face=1):
+    """館内着（作務衣）の客。上下そろいの色に、V のえりと帯。"""
+    base, trim = (C[k] for k in WEAR[n % len(WEAR)])
+    keep, isov.PANTS = isov.PANTS, (WEAR[n % len(WEAR)][0],)
+    isov.person(sx, sy, look, pose, face=face, clothed=True, mood=mood, own={"tshirt": (base, base)})
+    isov.PANTS = keep
+    top = sy - (4 if pose == "sit" else 7) - 8
+    for k in range(3):  # えり（白い線の V）
+        pyxel.pset(sx - 2 + k, top + k, C["towel0"])
+        pyxel.pset(sx + 2 - k, top + k, C["towel0"])
+    rect(sx - 4, top + 5, 9, 1, trim)
+
+
 def city():
     """地方都市: 蔵のサ飯横丁。なまこ壁の蔵の中に、屋台が 3 つならぶ。"""
     o = isov.Iso(W, ox=172, oy=88)
@@ -217,13 +233,13 @@ def city():
         at = o.p(x + w / 2, 1.2, 55)
         sign(at[0], at[1], name, "text", dark)
         sx, sy = o.p(x + 1.2, 3.3)
-        isov.person(sx, sy, (77, 402, 911)[n], "stand", kind=("sauner", "worker", "family")[n])
+        guest(sx, sy, (77, 402, 911)[n], "stand", n)
     # 長いテーブルが 2 つ。両がわに座って食べる
     for x in (2.2, 9.2):
         looks = (10, 75, 300, 141)
         for k in range(3):
             sx, sy = o.p(x + 0.8 + k * 1.6, 5.0, 4)
-            isov.person(sx, sy, looks[k] + int(x) * 64, "sit", kind="bather", mood="relax")
+            guest(sx, sy, looks[k] + int(x) * 64, "sit", k + int(x), mood="relax")
         o.box(x, 5.4, x + 5, 6.6, 0, 9, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
         for k in range(6):
             cx, cy = o.p(x + 0.5 + k * 0.8, 5.75 + (k % 2) * 0.5, 10)
@@ -235,7 +251,7 @@ def city():
         o.box(x, 7.2, x + 5, 7.8, 0, 4, C["cedar4"], C["cedar1"], C["cedar2"])
         for k in (0, 2):
             sx, sy = o.p(x + 1.0 + k * 1.5, 7.5, 1)
-            isov.person(sx, sy, looks[3] + k * 91 + int(x) * 8, "sit", kind="sauner", face=-1)
+            guest(sx, sy, looks[3] + k * 91 + int(x) * 8, "sit", k + int(x) + 1, face=-1)
     # 上にわたした、ちょうちんのひも
     a, b = o.p(0, 4.4, 50), o.p(gw, 4.4, 50)
     prev = None
