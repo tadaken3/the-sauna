@@ -1244,7 +1244,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
                                   "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1253,7 +1253,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
                                   "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -4468,11 +4468,11 @@ def test_passport_swap_and_complete():
 
 def test_passport_clean_drops_broken_values():
     from sim import passport as pp
-    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"]}
+    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"], "since": "2026-12-23"}
     assert pp.clean(json.loads(json.dumps(good))) == good
     bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9,
            "opened": ["kanto", "none", 3]}
-    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": []}
+    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": [], "since": ""}
     assert pp.clean(None) == pp.clean([1]) == pp.clean({"got": 3, "spent": []}) == pp.new()
 
 
@@ -4512,11 +4512,30 @@ def test_passport_series_opens_on_its_day():
     assert pp.mark_open(state, "2026-12-31") == [] == state["opened"]
     assert pp.mark_open(state, "2027-01-01") == ["kinki"] and pp.mark_open(state, "2027-01-02") == []
     assert pp.open_series(state, "2020-01-01") == ["kanto", "kinki"]
-    day = pp.SERIES["kyushu"]["opens"]                                              # 次の弾は、近畿のあとに 1 台だけ開く
-    assert day > "2027-01-02" and pp.mark_open(state, day) == ["kyushu"]
     assert pp.clean(json.loads(json.dumps(state))) == state
     old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
     assert pp.clean(old) == pp.new()
+
+
+def test_passport_series_opens_weeks_after_the_first_day(monkeypatch):
+    """3 台めからは、遊び始めた日から現実の週で開く。日付がおかしくても、いつまでも開かないことはない。"""
+    from sim import passport as pp
+    assert list(pp.SERIES)[:2] == ["kanto", "kinki"] and all("weeks" in s for s in list(pp.SERIES.values())[2:])
+    monkeypatch.setitem(pp.SERIES["kyushu"], "weeks", 2)
+    state = pp.new()
+    assert "kyushu" not in pp.open_series(state, "2027-05-01")                        # 始めた日がまだない
+    assert pp.start(state, "2027-02-20") and not pp.start(state, "2027-02-25") and state["since"] == "2027-02-20"
+    assert pp.mark_open(state, "2027-03-05") == ["kinki"]                             # 13 日め
+    assert pp.mark_open(state, "2027-03-06") == ["kyushu"] and pp.mark_open(state, "2027-03-07") == []
+    assert "kyushu" in pp.open_series(state, "2020-01-01")
+    assert pp.clean(json.loads(json.dumps(state))) == state
+    old = pp.new()                                                                   # 前の版から遊んでいる人
+    assert pp.start(old, "2027-02-20", True) and old["since"] == "2026-12-23" and "kyushu" in pp.open_series(old, "2027-02-20")
+    assert not pp.start(old, "2027-02-21", True) and old["since"] == "2026-12-23"
+    ahead = pp.new()                                                                 # 日付が進んだまま始めて、あとでなおした
+    assert pp.start(ahead, "2099-01-01") and pp.start(ahead, "2027-02-20") and ahead["since"] == "2027-02-20"
+    for bad in (None, 5, "いつか", "20270101", "2027-13-01"):
+        assert pp.clean({"since": bad})["since"] == ""
 
 
 def test_passport_help_matches_the_rules():

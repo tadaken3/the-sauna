@@ -7,11 +7,14 @@
 - そろった弾のガチャは回せない（ハットをむだにしない）
 
 - "opens"（"年-月-日"）のある弾は、端末の日付がその日になるまで開かない。一度開いたら、日付をもどしても閉じない
+- "weeks"（数）のある弾は、遊び始めた日（since）から、現実の時間でその週数がたつと開く。3 台めからはこちら
 
 持ち物（meta の passport）: {"spent": {"hats", "gold"}, "got": {ステッカー: 引いた数}, "swapped": 交換した回数,
-"opened": [日付で開いて、もう知らせた弾]}
+"opened": [あとから開いて、もう知らせた弾], "since": 遊び始めた日（まだなら ""）}
 ハットの残りは、取った数（sim/hat_log.py）から使った数を引いて出す。
 """
+
+import datetime
 
 from sim import hat_log
 
@@ -31,13 +34,13 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kinki": {"region": "kinki", "vol": 1, "opens": "2027-01-01", "stickers": {
               "takeyu": "kyoto", "yanen": "osaka", "genki": "nara", "sannomaru": "wakayama",
               "doka": "shiga", "taisho": "hyogo", "aeru": "mie", "spatt": None}},
-    # 開く日は仮（まだ決まっていない）。出す版で決めなおす
-    "kyushu": {"region": "kyushu", "vol": 1, "opens": "2027-04-01", "stickers": {
+    "kyushu": {"region": "kyushu", "vol": 1, "weeks": 2, "stickers": {
                "yokabee": "fukuoka", "rakugan": "saga", "sansan": "nagasaki", "asobokka": "kumamoto",
                "beppuppu": "oita", "haniwa": "miyazaki", "nishidon": "kagoshima", "shisa": "okinawa", "yururix": None}},
 }
 KINDS = ("hats", "gold")
 STAR_CHANCE = {"hats": 0.03, "gold": 0.30}   # 名店が出る確率。残りは県の 1 枚が同じ確率で
+PLAYED_SINCE = "2026-12-23"                  # 始めた日の記録がない版から遊んでいる人は、この日から数える
 SWAP = 3                                     # 交換にいるダブりの数
 COUNT_MAX = 9999
 
@@ -52,7 +55,7 @@ def keys():
 
 
 def new():
-    return {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}
+    return {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}
 
 
 def clean(raw):
@@ -70,19 +73,55 @@ def clean(raw):
     if isinstance(got, dict):
         out["got"] = {k: count(got.get(k)) for k in keys() if count(got.get(k))}
     opened = raw.get("opened")
-    out["opened"] = [s for s in SERIES if "opens" in SERIES[s] and isinstance(opened, list) and s in opened]
+    out["opened"] = [s for s in SERIES if _later(s) and isinstance(opened, list) and s in opened]
+    out["since"] = raw["since"] if _day(raw.get("since")) else ""
     out["swapped"] = min(count(raw.get("swapped")), _dupes(out) // SWAP)
     return out
 
 
+def _later(series):
+    """あとから開く弾か（日付か、遊び始めてからの週で）。"""
+    return "opens" in SERIES[series] or "weeks" in SERIES[series]
+
+
+def _day(text):
+    """"2027-01-01" の形の日付。ちがえば None。"""
+    try:
+        day = datetime.date.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return day if day.isoformat() == text else None
+
+
+def start(state, today, played=False):
+    """遊び始めた日を覚える。played: もう遊んだ跡がある（始めた日は PLAYED_SINCE にする）。書きかえたら True。
+
+    端末の日付が進んだまま始めた人は、日付をなおしたときに数えなおす（いつまでも開かないのを防ぐ）。
+    """
+    if _day(today) and (not state["since"] or today < state["since"]):
+        state["since"] = min(today, PLAYED_SINCE) if played and not state["since"] else today
+        return True
+    return False
+
+
+def _is_open(state, series, today):
+    s = SERIES[series]
+    if series in state["opened"]:
+        return True
+    if "weeks" in s:
+        since, now = _day(state["since"]), _day(today)
+        return bool(since and now) and (now - since).days >= s["weeks"] * 7
+    return s.get("opens", "") <= today
+
+
 def open_series(state, today):
     """回せる弾。today は端末の日付（"2027-01-01" の形。文字のまま比べられる）。"""
-    return [s for s in SERIES if SERIES[s].get("opens", "") <= today or s in state["opened"]]
+    return [s for s in SERIES if _is_open(state, s, today)]
 
 
 def mark_open(state, today):
-    """日付で新しく開いた弾を覚えて返す（知らせるのは 1 回だけ）。"""
-    new_ones = [s for s in open_series(state, today) if "opens" in SERIES[s] and s not in state["opened"]]
+    """新しく開いた弾を覚えて返す（知らせるのは 1 回だけ）。"""
+    new_ones = [s for s in open_series(state, today) if _later(s) and s not in state["opened"]]
     state["opened"] += new_ones
     return new_ones
 

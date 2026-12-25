@@ -112,7 +112,7 @@ class App:
                    for s in passport.open_series(self.meta["passport"], self._today()) for k in passport.KINDS)
 
     def _today(self):
-        """日付で開くガチャに使う日付。開発用のビルドで「新ガチャ」をオンにしたら、どの弾も開く日にする。"""
+        """あとから開くガチャに使う日付。開発用のビルドで「新ガチャ」をオンにしたら、どの弾も開く日にする。"""
         return "9999-12-31" if plat.is_dev() and self.meta.get("dev_open") else plat.today()
 
     def _toggle_dev_open(self, scene):
@@ -125,7 +125,11 @@ class App:
         self._show_passport(self.game, scene.back)
 
     def _announce(self, game):
-        """日付で開いたガチャがあれば、いまの画面に重ねて 1 回だけ知らせる。"""
+        """新しく開いたガチャがあれば、いまの画面に重ねて 1 回だけ知らせる。遊び始めた日も、ここで覚える。"""
+        played = bool(game is not None or self.archive or self.meta["hat_log"] or self.meta["cleared"]
+                      or self.meta["achievements"] or self.meta["tutorial"] is not None)
+        if passport.start(self.meta["passport"], plat.today(), played):
+            plat.save_meta(self.meta)
         new = passport.mark_open(self.meta["passport"], self._today())
         if not new:
             return
