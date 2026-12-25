@@ -1365,8 +1365,10 @@ def test_contact_opens_line_only_with_https(monkeypatch):
     calls = []
     monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
     m.game = G(3)
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
     r = m._other_buttons()["contact"]
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
+    assert "contact" not in m._other_buttons()               # アドレスが空: ボタンも出さない
     m._tap_other(r[0] + 2, r[1] + 2)
     assert calls == [] and m.contact_result is None          # アドレスが空: 押しても何も起きない
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
@@ -4712,7 +4714,7 @@ def test_hard_mode_is_offered_only_after_winning_the_stage():
 
 
 def test_guests_wear_the_house_robe_in_the_lobby_rooms():
-    """館内着（7-202）: 食事処・ラウンジ・売店では、どの階でも腰タオルや私服ではなく、店の色の館内着。"""
+    """館内着（7-202）: 更衣室より先の食事処・ラウンジでは、部屋の中だけ、店の色の館内着。"""
     from view import iso as isov
     for floor in (0, 1):
         g = Game(1, "city")
@@ -4726,19 +4728,17 @@ def test_guests_wear_the_house_robe_in_the_lobby_rooms():
         for _ in range(MONTH * 2):
             g.step()
             for cu in g.customers:
-                wear, fac = isov.customer_wear(g, cu), cu.facility
-                if fac is None or cu.state == "leave":
-                    assert wear is None                          # 帰りは自分の服
-                elif fac.group in isov.WEAR_ROOMS:
-                    assert wear is not None
-                    seen.add((fac.group, fac.floor))
-                elif fac.group != "locker":
-                    assert wear is None                          # サウナ・お風呂・外気浴は、いままでどおり
-                elif wear:
-                    seen.add("locker")                           # 2 階で食べた人は、更衣室まで着たまま
-        assert seen == {("restaurant", floor), ("lounge", floor), ("shop", 0)} | ({"locker"} if floor else set())
-    cu = next(cu for cu in g.customers if cu.facility is not None)
-    cu.state, cu.facility = "use", next(f for f in g.world.facilities if f.group == "restaurant")
+                x, y = isov.feet(cu)
+                inside = any(f.group in isov.WEAR_ROOMS and f.floor == cu.floor and f.rect[0] <= x <= f.rect[2]
+                             and f.rect[1] <= y <= f.rect[3] for f in g.world.facilities)
+                wear = isov.customer_wear(g, cu)
+                assert (wear is not None) == (inside and cu.changed)   # 廊下では、だれも着ない（はだかの人とまざらない）
+                if wear and cu.state == "use" and not cu.path:
+                    seen.add((cu.facility.group, cu.floor))
+        assert seen == ({("restaurant", 1), ("lounge", 1)} if floor else set())   # 1 階のロビーは、自分の服
+    fac = next(f for f in g.world.facilities if f.group == "restaurant")
+    cu = g.customers[0]
+    cu.changed, cu.floor, (cu.x, cu.y) = True, fac.floor, fac.spots[0]
     for color, (_, bg) in enumerate(const.LOGO_COLORS):          # どの店の色でも、黒い館内着にはしない
         g.brand["color"] = color
         base, trim = isov.customer_wear(g, cu)
@@ -4899,7 +4899,9 @@ def test_chapter_two_can_be_opened_from_the_menu():
     def push(v):
         v.manage.open()
         v.manage.tab = t.TABS.index("その他")
-        v.tap(*mid(v.manage._other_buttons()["chapter"]))
+        b = v.manage._other_buttons()
+        if "chapter" in b:
+            v.tap(*mid(b["chapter"]))
     v = MainView(G(3), 512, font, small)
     push(v)
     assert v.manage.is_open and v.overlay is None                        # 5 年目より前には、ボタンがない

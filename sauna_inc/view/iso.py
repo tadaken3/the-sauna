@@ -2317,14 +2317,18 @@ WEAR_COLORS = {"ui0": "ui3", "line": "accent1"}  # 店の地の色が黒に近�
 def customer_wear(game, cu):
     """館内着を着ているお客さんなら、その色（店の色から決めた (地, 帯)）。着ていなければ None。
 
-    食事処・ラウンジ・売店へ向かってから、出るまで。湯上がりに寄った人（2 階）は、更衣室で着替えるまで着たまま。
+    更衣室より先（2 階）の食事処・ラウンジ・売店の、部屋の中だけ。入口ではおって、出るときに返す。
+    廊下は、みんな湯上がりの姿にそろえる。ロビー（1 階）は、もう着替えたあとなので自分の服。
     """
-    if cu.state == "leave" or cu.facility is None:
+    if not getattr(cu, "changed", True):
         return None
-    here = cu.facility.group
-    if here in WEAR_ROOMS or (here == "locker" and any(k in WEAR_ROOMS for k in cu.steps[:cu.step])):
-        fg, bg = c.LOGO_COLORS[game.brand["color"]]
-        return (C[WEAR_COLORS[bg]], C[bg]) if bg in WEAR_COLORS else (C[bg], C[fg])
+    x, y = feet(cu)
+    for fac in game.world.facilities:
+        if fac.group in WEAR_ROOMS and fac.floor == cu.floor:
+            x0, y0, x1, y1 = room_rect(fac)
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                fg, bg = c.LOGO_COLORS[game.brand["color"]]
+                return (C[WEAR_COLORS[bg]], C[bg]) if bg in WEAR_COLORS else (C[bg], C[fg])
     return None
 
 

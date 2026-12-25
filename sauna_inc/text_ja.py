@@ -1252,6 +1252,9 @@ RIVAL_NEWS = {
 RIVALS_TITLE = "ライバルとの比べ合い"
 RIVALS_YOU = "あなた"
 RIVALS_NOTE = "緑=勝ち　ピンク=負け"
+OTHER_SETTINGS = "設定"
+OTHER_SHOP = "この店"
+OTHER_HELP = "遊び方・お問い合わせ"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 OTHER_AWAKE = "画面を消さない"  # 端末の自動スリープを止める

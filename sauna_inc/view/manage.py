@@ -77,13 +77,18 @@ class Manage:
         return x, c.BAR_Y, TAB_WIDTHS[i], c.BAR_H
 
     def _other_buttons(self):
+        """左: 設定（オン・オフ）、右: この店のこと、下: 遊び方と問い合わせ。"""
         x = self.lay.ox
-        return {"bgm": (x + 150, TOP + 1, 60, 16), "se": (x + 150, TOP + 18, 60, 16), "awake": (x + 150, TOP + 35, 60, 16),
-                "share": (x + 68, TOP + 54, 130, 18), "title": (x + 68, TOP + 74, 130, 18),
-                "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
-                # 左の列は「LINEでお問い合わせ」が入る幅（ほかの列より少し広い）
-                "chapter": (x + 214, TOP + 1, 40, 50),  # 第 2 章（5 年目を終えた店だけに出る）
-                "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18)}
+        half = self._has_chapter()  # 「第2章」が出る店では、実績と半分ずつ
+        b = {key: (x + 82, TOP + 12 + i * 18, 40, 16) for i, key in enumerate(("bgm", "se", "awake"))}
+        b.update(achievements=(x + 134, TOP + 12, 57 if half else 118, 16), share=(x + 134, TOP + 30, 118, 16),
+                 title=(x + 134, TOP + 48, 118, 16))
+        if half:
+            b["chapter"] = (x + 195, TOP + 12, 57, 16)
+        helps = ["tutorial"] + (["contact"] if c.CONTACT_LINE_URL else []) + ["licenses"]
+        w = (248 - 4 * (len(helps) - 1)) // len(helps)
+        b.update({key: (x + 4 + i * (w + 4), TOP + 78, w, 16) for i, key in enumerate(helps)})
+        return b
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -708,7 +713,7 @@ class Manage:
         elif hit(b["awake"], px, py):  # 画面を消さない（放っておいても店を眺めていられる）
             device.set_keep_awake(not device.awake_on)
             self.sound_changed = True
-        elif self._has_chapter() and hit(b["chapter"], px, py):
+        elif "chapter" in b and hit(b["chapter"], px, py):
             self.chapter_requested = True
         elif hit(b["share"], px, py):
             self.share_requested = True
@@ -720,7 +725,7 @@ class Manage:
             self.show_achievements = True
         elif hit(b["tutorial"], px, py):
             self.replay_tutorial = True
-        elif c.CONTACT_LINE_URL and hit(b["contact"], px, py):  # お問い合わせ: LINE を開く
+        elif "contact" in b and hit(b["contact"], px, py):  # お問い合わせ: LINE を開く
             self.contact_result = device.open_url(c.CONTACT_LINE_URL)
 
     def _tap_settings(self, px, py):
@@ -864,20 +869,18 @@ class Manage:
     def _draw_other(self):
         ox = self.lay.ox
         b = self._other_buttons()
+        for x, y, head in ((4, 1, t.OTHER_SETTINGS), (134, 1, t.OTHER_SHOP), (4, 67, t.OTHER_HELP)):
+            self._text(ox + x, TOP + y, head, c.LBLUE)
         for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on),
                                ("awake", t.OTHER_AWAKE, device.awake_on)):
-            self._text(ox + 46, b[key][1] + 3, label, c.WHITE)
+            self._text(ox + 8, b[key][1] + 3, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
-        if self._has_chapter():
-            self._button(b["chapter"], t.CHAPTER_CARD)
-        self._button(b["share"], t.BTN_SHARE)
-        self._button(b["title"], t.BTN_TO_TITLE)
-        self._button(b["licenses"], t.LICENSES_BUTTON)
-        self._button(b["achievements"], t.BTN_ACHIEVEMENTS)
-        self._button(b["tutorial"], t.TUTORIAL_BUTTON)
-        if c.CONTACT_LINE_URL:
-            self._button(b["contact"], t.BTN_CONTACT)
-        self._text(ox + 6, TOP + 95, t.OTHER_NOTE, c.GRAY)
+        for key, label in (("achievements", t.BTN_ACHIEVEMENTS), ("chapter", t.CHAPTER_CARD), ("share", t.BTN_SHARE),
+                           ("title", t.BTN_TO_TITLE), ("tutorial", t.TUTORIAL_BUTTON), ("contact", t.BTN_CONTACT),
+                           ("licenses", t.LICENSES_BUTTON)):
+            if key in b:
+                self._button(b[key], label)
+        self._text(ox + 4, TOP + 97, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
         g = self.game
