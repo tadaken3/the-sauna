@@ -41,6 +41,7 @@ class Manage:
         self.fresh = set()   # 目標を進めて開いたばかりで、まだ見ていない機能（黄色い点を出す）
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.chapter_requested = False  # その他 →「第2章」: 始める画面か、進みぐあいを開く
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
@@ -81,6 +82,7 @@ class Manage:
                 "share": (x + 68, TOP + 54, 130, 18), "title": (x + 68, TOP + 74, 130, 18),
                 "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
                 # 左の列は「LINEでお問い合わせ」が入る幅（ほかの列より少し広い）
+                "chapter": (x + 214, TOP + 1, 40, 50),  # 第 2 章（5 年目を終えた店だけに出る）
                 "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18)}
 
     def _close_rect(self):
@@ -691,6 +693,10 @@ class Manage:
         if self.goods_view:
             self._draw_goods_view()
 
+    def _has_chapter(self):
+        """「第2章」のボタンを出すか（始められるか、もう始めた店）。"""
+        return bool(self.game.chapter) or self.game.can_start_chapter()
+
     def _tap_other(self, px, py):
         b = self._other_buttons()
         if hit(b["bgm"], px, py):
@@ -702,6 +708,8 @@ class Manage:
         elif hit(b["awake"], px, py):  # 画面を消さない（放っておいても店を眺めていられる）
             device.set_keep_awake(not device.awake_on)
             self.sound_changed = True
+        elif self._has_chapter() and hit(b["chapter"], px, py):
+            self.chapter_requested = True
         elif hit(b["share"], px, py):
             self.share_requested = True
         elif hit(b["title"], px, py):
@@ -860,6 +868,8 @@ class Manage:
                                ("awake", t.OTHER_AWAKE, device.awake_on)):
             self._text(ox + 46, b[key][1] + 3, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
+        if self._has_chapter():
+            self._button(b["chapter"], t.CHAPTER_CARD)
         self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)

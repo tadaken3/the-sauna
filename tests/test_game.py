@@ -1364,6 +1364,7 @@ def test_contact_opens_line_only_with_https(monkeypatch):
     m.contact_result = None
     calls = []
     monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    m.game = G(3)
     r = m._other_buttons()["contact"]
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
     m._tap_other(r[0] + 2, r[1] + 2)
@@ -4885,3 +4886,34 @@ def test_chapter_two_gets_harder_year_by_year_and_prices_stop_at_the_end():
     assert g.prices() == prices and g.staff["front"]["wage"] == wage and not g.events
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.prices() == prices and back.chapter == g.chapter
+
+
+def test_chapter_two_can_be_opened_from_the_menu():
+    import text_ja as t
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    mid = lambda r: ((r[0] + r[2] // 2) * 2, (r[1] + r[3] // 2) * 2)  # noqa: E731
+
+    def push(v):
+        v.manage.open()
+        v.manage.tab = t.TABS.index("その他")
+        v.tap(*mid(v.manage._other_buttons()["chapter"]))
+    v = MainView(G(3), 512, font, small)
+    push(v)
+    assert v.manage.is_open and v.overlay is None                        # 5 年目より前には、ボタンがない
+    g = _five_years()
+    g.chapter_asked = True
+    v = MainView(g, 512, font, small)
+    push(v)
+    assert not v.manage.is_open and (v.overlay, v.overlay_data) == ("chapter", "offer")
+    v.tap(*mid(v._overlay_button()))
+    assert v.message == t.MSG_CHAPTER_LATER                              # あとで: どこから始めるかを知らせる
+    g.start_chapter()
+    push(v)
+    assert v.overlay_data == "progress"
+    boxes = [r for k, r in v.manage._other_buttons().items()]
+    for i, a in enumerate(boxes):                                        # ほかのボタンと重ならない
+        for b in boxes[i + 1:]:
+            assert a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]

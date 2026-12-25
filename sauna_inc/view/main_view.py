@@ -243,6 +243,7 @@ class MainView:
                 kind = self.overlay
                 if kind == "chapter" and self.overlay_data == "offer":  # あとで: もう自分からは出さない（下の帯から始められる）
                     self.game.chapter_asked = True
+                    self.flash(t.MSG_CHAPTER_LATER, 240)
                 self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
                 if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
                     self.manage.open()
@@ -289,6 +290,10 @@ class MainView:
             if self.manage.contact_result is not None:  # 経営 → その他 →「お問い合わせ」
                 self.flash(t.MSG_CONTACT if self.manage.contact_result else t.MSG_CONTACT_FAILED)
                 self.manage.contact_result = None
+            if self.manage.chapter_requested:  # 経営 → その他 →「第2章」
+                self.manage.chapter_requested = False
+                self.manage.close()
+                self._open_chapter()
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()
@@ -343,7 +348,7 @@ class MainView:
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
             if self.bar_chapter:  # 第 2 章のこと: 始める画面か、いまの進みぐあい
-                self._show_overlay("chapter", "offer" if self.game.can_start_chapter() else "progress")
+                self._open_chapter()
             else:
                 self.goal_guide()
         elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
@@ -357,6 +362,10 @@ class MainView:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
         return None
+
+    def _open_chapter(self):
+        """第 2 章の画面: 始める前なら案内、始めたあとは進みぐあい。"""
+        self._show_overlay("chapter", "offer" if self.game.can_start_chapter() else "progress")
 
     def _tap_guest(self, hx, hy):
         """客の体をタップしたら、その人をえらぶ（部屋の中の人も）。"""
