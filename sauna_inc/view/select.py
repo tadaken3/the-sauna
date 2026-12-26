@@ -143,7 +143,7 @@ class Select:
                 on = self.hard == bool(i)
                 uikit.button(rect, t.HARD_NAMES[i], self.font.font, ("armed" if i else "primary") if on else "normal")
             if self.hard:
-                self._center(full, 99, t.HARD_NOTE, c.PINK)
+                self._center(full, 99, t.HARD_NOTE.format(v=c.HAT_RATE_HARD), c.PINK)
         else:
             self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
         uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")

@@ -125,7 +125,7 @@ def small_book(x, y, w, h, ready=False):
 
 
 class Passport:
-    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None, today="", dev=None):
+    def __init__(self, screen_w, font, small_font, state, log, shop=None, back=None, rng=None, rounds=None, today="", dev=None, chapter=False):
         self.w = screen_w
         self.X = (screen_w - c.CORE_W * S) // 2   # 基準 512 幅の左端（実際の画面）
         self.ox = self.X // S
@@ -135,6 +135,7 @@ class Passport:
         self.back = back                          # 閉じたあとにもどる画面（なければタイトル）
         self.rng = rng or random.Random()
         self.map_of = self.map_img = None         # 地図の絵と、そのときぬった県
+        self.chapter = chapter                    # 第 2 章を始められる店か（始めると、また 5 回もらえる）
         self.rounds = rounds                      # いまの店で、ハットをもらえる発表があと何回か（店がなければ None）
         self.help = False                         # 「ハットのもらい方」を出している
         self.dev, self.toggle = dev, False        # 開発用のビルドの「新ガチャ」（オン・オフ。ふつうは None）と、押されたか
@@ -517,7 +518,8 @@ class Passport:
         for i, line in enumerate(t.PASS_HELP_TERM):
             self._text(x + 16, y + 134 + i * 14, line, "sumi2", self.small)
         if self.rounds is not None:
-            self._center(x + 182, y + 186, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds else t.PASS_HELP_OVER,
+            self._center(x + 182, y + 186, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds
+                         else t.PASS_HELP_CHAPTER if self.chapter else t.PASS_HELP_OVER,
                          "accent0")
 
     def _machine(self, cx, y, turn):

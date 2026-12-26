@@ -4,8 +4,9 @@
 回せる回数の決まりはまだ決めていないので、ここでは **取ったものをそのまま** 残す。
 数え方（部門賞を何個ぶんにするか・金のハットの決まり）は、使うときに totals で決める。
 
-形: {店の id: {"stage", "results": [[ハット, 部門賞の数, 選出 0/1], ...], "ending", "approx"?}}
+形: {店の id: {"stage", "results": [[ハット, 部門賞の数, 選出 0/1], ...], "ending", "hard"?, "chapter"?, "approx"?}}
 - results は発表ごと。1 店あたり最初の const.DEADLINE_YEARS 回まで（エンディングのあとも続けて稼げないように）
+- chapter: 第 2 章の 5 回ぶん（形は results と同じ）。hard: ハードの店。どちらも、数えるときにハットが増える（const.HAT_RATE_*）
 - approx: 1.0.4 より前の店を、思い出（archive）から数えた印。思い出には最高のハットしかないので、少なめに 1 回ぶんとして残す
 - 店の記録は game.judgments から毎回作り直すので、何度書いても同じになる
 """
@@ -16,16 +17,30 @@ from sim import judging
 MAX_STORES = 1000
 
 
+def rate(game, index):
+    """index 回目（0 から）の発表のハット 1 個が、ガチャの何個ぶんか。数えない発表は 0。"""
+    start = game.chapter["from"] if game.chapter else None
+    chapter = start is not None and start <= index < start + c.CHAPTER_YEARS
+    if not chapter and index >= c.DEADLINE_YEARS:
+        return 0
+    return c.HAT_RATE_HARD if game.hard else c.HAT_RATE_CHAPTER if chapter else 1
+
+
 def _results(judgments):
     out = []
-    for r in judgments[:c.DEADLINE_YEARS]:
+    for r in judgments:
         out.append([int(r.get("hats", 0)), len(r.get("awards", ())), 1 if r.get("selected") else 0])
     return out
 
 
 def entry(game):
     """いまの店の記録。"""
-    return {"stage": game.location, "results": _results(game.judgments), "ending": game.ending}
+    rec = {"stage": game.location, "results": _results(game.judgments[:c.DEADLINE_YEARS]), "ending": game.ending}
+    if game.hard:
+        rec["hard"] = True
+    if game.chapter_results:
+        rec["chapter"] = _results(game.chapter_results)
+    return rec
 
 
 def from_archive(item):
@@ -65,6 +80,12 @@ def backfill(log, archive):
     return changed
 
 
+def _valid(results, limit):
+    return (isinstance(results, list) and 0 < len(results) <= limit
+            and all(isinstance(r, list) and len(r) == 3 and all(type(v) is int for v in r)
+                    and 0 <= r[0] <= 3 and 0 <= r[1] <= 10 and r[2] in (0, 1) for r in results))
+
+
 def clean(raw):
     """meta から読んだ値を確かめる。おかしな店は捨てる。"""
     out = {}
@@ -74,15 +95,15 @@ def clean(raw):
         if not (isinstance(key, str) and 0 < len(key) <= 16 and isinstance(rec, dict)):
             continue
         results = rec.get("results")
-        if not (isinstance(results, list) and 0 < len(results) <= c.DEADLINE_YEARS):
-            continue
-        ok = all(isinstance(r, list) and len(r) == 3 and all(type(v) is int for v in r)
-                 and 0 <= r[0] <= 3 and 0 <= r[1] <= 10 and r[2] in (0, 1) for r in results)
-        if not ok:
+        if not _valid(results, c.DEADLINE_YEARS):
             continue
         stage, ending = rec.get("stage"), rec.get("ending")
         item = {"stage": stage if isinstance(stage, str) else "", "results": [list(r) for r in results],
                 "ending": ending if ending in judging.ENDINGS else ""}
+        if rec.get("hard") is True:
+            item["hard"] = True
+        if _valid(rec.get("chapter"), c.CHAPTER_YEARS):
+            item["chapter"] = [list(r) for r in rec["chapter"]]
         if rec.get("approx") is True:
             item["approx"] = True
         out[key] = item
@@ -92,13 +113,15 @@ def clean(raw):
 
 
 def totals(log):
-    """これまでの合計（仮の数え方。ガチャを入れるときに決めなおす）。
-    hats: 取ったハットの数、awards: 部門賞の数、gold: 金のハット（選出された回 ＋ エンディング「聖地」）。"""
+    """これまでの合計（ガチャに使える数）。
+    hats: 取ったハットの数（第 2 章は 2 倍、ハードの店は 3 倍）、awards: 部門賞の数、gold: 金のハット（選出された回 ＋ エンディング「聖地」）。"""
     hats = awards = gold = 0
     for rec in log.values():
-        for h, a, s in rec["results"]:
-            hats += h
-            awards += a
-            gold += s
+        hard = c.HAT_RATE_HARD if rec.get("hard") else 0
+        for results, times in ((rec["results"], hard or 1), (rec.get("chapter", ()), hard or c.HAT_RATE_CHAPTER)):
+            for h, a, s in results:
+                hats += h * times
+                awards += a
+                gold += s
         gold += 1 if rec.get("ending") == "legend" else 0
     return {"hats": hats, "awards": awards, "gold": gold}

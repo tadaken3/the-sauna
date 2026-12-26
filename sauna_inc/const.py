@@ -618,4 +618,5 @@ HARD_RIVAL = 2.0              # ライバルが動く確率の倍率
 CHAPTER_YEARS = 5             # 第 2 章の長さ（発表の回数）。終わると最後の結末
 CHAPTER_TAX = (0.10, 0.20, HARD_TAX)     # 「ふつう」の店の税金の割合: 1 年目 / 2 年目 / 3 年目から（ハードは、はじめから HARD_TAX）
 CHAPTER_RIVAL = (1.0, 1.5, HARD_RIVAL)   # 同じく、ライバルが動く確率の倍率
+HAT_RATE_CHAPTER, HAT_RATE_HARD = 2, 3    # ガチャに使えるハットの倍率: 第 2 章 / ハードの店（はじめから、第 2 章も）。ふつうは 1 倍（7-213）
 CHAPTER_STREAK = 3            # 殿堂入り: 続けて 11 施設に選ばれる回数

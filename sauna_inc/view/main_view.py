@@ -11,7 +11,7 @@ import audio
 import const as c
 import text_ja as t
 from sim import facilities as fa
-from sim import goals, judging
+from sim import goals, hat_log, judging
 from sim import location as loc
 from view import gfx as ui
 from view import iso as isov
@@ -2275,7 +2275,8 @@ class MainView:
         tx = x + (w - tw) // 2
         self._zoom(tx, y + 11, tw, 10, lambda: self._text(tx, y + 11, t.CHAPTER_CARD, c.YELLOW))
         self._text(x + (w - self.font.text_width(t.CHAPTER_CARD_SUB)) // 2, y + 29, t.CHAPTER_CARD_SUB, c.WHITE)
-        self._text(x + (w - self.font.text_width(t.CHAPTER_CARD_LINE)) // 2, y + 49, t.CHAPTER_CARD_LINE, c.WHITE)
+        line = t.CHAPTER_CARD_LINE.format(v=c.HAT_RATE_HARD if g.hard else c.HAT_RATE_CHAPTER)
+        self._text(x + (w - self.font.text_width(line)) // 2, y + 49, line, c.WHITE)
         if g.hard:
             self._text(x + 12, y + 61, t.CHAPTER_HARDER_HARD, c.PINK)
             for i, line in enumerate(t.CHAPTER_HARD_RULES):
@@ -2307,7 +2308,8 @@ class MainView:
                     mid(21, t.CHAPTER_SELECTED if done.get("selected") else "-", c.YELLOW if done.get("selected") else c.GRAY)
                     mid(31, t.CHAPTER_RED if red else t.CHAPTER_BLACK, c.PINK if red else c.LIME)
         else:
-            self._text(x + (w - self.font.text_width(t.CHAPTER_SUB)) // 2, y + 14, t.CHAPTER_SUB, c.WHITE)
+            sub = t.CHAPTER_SUB.format(v=c.HAT_RATE_CHAPTER)
+            self._text(x + (w - self.font.text_width(sub)) // 2, y + 14, sub, c.WHITE)
             self._text(x + 8, y + 26, t.CHAPTER_HARDER, c.PINK)
             for i, line in enumerate(t.CHAPTER_RULES):
                 self._text(x + 12, y + 34 + i * 8, line.format(v=round(c.HARD_INFLATION * 100)), c.WHITE)
@@ -2424,6 +2426,10 @@ class MainView:
             self._hat(rx + i * 20, y + 20, c.YELLOW if i < result["hats"] else c.NAVY)
         hats = t.CEREMONY_HATS.format(n=result["hats"]) if result["hats"] else t.CEREMONY_NO_HAT
         self._text(rx, y + 37, hats, c.YELLOW if result["hats"] else c.GRAY)
+        year = next((i for i, r in enumerate(self.game.judgments) if r is result), 0)
+        times = hat_log.rate(self.game, year)
+        if result["hats"] and times > 1:  # 第 2 章とハードは、ガチャのハットが多くもらえる
+            self._text(rx + 62, y + 24, t.CEREMONY_GACHA.format(n=result["hats"] * times), c.LIME)
         if "rank" in result:  # 全国順位と選出（11 月発表になる前の結果にはない）
             self._text(rx, y + 48, t.CEREMONY_RANK.format(rank=f"{result['rank']:,}"), c.WHITE)
             if result["selected"]:

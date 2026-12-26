@@ -148,7 +148,8 @@ class App:
         except Exception:  # 店の記録が作れなくても、帳面は開ける
             shop = None
         return Passport(self.w, self.font, self.small, self.meta["passport"], self.meta["hat_log"], shop, back,
-                        rounds=game.years_left if game is not None else None, today=self._today(),
+                        rounds=(game.years_left or game.chapter_left) if game is not None else None,
+                        chapter=game is not None and game.can_start_chapter(), today=self._today(),
                         dev=bool(self.meta.get("dev_open")) if plat.is_dev() else None)
 
     def _show_select(self):

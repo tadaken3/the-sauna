@@ -4544,11 +4544,11 @@ def test_passport_series_opens_on_its_day():
 
 
 def test_passport_help_matches_the_rules():
-    """「ハットのもらい方」の文と、実際の数え方が合っている（5 回目まで。6 回目からは増えない）。"""
+    """「ハットのもらい方」の文と、実際の数え方が合っている（5 回目まで。第 2 章に入らなければ、6 回目からは増えない）。"""
     import const
     from sim import hat_log, judging
     year = {"hats": 3, "awards": [], "selected": True}
-    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5})()
+    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5, "hard": False, "chapter": {}, "chapter_results": []})()
     five = hat_log.totals({"a": hat_log.entry(game)})
     game.judgments = [year] * 8
     assert hat_log.totals({"a": hat_log.entry(game)}) == five == {"hats": 15, "awards": 0, "gold": 5}
@@ -5374,3 +5374,31 @@ def test_one_more_is_only_in_the_dev_build(monkeypatch):
     assert Game.from_dict(data).cup_best == 4 and Game.from_dict(dict(data, cup_best=99)).cup_best == 0
     del data["cup_best"]
     assert Game.from_dict(data).cup_best == 0
+
+
+# --- ハードと第 2 章のハット（7-213）---------------------------------------
+def test_hard_and_chapter_two_give_more_hats():
+    """ガチャのハット: ふつう 1 倍・第 2 章 2 倍・ハードはずっと 3 倍。金は 1 個のまま。第 2 章の 5 回が終われば増えない。"""
+    from sim import hat_log
+    year = {"hats": 2, "awards": ["heat"], "selected": True}
+
+    def store(hard, years, start=None):
+        g = Game(3, "city", hard=hard)
+        g.judgments = [dict(year) for _ in range(years)]
+        if start is not None:
+            g.ending, g.chapter = "popular", {"from": start, "month": start * 12}
+        return g
+    want = {(False, 5, None): (10, 5), (False, 9, None): (10, 5),     # 第 2 章に入らなければ、いままでどおり
+            (False, 7, 5): (10 + 8, 7), (False, 14, 5): (10 + 20, 10),
+            (False, 13, 8): (10 + 20, 10),                            # おそく始めても、そこから 5 回
+            (True, 3, None): (18, 3), (True, 12, 5): (60, 10)}
+    for (hard, years, start), (hats, gold) in want.items():
+        g = store(hard, years, start)
+        rec = hat_log.entry(g)
+        total = hat_log.totals({"a": rec})
+        assert (total["hats"], total["gold"]) == (hats, gold), (hard, years, start)
+        assert sum(2 * hat_log.rate(g, i) for i in range(years)) == hats      # 発表の画面に出す数と同じ
+        assert hat_log.clean({"a": rec}) == {"a": rec}
+    rec = hat_log.entry(store(True, 12, 5))
+    assert "chapter" not in hat_log.clean({"a": dict(rec, chapter=[[9, 0, 0]], hard=1)})["a"]   # おかしな値だけ捨てる
+    assert hat_log.totals(hat_log.clean({"a": dict(rec, chapter="x", hard=1)}))["hats"] == 10
