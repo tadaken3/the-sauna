@@ -22,6 +22,11 @@ if [ "${SAUNA_DEV:-}" = "1" ]; then
   grep -q '^DEV = True$' "$DIST/build_info.py" || { echo "build_info.py を開発用にできません" >&2; exit 1; }
   echo "開発用のビルド（SAUNA_DEV=1）"
 fi
+# タイトルに出す版とビルド番号（番号は GitHub Actions の BUILD_NUMBER。手元では "dev"）
+VERSION=$(grep -m1 "MARKETING_VERSION" "$ROOT/ios/App/App.xcodeproj/project.pbxproj" | sed -E 's/.*= ([^;]+);/\1/')
+sed -i.bak -e "s/^VERSION = \"\"/VERSION = \"$VERSION\"/" -e "s/^BUILD = \"\"/BUILD = \"${BUILD_NUMBER:-dev}\"/" "$DIST/build_info.py" && rm -f "$DIST/build_info.py.bak"
+grep -q "^VERSION = \"$VERSION\"" "$DIST/build_info.py" && grep -q "^BUILD = \"${BUILD_NUMBER:-dev}\"" "$DIST/build_info.py" \
+  || { echo "build_info.py に版を書きこめません" >&2; exit 1; }
 find "$DIST" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$DIST" -name '.DS_Store' -delete
 

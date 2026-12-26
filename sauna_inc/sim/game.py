@@ -2399,10 +2399,14 @@ class Game:
         return self.pledges.get(str(len(self.judgments)), 0)
 
     def can_pledge(self):
-        """点の宣言をえらべるか: ハードか第 2 章で、今年ハットを取り（失うものがある）、次の発表のハットが数に入り、発表から 3 月まで。まだえらんでいない。"""
+        """点の宣言をえらべるか: ハードか第 2 章で、今年ハットを取り（失うものがある）、次の発表のハットが数に入り、発表から 3 月まで。まだえらんでいない。
+
+        第 2 章は年の途中からも始められるので、最初の発表のぶんだけは、いつでもえらべる。
+        """
         n = len(self.judgments)
-        return (self.tough and n > 0 and not self.bankrupt and const.JUDGING_MONTH <= self.month % 12 < const.PLEDGE_UNTIL
-                and self.judgments[-1]["year"] == self.year and self.judgments[-1]["hats"] > 0 and str(n) not in self.pledges and hat_log.rate(self, n) > 0)
+        fresh = bool(self.chapter) and self.chapter["from"] == n
+        soon = const.JUDGING_MONTH <= self.month % 12 < const.PLEDGE_UNTIL and self.judgments[-1:] and self.judgments[-1]["year"] == self.year
+        return bool(self.tough and n > 0 and not self.bankrupt and (soon or fresh) and self.judgments[-1]["hats"] > 0 and str(n) not in self.pledges and hat_log.rate(self, n) > 0)
 
     def pledge_target(self, times):
         """次の発表への宣言で、めざす点。"""

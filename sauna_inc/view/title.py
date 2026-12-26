@@ -6,6 +6,7 @@
 import pyxel as px
 
 import const as c
+import device
 import text_ja as t
 from view import blueprint as bp
 from view import uikit
@@ -93,6 +94,9 @@ class Title:
         width = max(font.text_width(r) for r in rows) + 12
         bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
+        version, build = device.version()
+        if version:  # 版とビルド番号: お問い合わせのときに伝えてもらう（左下のすみ）
+            px.text(max(14, ox + 14), H - 24, t.VERSION.format(version=version, build=build), C["bpdim"], font)
         for name, rect in self._buttons().items():
             if name == "passport":
                 x, y = rect[0] * S, rect[1] * S

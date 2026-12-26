@@ -801,6 +801,7 @@ ADS_EFFECTS = {
     "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
 # 「もう一杯！」（熱波師イベントの試作。7-212）
+VERSION = "v{version} ({build})"  # タイトルのすみ。お問い合わせのときに伝えてもらう
 ONEMORE_GOAL = "目標 {n}杯"
 ONEMORE_CHEERS = "歓声 {n}"
 ONEMORE_OUT = "退室"
@@ -1476,6 +1477,8 @@ PLEDGE_POINT = "{v}点"
 PLEDGE_WIN = "ハット1個がガチャの{v}個"
 PLEDGE_NONE = "宣言しなければ、ハット1個がガチャの{v}個"
 PLEDGE_BTN = "{v}点を宣言"
+PLEDGE_STATE = "宣言 {v}点（届けば{n}倍）"
+PLEDGE_STATE_NEXT = "宣言は、ハットを取った11月に"
 PLEDGE_SKIP = "しない"
 MSG_PLEDGE = "来年の11月、{v}点を取る！"
 BAR_PLEDGE = "宣言 11月に{v}点"

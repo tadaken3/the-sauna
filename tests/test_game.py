@@ -5469,3 +5469,34 @@ def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch):
     assert late.can_pledge()
     late.month += const.PLEDGE_UNTIL - const.JUDGING_MONTH                            # 4 月になったら、もうえらべない
     assert not late.can_pledge()
+
+
+def test_pledge_when_chapter_two_starts_in_the_middle_of_a_year():
+    """第 2 章を年の途中に始めた店・もう始めていた店も、最初の発表のぶんは何月でも宣言できる。次の年からは 3 月まで。"""
+    year = {"hats": 2, "awards": [], "selected": False, "total": 84}
+    for month in (0, 2, 6, 7, 11):
+        g = Game(3, "city")
+        g.judgments = [dict(year, year=i + 1) for i in range(5)]
+        g.ending, g.month = "popular", 5 * 12 + month
+        if month >= const.JUDGING_MONTH:
+            g.month -= 12
+        assert not g.can_pledge()                                                     # 始める前はきかない
+        assert g.start_chapter() and g.can_pledge() and g.pledge_target(3) == 86
+        g.judgments[-1]["hats"] = 0
+        assert not g.can_pledge()                                                     # ハットのない年のあとはきかない
+        g.judgments[-1]["hats"] = 2
+        assert g.make_pledge(0) and not g.can_pledge()
+    g.judgments.append(dict(year, year=6))
+    g.month = 6 * 12 + 1
+    assert not g.can_pledge()
+
+
+def test_the_build_writes_its_version_for_the_title(tmp_path, monkeypatch):
+    """手元では版を出さない。ビルドの写しには、Xcode の版と GitHub Actions の番号が入る。"""
+    import device
+    import re
+    assert device.version() == ("", "")
+    source = open("sauna_inc/build_info.py", encoding="utf-8").read()
+    assert re.search(r'^VERSION = ""', source, re.M) and re.search(r'^BUILD = ""', source, re.M)   # build_web.sh が書きかえる行
+    script = open("tools/build_web.sh", encoding="utf-8").read()
+    assert "MARKETING_VERSION" in script and "BUILD_NUMBER" in script

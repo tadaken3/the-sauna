@@ -2361,6 +2361,9 @@ class MainView:
                 self._text(x + 12, y + 34 + i * 8, line.format(v=round(c.HARD_INFLATION * 100)), c.WHITE)
         gy = y + (64 if mode == "progress" else 69)
         self._text(x + 8, gy, t.CHAPTER_GOALS, c.LIME)
+        if mode == "progress" and g.chapter_left:  # 点の宣言: いまの宣言か、次にできる時期
+            state = (t.PLEDGE_STATE.format(v=g.pledge_target(g.pledge), n=g.pledge) if g.pledge else t.PLEDGE_STATE_NEXT)
+            self._text(x + w - 8 - self.font.text_width(state), gy, state, c.YELLOW if g.pledge else c.GRAY)
         goals_ = [t.CHAPTER_GOAL_HALL.format(n=c.CHAPTER_STREAK), t.CHAPTER_GOAL_BLACK]
         for i, line in enumerate(goals_):
             step = 18 if mode == "progress" else 9

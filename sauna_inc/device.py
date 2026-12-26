@@ -71,6 +71,15 @@ def is_dev():
     return os.environ.get("SAUNA_DEV") == "1"
 
 
+def version():
+    """(版, ビルド番号)。アプリに入れる写しでなければ ("", "")。"""
+    try:
+        import build_info
+        return build_info.VERSION, build_info.BUILD
+    except (ImportError, AttributeError):
+        return "", ""
+
+
 def is_touch():
     return js is not None and bool(js.window.matchMedia("(pointer: coarse)").matches)
 
