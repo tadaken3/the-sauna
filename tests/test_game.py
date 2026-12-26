@@ -5404,47 +5404,58 @@ def test_hard_and_chapter_two_give_more_hats():
     assert hat_log.totals(hat_log.clean({"a": dict(rec, chapter="x", hard=1)}))["hats"] == 10
 
 
-# --- ハットの宣言（7-214）-------------------------------------------------
+# --- 点の宣言（7-214）-----------------------------------------------------
 def test_pledge_multiplies_or_loses_the_years_hats():
-    """宣言した数に届けば、その数だけ倍。届かなければ 0 個。記録・合計・発表の画面で同じ数になる。"""
+    """直近 2 回の高いほうの点に届けば 2 倍、+2 点で 3 倍、届かなければ 0 個。記録・合計・発表の画面で同じ数になる。"""
     from sim import hat_log
+
+    def year(total, hats=2):
+        return {"hats": hats, "awards": [], "selected": False, "total": total}
     for hard, start, rate in ((True, None, 3), (False, 5, 2)):
-        for pledge, hats, times in ((0, 2, 1), (2, 1, 0), (2, 2, 2), (2, 3, 2), (3, 2, 0), (3, 3, 3)):
+        for pledge, total, times in ((0, 60, 1), (2, 83, 0), (2, 84, 2), (2, 90, 2), (3, 85, 0), (3, 86, 3)):
             g = Game(3, "city", hard=hard)
-            g.judgments = [{"hats": 1, "awards": [], "selected": False} for _ in range(5 if start else 1)]
+            g.judgments = [year(95)] + [year(84), year(80)] + [year(84), year(80)] * bool(start)  # 3 回前の 95 点は関係ない
             if start:
                 g.ending, g.chapter = "popular", {"from": start, "month": 60}
             n = len(g.judgments)
             before = hat_log.totals({"a": hat_log.entry(g)})["hats"]
             g.pledges[str(n)] = pledge
             assert hat_log.totals({"a": hat_log.entry(g)})["hats"] == before          # 発表までは何も変わらない
-            g.judgments.append({"hats": hats, "awards": [], "selected": False})
+            g.judgments.append(year(total))
             rec = hat_log.entry(g)
-            assert hat_log.gacha_hats(g, n) == hats * rate * times
-            assert hat_log.totals({"a": rec})["hats"] == before + hats * rate * times
+            assert hat_log.gacha_hats(g, n) == 2 * rate * times
+            assert hat_log.totals({"a": rec})["hats"] == before + 2 * rate * times
             assert hat_log.clean({"a": rec}) == {"a": rec}
-    assert "pledges" not in hat_log.clean({"a": dict(rec, pledges=[9] * 10)})["a"]
+    assert "times" not in hat_log.clean({"a": dict(rec, times=[9] * 10)})["a"]
 
 
 def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch):
-    """発表のすぐあとに 1 回だけきく（3 月まで）。ふつうの店の 5 年目まではきかない。セーブしても残る。"""
+    """ハットを取った発表のすぐあとに 1 回だけきく（3 月まで）。ふつうの店の 5 年目まではきかない。セーブしても残る。"""
+    from sim import judging
     from view.gfx import UIFont
     from view.main_view import MainView
-    import pyxel
     import audio
+    import pyxel
     monkeypatch.setattr(audio, "play", lambda name: None)
+    real = judging.judge
     offered = {}
-    for hard in (False, True):
+    for hard, hats in ((False, 1), (True, 0), (True, 1)):
+        monkeypatch.setattr(judging, "judge", lambda *a, hats=hats: dict(real(*a), hats=hats))
         g = Game(3, "city", hard=hard)
         g.funds = 10 ** 9
         while not g.judgments:
             g.step()
-            offered[hard] = any(e[0] == "pledge" for e in g.events)
+            offered[hard, hats] = any(e[0] == "pledge" for e in g.events)
             assert g.judgments or not g.can_pledge()                                  # はじめの発表の前はえらべない
-    assert offered == {False: False, True: True} and g.can_pledge()
+    assert offered == {(False, 1): False, (True, 0): False, (True, 1): True} and g.can_pledge()
+    top = dict(g.judgments[0], total=99)
+    assert g.pledge_target(2) == g.judgments[0]["total"] and g.pledge_target(3) == g.judgments[0]["total"] + 2
     font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
     v = MainView(g, 512, font, small)                                                 # えらぶ前に閉じた店を開いた
-    assert v.overlay == "pledge" and v.speed == 0
+    assert v.overlay == "pledge" and v.speed == 0 and set(v._pledge_buttons()) == {0, 2, 3}
+    first, g.judgments[0] = g.judgments[0], top
+    assert set(v._pledge_buttons()) == {0, 2} and not g.make_pledge(3)                # 101 点は宣言できない
+    g.judgments[0] = first
     v.tap(4, 4)
     assert v.overlay == "pledge"                                                      # ほかの所では閉じない
     x, y, w, h = v._pledge_buttons()[2]

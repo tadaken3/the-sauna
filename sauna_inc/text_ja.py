@@ -949,7 +949,7 @@ PASS_HELP_GOLD = ("金のハット", "「今行くべき11施設」に選ばれ�
                   "選ばれた年にハットも3個なら、5年目の終わりにもう1個。")
 PASS_HELP_TERM = ("もらえるのは、1つの店につき5年目の発表まで。", "第2章を始めると、もう5回もらえて、ハットは2倍になる。",
                   "ハードの店は、はじめから第2章までずっと3倍。（金は1個のまま）",
-                  "第2章とハードは、発表のあとに「宣言」でさらに増やせる。")
+                  "第2章とハードは、ハットを取った年に「宣言」もできる。")
 PASS_HELP_LEFT = "いまの店は、あと {n} 回"
 PASS_HELP_OVER = "いまの店は、もうおわり。新しい店でまたもらえる"
 PASS_HELP_CHAPTER = "いまの店は、第2章を始めると、あと5回"
@@ -1467,18 +1467,18 @@ CHAPTER_BLACK = "黒字"
 CHAPTER_LATER = "あとで"
 CHAPTER_START = "第2章へ"
 MSG_CHAPTER_LATER = "第2章は『経営』→『その他』でいつでも"
-# ハットの宣言（7-214）
-PLEDGE_TITLE = "来年のハットを宣言する？"
-PLEDGE_SUB = "届けばガチャのハットが増え、届かなければ0個"
+# 点の宣言（7-214）
+PLEDGE_TITLE = "来年の点を宣言する？"
+PLEDGE_SUB = "この2年の高いほうの点が目標。届かなければ0個"
 PLEDGE_LAST = "今年は {total}点でハット{hats}個"
-PLEDGE_WIN = "届けばガチャに{v}個"
-PLEDGE_WIN_MORE = "届けばガチャに{v}個から"  # 宣言より多く取れば、もっと増える
-PLEDGE_HINT = "めやす{v}点"
-PLEDGE_NONE = "宣言しなければ、ハット1個がガチャの{v}個ぶん"
-PLEDGE_BTN = "{n}個を宣言"
+PLEDGE_ROWS = {2: "いまの力を守る", 3: "さらに上をめざす"}
+PLEDGE_POINT = "{v}点"
+PLEDGE_WIN = "ハット1個がガチャの{v}個"
+PLEDGE_NONE = "宣言しなければ、ハット1個がガチャの{v}個"
+PLEDGE_BTN = "{v}点を宣言"
 PLEDGE_SKIP = "しない"
-MSG_PLEDGE = "来年の11月、ハット{n}個を取る！"
-BAR_PLEDGE = "宣言 11月にハット{n}個"
+MSG_PLEDGE = "来年の11月、{v}点を取る！"
+BAR_PLEDGE = "宣言 11月に{v}点"
 CHAPTER_CARD = "第2章"
 CHAPTER_CARD_SUB = "のれんを守る5年"
 CHAPTER_CARD_LINE = "5回の発表まで守りぬこう。ガチャのハット{v}倍"

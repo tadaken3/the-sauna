@@ -258,13 +258,13 @@ class MainView:
                 if self.game.can_pledge():
                     self._show_overlay("pledge")
             return None
-        if showing == "pledge":  # ハットの宣言: 3 つのボタンのどれかをえらぶまで閉じない
+        if showing == "pledge":  # 点の宣言: 3 つのボタンのどれかをえらぶまで閉じない
             for n, rect in self._pledge_buttons().items():
                 if hit(rect, px, py):
                     self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
                     if self.game.make_pledge(n) and n:
                         audio.play("goal")
-                        self.flash(t.MSG_PLEDGE.format(n=n), 180, "good")
+                        self.flash(t.MSG_PLEDGE.format(v=self.game.pledge_target(n)), 180, "good")
                     break
             return None
         if showing:
@@ -847,7 +847,7 @@ class MainView:
                 self._show_overlay("finale", amount)
             elif kind == "chapter":  # 5 回目の発表のあと: 第 2 章へ進むか（ハードは、もう始まっている）
                 self._show_overlay("chapter", "started" if amount else "offer")
-            elif kind == "pledge":  # 発表のあと: 来年のハットを宣言するか
+            elif kind == "pledge":  # 発表のあと: 来年の点を宣言するか
                 self._show_overlay("pledge")
             elif kind == "unlock":
                 self.flash(t.MSG_UNLOCKED.format(v=c.UNLOCK_RATING[amount], name=t.FACILITIES[amount][0]), 150, "good")
@@ -1845,7 +1845,7 @@ class MainView:
         if chapter:
             shown.append(chapter)
         if g.pledge:
-            shown.append((t.BAR_PLEDGE.format(n=g.pledge), c.YELLOW))
+            shown.append((t.BAR_PLEDGE.format(v=g.pledge_target(g.pledge)), c.YELLOW))
         if goal:  # 目標は長めに出す（ほかの知らせと交互に）。タップすると、やり方が出てそこへ連れていく
             text = t.BAR_GOAL.format(name=t.GOALS[goal[0]])
             if self.font.text_width(text) > mw - 2:
@@ -2062,12 +2062,13 @@ class MainView:
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _pledge_buttons(self):
-        """宣言のボタン {数: 四角}。0 は「しない」。"""
+        """宣言のボタン {届いたときの倍率: 四角}。0 は「しない」。100 点をこえる宣言は出さない。"""
         x, y, w, h = self._overlay_rect()
-        return {n: (x + 8 + i * 76, y + h - 24, 72, 20) for i, n in enumerate((0,) + c.PLEDGES)}
+        return {n: (x + 8 + i * 76, y + h - 24, 72, 20) for i, n in enumerate((0, *c.PLEDGES))
+                if not n or self.game.pledge_target(n) <= 100}
 
     def _draw_pledge(self, x, y, w, h):
-        """ハットの宣言: 今年の結果と、宣言ごとの見返り・めやすの点。"""
+        """点の宣言: 今年の結果と、宣言ごとのめざす点・見返り。"""
         g, last = self.game, self.game.judgments[-1]
         times = hat_log.rate(g, len(g.judgments))
 
@@ -2079,13 +2080,12 @@ class MainView:
         for i, n in enumerate(c.PLEDGES):
             ry = y + 43 + i * 19
             uikit.panel((x + 8, ry, w - 16, 17), border="ui3", shadow=False)
-            for k in range(n):
-                uikit._hat((x + 14 + k * 10) * c.UI_SCALE, (ry + 5) * c.UI_SCALE, "gold")
-            self._text(x + 50, ry + 5, (t.PLEDGE_WIN_MORE if n < len(c.HAT_SCORES) else t.PLEDGE_WIN).format(v=n * n * times), c.LIME)
-            self._text(x + 172, ry + 5, t.PLEDGE_HINT.format(v=c.HAT_SCORES[n - 1]), c.WHITE)
-        mid(83, t.PLEDGE_NONE.format(v=times), c.GRAY)
+            self._text(x + 14, ry + 5, t.PLEDGE_ROWS[n], c.WHITE)
+            self._text(x + 82, ry + 5, t.PLEDGE_POINT.format(v=g.pledge_target(n)), c.YELLOW)
+            self._text(x + 118, ry + 5, t.PLEDGE_WIN.format(v=n * times), c.LIME)
+        mid(82, t.PLEDGE_NONE.format(v=times), c.GRAY)
         for n, rect in self._pledge_buttons().items():
-            uikit.button(rect, t.PLEDGE_BTN.format(n=n) if n else t.PLEDGE_SKIP, self.font.font, "primary" if n else "normal")
+            uikit.button(rect, t.PLEDGE_BTN.format(v=g.pledge_target(n)) if n else t.PLEDGE_SKIP, self.font.font, "primary" if n else "normal")
 
     def _chapter_start_button(self):
         x, y, w, h = self._overlay_rect()
@@ -2479,7 +2479,8 @@ class MainView:
             got = hat_log.gacha_hats(self.game, year)
             self._text(rx + 62, y + 24, t.CEREMONY_GACHA.format(n=got), c.LIME if got else c.PINK)
             if pledge:
-                self._text(rx + 62, y + 37, t.CEREMONY_KEPT if got else t.CEREMONY_BROKEN, c.YELLOW if got else c.PINK)
+                ok = hat_log.kept(self.game, year)
+                self._text(rx + 62, y + 37, t.CEREMONY_KEPT if ok else t.CEREMONY_BROKEN, c.YELLOW if ok else c.PINK)
         if "rank" in result:  # 全国順位と選出（11 月発表になる前の結果にはない）
             self._text(rx, y + 48, t.CEREMONY_RANK.format(rank=f"{result['rank']:,}"), c.WHITE)
             if result["selected"]:

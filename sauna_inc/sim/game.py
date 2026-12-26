@@ -85,7 +85,7 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
-        self.pledges = {}   # ハットの宣言（7-214）: {発表の番号（0 から。文字）: 宣言した数。0 は宣言しない}
+        self.pledges = {}   # 点の宣言（7-214）: {発表の番号（0 から。文字）: 届いたときの倍率。0 は宣言しない}
         self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
@@ -2395,20 +2395,24 @@ class Game:
 
     @property
     def pledge(self):
-        """次の発表への、ハットの宣言（0 = していない）。"""
+        """次の発表への、点の宣言（届いたときの倍率。0 = していない）。"""
         return self.pledges.get(str(len(self.judgments)), 0)
 
     def can_pledge(self):
-        """ハットの宣言をえらべるか: ハードか第 2 章で、次の発表のハットが数に入り、発表から 3 月まで。まだえらんでいない。"""
+        """点の宣言をえらべるか: ハードか第 2 章で、今年ハットを取り（失うものがある）、次の発表のハットが数に入り、発表から 3 月まで。まだえらんでいない。"""
         n = len(self.judgments)
         return (self.tough and n > 0 and not self.bankrupt and const.JUDGING_MONTH <= self.month % 12 < const.PLEDGE_UNTIL
-                and self.judgments[-1]["year"] == self.year and str(n) not in self.pledges and hat_log.rate(self, n) > 0)
+                and self.judgments[-1]["year"] == self.year and self.judgments[-1]["hats"] > 0 and str(n) not in self.pledges and hat_log.rate(self, n) > 0)
 
-    def make_pledge(self, hats):
-        """次の発表のハットを宣言する（0 は「宣言しない」）。取り消せない。"""
-        if hats not in (0, *const.PLEDGES) or not self.can_pledge():
+    def pledge_target(self, times):
+        """次の発表への宣言で、めざす点。"""
+        return hat_log.target(self, len(self.judgments), times)
+
+    def make_pledge(self, times):
+        """次の発表の点を宣言する（times は届いたときの倍率。0 は「宣言しない」）。取り消せない。"""
+        if times not in (0, *const.PLEDGES) or not self.can_pledge() or (times and self.pledge_target(times) > 100):
             return False
-        self.pledges[str(len(self.judgments))] = hats
+        self.pledges[str(len(self.judgments))] = times
         return True
 
     def start_chapter(self):
