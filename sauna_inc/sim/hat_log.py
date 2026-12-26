@@ -4,9 +4,10 @@
 回せる回数の決まりはまだ決めていないので、ここでは **取ったものをそのまま** 残す。
 数え方（部門賞を何個ぶんにするか・金のハットの決まり）は、使うときに totals で決める。
 
-形: {店の id: {"stage", "results": [[ハット, 部門賞の数, 選出 0/1], ...], "ending", "hard"?, "chapter"?, "approx"?}}
+形: {店の id: {"stage", "results": [[ハット, 部門賞の数, 選出 0/1], ...], "ending", "hard"?, "chapter"?, "pledges"?, "approx"?}}
 - results は発表ごと。1 店あたり最初の const.DEADLINE_YEARS 回まで（エンディングのあとも続けて稼げないように）
 - chapter: 第 2 章の 5 回ぶん（形は results と同じ）。hard: ハードの店。どちらも、数えるときにハットが増える（const.HAT_RATE_*）
+- pledges: ハットの宣言（0 = なし）。results の 5 回、chapter の 5 回の順に並べたもの
 - approx: 1.0.4 より前の店を、思い出（archive）から数えた印。思い出には最高のハットしかないので、少なめに 1 回ぶんとして残す
 - 店の記録は game.judgments から毎回作り直すので、何度書いても同じになる
 """
@@ -26,6 +27,17 @@ def rate(game, index):
     return c.HAT_RATE_HARD if game.hard else c.HAT_RATE_CHAPTER if chapter else 1
 
 
+def kept(pledge, hats):
+    """宣言の倍率: 宣言なしは 1、届けば宣言した数、届かなければ 0。"""
+    return 1 if not pledge else pledge if hats >= pledge else 0
+
+
+def gacha_hats(game, index):
+    """index 回目の発表で、ガチャに入るハットの数。"""
+    hats = game.judgments[index]["hats"]
+    return hats * rate(game, index) * kept(game.pledges.get(str(index), 0), hats)
+
+
 def _results(judgments):
     out = []
     for r in judgments:
@@ -40,6 +52,10 @@ def entry(game):
         rec["hard"] = True
     if game.chapter_results:
         rec["chapter"] = _results(game.chapter_results)
+    if any(game.pledges.values()):
+        start = game.chapter["from"] if game.chapter else c.DEADLINE_YEARS
+        order = [*range(c.DEADLINE_YEARS), *range(start, start + c.CHAPTER_YEARS)]
+        rec["pledges"] = [game.pledges.get(str(i), 0) if i < len(game.judgments) else 0 for i in order]
     return rec
 
 
@@ -104,6 +120,10 @@ def clean(raw):
             item["hard"] = True
         if _valid(rec.get("chapter"), c.CHAPTER_YEARS):
             item["chapter"] = [list(r) for r in rec["chapter"]]
+        pledges = rec.get("pledges")
+        if (isinstance(pledges, list) and len(pledges) == c.DEADLINE_YEARS + c.CHAPTER_YEARS
+                and all(type(p) is int and p in (0, *c.PLEDGES) for p in pledges)):
+            item["pledges"] = list(pledges)
         if rec.get("approx") is True:
             item["approx"] = True
         out[key] = item
@@ -114,13 +134,15 @@ def clean(raw):
 
 def totals(log):
     """これまでの合計（ガチャに使える数）。
-    hats: 取ったハットの数（第 2 章は 2 倍、ハードの店は 3 倍）、awards: 部門賞の数、gold: 金のハット（選出された回 ＋ エンディング「聖地」）。"""
+    hats: 取ったハットの数（第 2 章は 2 倍、ハードの店は 3 倍。宣言した年は kept 倍）、awards: 部門賞の数、gold: 金のハット（選出された回 ＋ エンディング「聖地」）。"""
     hats = awards = gold = 0
     for rec in log.values():
         hard = c.HAT_RATE_HARD if rec.get("hard") else 0
-        for results, times in ((rec["results"], hard or 1), (rec.get("chapter", ()), hard or c.HAT_RATE_CHAPTER)):
-            for h, a, s in results:
-                hats += h * times
+        pledges = rec.get("pledges") or [0] * (c.DEADLINE_YEARS + c.CHAPTER_YEARS)
+        for results, times, first in ((rec["results"], hard or 1, 0),
+                                      (rec.get("chapter", ()), hard or c.HAT_RATE_CHAPTER, c.DEADLINE_YEARS)):
+            for i, (h, a, s) in enumerate(results):
+                hats += h * times * kept(pledges[first + i], h)
                 awards += a
                 gold += s
         gold += 1 if rec.get("ending") == "legend" else 0

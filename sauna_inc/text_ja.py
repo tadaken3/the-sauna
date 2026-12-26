@@ -948,7 +948,8 @@ PASS_HELP_HATS = ("ハット", "毎年11月のムシュランで取った数（1
 PASS_HELP_GOLD = ("金のハット", "「今行くべき11施設」に選ばれた年に1個。",
                   "選ばれた年にハットも3個なら、5年目の終わりにもう1個。")
 PASS_HELP_TERM = ("もらえるのは、1つの店につき5年目の発表まで。", "第2章を始めると、もう5回もらえて、ハットは2倍になる。",
-                  "ハードの店は、はじめから第2章までずっと3倍。（金は1個のまま）")
+                  "ハードの店は、はじめから第2章までずっと3倍。（金は1個のまま）",
+                  "第2章とハードは、発表のあとに「宣言」でさらに増やせる。")
 PASS_HELP_LEFT = "いまの店は、あと {n} 回"
 PASS_HELP_OVER = "いまの店は、もうおわり。新しい店でまたもらえる"
 PASS_HELP_CHAPTER = "いまの店は、第2章を始めると、あと5回"
@@ -1412,6 +1413,8 @@ CEREMONY_TITLE = "第{n}回ムシュラン　11月11日 ととのいの日"
 CEREMONY_TOTAL = "合計 {total}点"
 CEREMONY_HATS = "ハット {n}個！"
 CEREMONY_GACHA = "ガチャに{n}個"
+CEREMONY_KEPT = "宣言どおり！"
+CEREMONY_BROKEN = "宣言に届かず"
 CEREMONY_NO_HAT = "ハットなし"
 CEREMONY_RANK = "全国 {rank}位 / 1.2万施設"
 CEREMONY_SELECTED = "今行くべき11施設に選出！"
@@ -1464,6 +1467,18 @@ CHAPTER_BLACK = "黒字"
 CHAPTER_LATER = "あとで"
 CHAPTER_START = "第2章へ"
 MSG_CHAPTER_LATER = "第2章は『経営』→『その他』でいつでも"
+# ハットの宣言（7-214）
+PLEDGE_TITLE = "来年のハットを宣言する？"
+PLEDGE_SUB = "届けばガチャのハットが増え、届かなければ0個"
+PLEDGE_LAST = "今年は {total}点でハット{hats}個"
+PLEDGE_WIN = "届けばガチャに{v}個"
+PLEDGE_WIN_MORE = "届けばガチャに{v}個から"  # 宣言より多く取れば、もっと増える
+PLEDGE_HINT = "めやす{v}点"
+PLEDGE_NONE = "宣言しなければ、ハット1個がガチャの{v}個ぶん"
+PLEDGE_BTN = "{n}個を宣言"
+PLEDGE_SKIP = "しない"
+MSG_PLEDGE = "来年の11月、ハット{n}個を取る！"
+BAR_PLEDGE = "宣言 11月にハット{n}個"
 CHAPTER_CARD = "第2章"
 CHAPTER_CARD_SUB = "のれんを守る5年"
 CHAPTER_CARD_LINE = "5回の発表まで守りぬこう。ガチャのハット{v}倍"

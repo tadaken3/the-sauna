@@ -4,7 +4,7 @@ import random
 
 import const
 from sim import business as biz
-from sim import onemore
+from sim import hat_log, onemore
 from sim import incidents
 from sim import quotes
 from sim import titles
@@ -85,6 +85,7 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
+        self.pledges = {}   # ハットの宣言（7-214）: {発表の番号（0 から。文字）: 宣言した数。0 は宣言しない}
         self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
@@ -2392,6 +2393,24 @@ class Game:
     def can_start_chapter(self):
         return bool(self.ending) and not self.chapter and not self.bankrupt
 
+    @property
+    def pledge(self):
+        """次の発表への、ハットの宣言（0 = していない）。"""
+        return self.pledges.get(str(len(self.judgments)), 0)
+
+    def can_pledge(self):
+        """ハットの宣言をえらべるか: ハードか第 2 章で、次の発表のハットが数に入り、発表から 3 月まで。まだえらんでいない。"""
+        n = len(self.judgments)
+        return (self.tough and n > 0 and not self.bankrupt and const.JUDGING_MONTH <= self.month % 12 < const.PLEDGE_UNTIL
+                and self.judgments[-1]["year"] == self.year and str(n) not in self.pledges and hat_log.rate(self, n) > 0)
+
+    def make_pledge(self, hats):
+        """次の発表のハットを宣言する（0 は「宣言しない」）。取り消せない。"""
+        if hats not in (0, *const.PLEDGES) or not self.can_pledge():
+            return False
+        self.pledges[str(len(self.judgments))] = hats
+        return True
+
     def start_chapter(self):
         """第 2 章を始める。「ふつう」の店は、ここから物価が上がり、部屋が古びはじめる。"""
         if not self.can_start_chapter():
@@ -2512,6 +2531,8 @@ class Game:
             self.finale = judging.finale(self.chapter_results, self.funds - self.loan - self.shark)
             self.chapter["end"] = self.month  # 物価の上昇は、ここまで
             self.events.append(("finale", 0, 0, self.finale))
+        if self.can_pledge():
+            self.events.append(("pledge", 0, 0, 0))
         self._schedule_inspections()
 
     # --- 進行 ---------------------------------------------------------
@@ -2821,7 +2842,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "cup_best", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
+                 "cup_best", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -3037,6 +3058,8 @@ class Game:
             return None
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
+        game.pledges = {k: v for k, v in game.pledges.items()  # 宣言: おかしな値は、宣言しなかったことにする
+                        if k.isdecimal() and type(v) is int and v in (0, *const.PLEDGES)}
         if not 0 <= game.cup_best <= onemore.GOAL_MAX:
             game.cup_best = 0
         if game.statue != "" and not (game.wings and game.statue in const.STATUES):

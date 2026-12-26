@@ -518,7 +518,7 @@ class Passport:
         for i, line in enumerate(t.PASS_HELP_TERM):
             self._text(x + 16, y + 134 + i * 14, line, "sumi2", self.small)
         if self.rounds is not None:
-            self._center(x + 182, y + 186, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds
+            self._center(x + 182, y + 195, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds
                          else t.PASS_HELP_CHAPTER if self.chapter else t.PASS_HELP_OVER,
                          "accent0")
 

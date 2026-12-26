@@ -4548,7 +4548,7 @@ def test_passport_help_matches_the_rules():
     import const
     from sim import hat_log, judging
     year = {"hats": 3, "awards": [], "selected": True}
-    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5, "hard": False, "chapter": {}, "chapter_results": []})()
+    game = type("G", (), {"location": "tokyo", "ending": "", "judgments": [year] * 5, "hard": False, "chapter": {}, "chapter_results": [], "pledges": {}})()
     five = hat_log.totals({"a": hat_log.entry(game)})
     game.judgments = [year] * 8
     assert hat_log.totals({"a": hat_log.entry(game)}) == five == {"hats": 15, "awards": 0, "gold": 5}
@@ -5402,3 +5402,59 @@ def test_hard_and_chapter_two_give_more_hats():
     rec = hat_log.entry(store(True, 12, 5))
     assert "chapter" not in hat_log.clean({"a": dict(rec, chapter=[[9, 0, 0]], hard=1)})["a"]   # おかしな値だけ捨てる
     assert hat_log.totals(hat_log.clean({"a": dict(rec, chapter="x", hard=1)}))["hats"] == 10
+
+
+# --- ハットの宣言（7-214）-------------------------------------------------
+def test_pledge_multiplies_or_loses_the_years_hats():
+    """宣言した数に届けば、その数だけ倍。届かなければ 0 個。記録・合計・発表の画面で同じ数になる。"""
+    from sim import hat_log
+    for hard, start, rate in ((True, None, 3), (False, 5, 2)):
+        for pledge, hats, times in ((0, 2, 1), (2, 1, 0), (2, 2, 2), (2, 3, 2), (3, 2, 0), (3, 3, 3)):
+            g = Game(3, "city", hard=hard)
+            g.judgments = [{"hats": 1, "awards": [], "selected": False} for _ in range(5 if start else 1)]
+            if start:
+                g.ending, g.chapter = "popular", {"from": start, "month": 60}
+            n = len(g.judgments)
+            before = hat_log.totals({"a": hat_log.entry(g)})["hats"]
+            g.pledges[str(n)] = pledge
+            assert hat_log.totals({"a": hat_log.entry(g)})["hats"] == before          # 発表までは何も変わらない
+            g.judgments.append({"hats": hats, "awards": [], "selected": False})
+            rec = hat_log.entry(g)
+            assert hat_log.gacha_hats(g, n) == hats * rate * times
+            assert hat_log.totals({"a": rec})["hats"] == before + hats * rate * times
+            assert hat_log.clean({"a": rec}) == {"a": rec}
+    assert "pledges" not in hat_log.clean({"a": dict(rec, pledges=[9] * 10)})["a"]
+
+
+def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch):
+    """発表のすぐあとに 1 回だけきく（3 月まで）。ふつうの店の 5 年目まではきかない。セーブしても残る。"""
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    import pyxel
+    import audio
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    offered = {}
+    for hard in (False, True):
+        g = Game(3, "city", hard=hard)
+        g.funds = 10 ** 9
+        while not g.judgments:
+            g.step()
+            offered[hard] = any(e[0] == "pledge" for e in g.events)
+            assert g.judgments or not g.can_pledge()                                  # はじめの発表の前はえらべない
+    assert offered == {False: False, True: True} and g.can_pledge()
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    v = MainView(g, 512, font, small)                                                 # えらぶ前に閉じた店を開いた
+    assert v.overlay == "pledge" and v.speed == 0
+    v.tap(4, 4)
+    assert v.overlay == "pledge"                                                      # ほかの所では閉じない
+    x, y, w, h = v._pledge_buttons()[2]
+    v.tap(x * 2 + 8, y * 2 + 8)
+    assert v.overlay is None and g.pledge == 2 and not g.can_pledge() and not g.make_pledge(3)
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(data)
+    assert back.pledge == 2 and Game.from_dict(dict(data, pledges={"1": 9, "x": 2})).pledges == {}
+    del data["pledges"]
+    late = Game.from_dict(data)
+    assert late.can_pledge()
+    late.month += const.PLEDGE_UNTIL - const.JUDGING_MONTH                            # 4 月になったら、もうえらべない
+    assert not late.can_pledge()
