@@ -4,6 +4,7 @@ import random
 
 import const
 from sim import business as biz
+from sim import onemore
 from sim import incidents
 from sim import quotes
 from sim import titles
@@ -84,6 +85,7 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
+        self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = hard      # 一度でも借りたか（しばり「借金なしで 5 年」用）
@@ -2210,6 +2212,22 @@ class Game:
         self._start_boost("aufguss", ev["arrival"], ev["quality"])
         return True
 
+    def start_show(self):
+        """熱波師イベントの「もう一杯！」（試作）。イベントを開いたあとに、画面が呼ぶ。"""
+        seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
+        return onemore.Show(f"{self.store_id}-{self.month}", self.master_skill(), self.skill_mix(), seats, onemore.goal_of(self.cup_best))
+
+    def finish_show(self, show):
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。"""
+        cheers, before = show.cheers(), self.fans
+        self.fans = max(before, min(const.FANS["cap"], before + cheers))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + cheers * onemore.BUZZ_PER_CHEER)
+        if show.result == "clear":
+            self.cup_best = max(self.cup_best, show.cups)
+        for mark in const.FANS_MILESTONES:
+            if before < mark <= self.fans:
+                self._emit(("fans", 0, 0, mark))
+
     def _emit(self, event):
         """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
         (self.events if self._in_step else self.action_events).append(event)
@@ -2803,7 +2821,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "hard", "ages", "chapter", "chapter_asked", "finale", "works")
+                 "cup_best", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -3019,6 +3037,8 @@ class Game:
             return None
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
+        if not 0 <= game.cup_best <= onemore.GOAL_MAX:
+            game.cup_best = 0
         if game.statue != "" and not (game.wings and game.statue in const.STATUES):
             return None
         if "west_width" not in data:  # 館ごとに増築できる前のセーブ（ほかのステージでは使わない）

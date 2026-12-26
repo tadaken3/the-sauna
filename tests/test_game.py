@@ -5292,3 +5292,85 @@ def test_wings_wide_view_and_statue():
     other = Game(3, "city")
     other.funds = 10 ** 9
     assert not other.build_statue("think")                                  # 中庭のない店には建てられない
+
+
+# --- 「もう一杯！」（熱波師イベントの試作。7-212）---------------------------
+def test_one_more_rules():
+    """赤い顔はかならず次で出る。目標まで行くと 2 倍、出すぎるとおひらきで少しだけ。針は、まん中ほどよい。"""
+    from sim import onemore
+    results = set()
+    for seed in range(120):
+        show = onemore.Show(seed, 2, (30, 50, 20), 4)
+        show.pour()
+        while not show.result:
+            red = {i for i in range(onemore.GUESTS) if show.face(i) == "red"}
+            pot = onemore.CHEERS[show.cups] + show.bonus
+            gone = show.pour("perfect" if seed % 2 else "miss")
+            assert red <= set(gone) and all(show.face(i) == "out" for i in gone)
+            assert seed % 2 == 0 or red == set(gone)                 # ぴったりなら、急に出る人はいない
+        results.add(show.result)
+        if show.result == "bust":
+            assert show.count("out") >= show.lives and show.cheers() == round(pot * onemore.BUST)
+        else:
+            assert show.cups == show.goal and show.cheers() >= onemore.CHEERS[show.cups] * onemore.CLEAR
+        assert show.pour() == []                                       # 終わったあとは、何も起きない
+    assert results == {"clear", "bust"}
+    show = onemore.Show(1)
+    assert [show.grade(x) for x in (0.5, 0.65, 0.95)] == ["perfect", "good", "miss"]
+    wide, slow = show.zone(), show.sweep()
+    show.pour(), show.pour()
+    assert show.zone() < wide and show.sweep() < slow                  # 目標に近いほど、狭くて速い
+    show.close()
+    assert show.result == "close" and show.cheers() == onemore.CHEERS[2]
+    assert [onemore.goal_of(n) for n in (0, 4, 5, 7)] == [4, 5, 6, 7]
+
+
+def test_one_more_is_only_in_the_dev_build(monkeypatch):
+    """開発用のビルドだけ、熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
+    import audio
+    import device
+    from sim import onemore
+    from view import main_view, onemore as screen
+    from view.gfx import UIFont
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    ends = []
+    for dev in (False, True):
+        monkeypatch.setattr(device, "is_dev", lambda dev=dev: dev)
+        g = Game(3, "city")
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.unlocked = list(const.UNLOCK_RATING)
+        while g.extend():
+            pass
+        assert g.build("loyly", 0, *g.find_space("loyly", 0))
+        g.staff["aufguss"] = {"level": 2, "wage": 1200, "morale": 80, "trait": "", "nick": 1}
+        v = main_view.MainView(g, 512, font, small)
+        v.overlay = None
+        v.ads.open()
+        x, y, w, h = v.ads._row(0)
+        for _ in range(2):
+            v.tap((x + w / 2) * 2, (y + h / 2) * 2)
+        assert g.boost["name"] == "aufguss" and (v.show is not None) == dev
+        if dev:
+            assert v.menu_open() and v.speed == 0 and not v.ads.is_open and not v.can_pan(200, 100)
+            at = lambda key: tuple(k * 2 + 6 for k in v.show._buttons()[key][:2])
+            v.tap(*at("close"))
+            assert v.show.show.result is None                          # 注いでいるあいだは、押せない
+            for _ in range(screen.POUR + 8):
+                v.show.update()
+            v.tap(*at("close"))
+            for _ in range(30):
+                v.show.update()
+            v.tap(*at("more"))
+            assert v.show is None and v.speed and g.cup_best == 0 and not audio._hushed
+        ends.append((g.fans, g.buzz, g.funds, g.boost))
+    assert ends[0] == ends[1]
+    show = g.start_show()
+    show.cups, show.result = 4, "clear"
+    g.finish_show(show)
+    assert g.cup_best == 4 and g.start_show().goal == 5 and g.fans == ends[1][0] + show.cheers()
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).cup_best == 4 and Game.from_dict(dict(data, cup_best=99)).cup_best == 0
+    del data["cup_best"]
+    assert Game.from_dict(data).cup_best == 0

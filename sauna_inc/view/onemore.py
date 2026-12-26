@@ -1,0 +1,348 @@
+"""「もう一杯！」の画面（試作。設計書 7-212）。決まりは sim/onemore.py。
+
+目標の杯数に近づくほど緊張を上げる（部屋が赤くなる・BGM が消える・鼓動が速くなる・ふちが脈打つ）。クリアしたら、
+外気浴へ一気に解放して、ご褒美を見せる。
+"""
+import math
+import random
+
+import pyxel
+
+import audio
+import const as c
+import text_ja as t
+from sim import onemore
+from view import iso as isov
+from view import uikit
+from view.layout import hit
+from view.palette import C
+
+LOW_H = 144              # 部屋は半分の大きさで描いて 2 倍にする
+POUR, SHOW_AT = 46, 24   # 1 杯のフレーム数と、顔が変わる・人が出ていくフレーム
+WALK = 70                # 出ていく人が、とびらまで歩くフレーム数
+AIM_MAX = 3              # 針がこの回数だけ行って帰ったら、ふつうの出来で注ぐ（止められない人のため）
+HOLD = 26                # 目標に届いたあと、解放するまでの「間」
+WALLS = ("log0", "log0", "cedar0", "accent0", "leaf1")
+
+
+class OneMore:
+    def __init__(self, game, lay, font, screen_w, show):
+        self.game, self.lay, self.font, self.w, self.show = game, lay, font, screen_w, show
+        self.lw = screen_w // 2
+        self.dx = (self.lw - 256) // 2
+        self.low = pyxel.Image(self.lw, LOW_H)
+        self.f, self.phase, self.at = 0, "pour", 0   # pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
+        self.beat = 0
+        self.cheers = 0          # 上の帯に出す歓声
+        self.walkers = []        # 出ていく人 [番号, 歩きはじめたフレーム]
+        self.faces = [show.face(i) for i in range(len(show.guests))]
+        self.graded = None       # いまの一杯の出来
+        self.gone = show.pour()  # 1 杯目は、すぐ始まる
+        self.over = False        # 見終わった（main_view が閉じる）
+        audio.hush(True)
+        audio.play("pour")
+
+    # --- 進行 ---------------------------------------------------------
+    def tension(self):
+        """緊張 0～1: 目標への近さと、出ていった人の多さ。"""
+        s = self.show
+        return min(1.0, max((s.cups - 1) / max(1, s.goal - 1), s.count("out") / s.lives))
+
+    def _go(self, phase):
+        self.phase, self.at = phase, self.f
+
+    def needle(self):
+        """針の場所 0～1（行って帰る）。"""
+        half = self.show.sweep() / 2
+        q = ((self.f - self.at) % (half * 2)) / half
+        return q if q <= 1 else 2 - q
+
+    def _pour(self, grade):
+        self.graded = grade
+        self.gone = self.show.pour(grade)
+        self._go("pour")
+        audio.play({"perfect": "ok", "miss": "error"}.get(grade, "tap"))
+        audio.play("pour")
+
+    def update(self):
+        self.f += 1
+        k = self.f - self.at
+        s = self.show
+        if self.phase == "pour":
+            if k == SHOW_AT:
+                self.cheers = round(onemore.CHEERS[s.cups] + s.bonus)
+                self.faces = [s.face(i) for i in range(len(s.guests))]
+                self.walkers += [[i, self.f + n * 6] for n, i in enumerate(self.gone)]
+            if k >= POUR:
+                self._go("hold" if s.result == "clear" else "end" if s.result else "choose")
+                if s.result == "bust":
+                    self.cheers = s.cheers()
+                    audio.play("rank_down")
+        elif self.phase == "aim" and k >= self.show.sweep() * AIM_MAX:
+            self._pour("good")
+        elif self.phase == "hold" and k >= HOLD:
+            self._go("end")
+            self.cheers = s.cheers()
+            audio.play("release")
+        if self.phase in ("pour", "choose", "aim"):
+            self.beat += 1
+            if self.beat >= round(44 - 28 * self.tension()):  # 鼓動: 目標に近いほど速い
+                self.beat = 0
+                if s.cups > 1:
+                    audio.play("beat")
+        self.walkers = [w for w in self.walkers if self.f - w[1] < WALK]
+
+    def _buttons(self):
+        ox = self.lay.ox
+        return {"close": (ox + 134, 118, 54, 24), "more": (ox + 192, 118, 60, 24)}
+
+    def tap(self, px, py):
+        b = self._buttons()
+        if self.phase == "choose" and self.f - self.at > 5:  # 連打で、つづけて注いでしまわないように
+            if hit(b["more"], px, py):
+                self._go("aim")
+                audio.play("tap")
+            elif hit(b["close"], px, py):
+                self.show.close()
+                self._go("end")
+                audio.play("goal")
+        elif self.phase == "aim" and self.f - self.at > 3:  # どこを押しても、針が止まる
+            self._pour(self.show.grade(self.needle()))
+        elif self.phase == "end" and self.f - self.at > 20 and hit(b["more"], px, py):
+            self.over = True
+            audio.hush(False)
+
+    # --- 絵 -----------------------------------------------------------
+    def _text(self, x, y, s, col, center=False):
+        if center:
+            x -= self.font.font.text_width(s) // 2
+        pyxel.text(x, y, s, C[col], self.font.font)
+
+    def _seat(self, i):
+        row, n = divmod(i, 4)
+        return self.dx + 38 + n * 38 + (row % 2) * 14, 40 + row * 19
+
+    def _person(self, i, x, y, pose, face):
+        g = self.show.guests[i]
+        hat = g["kind"] == "sauner" and pose == "sit"
+        mood = {"sweat": "sweat", "red": "sad", "rest": "totonou", "walk": "sad"}.get(face)
+        isov.person(x, y, g["look"], pose, hat=hat, kind=g["kind"], mood=mood)
+
+    def _room(self):
+        """サウナ室: 正面から見た 3 段のベンチ。"""
+        lw, dx, f, s = self.lw, self.dx, self.f, self.show
+        level = self.tension()
+        pouring = self.phase == "pour"
+        wall = min(len(WALLS) - 1, int(level * len(WALLS)))
+        pyxel.rect(0, 0, lw, LOW_H, C[WALLS[wall]])
+        for y in range(4, 40, 7):
+            pyxel.line(0, y, lw - 1, y, C["deck0" if wall < 3 else "log0"])
+        pyxel.rect(dx + 226, 24, 22, 60, C["night0"])  # とびら（外は夜風）
+        pyxel.rectb(dx + 225, 23, 24, 62, C["log2"])
+        pyxel.rect(dx + 243, 54, 2, 5, C["gold"])
+        for row in range(3):
+            y = 42 + row * 19
+            pyxel.rect(0, y + 2, dx + 216, 15, C["cedar1" if row % 2 else "log1"])
+            for x in range(dx % 16, dx + 214, 16):
+                pyxel.line(x, y + 2, x, y + 16, C["cedar0"])
+            pyxel.rect(0, y - 3, dx + 216, 5, C["cedar3"])
+            pyxel.line(0, y - 3, dx + 215, y - 3, C["cedar4"])
+            for i in range(row * 4, row * 4 + 4):
+                x, yy = self._seat(i)
+                face = self.faces[i]
+                if face == "out":  # 席には、たたんだタオルだけ
+                    pyxel.rect(x - 6, yy - 4, 13, 3, C["towel0"])
+                    pyxel.line(x - 6, yy - 2, x + 6, yy - 2, C["tile1"])
+                    continue
+                hop = 1 if pouring and face != "red" and (f // 5 + i) % 2 else 0  # 歓声: 体がはずむ
+                sway = (f // 4) % 2 if face == "red" else 0
+                self._person(i, x + sway, yy + 3 - hop, "sit", face)
+                if face == "red":
+                    pyxel.rect(x + sway - 3, yy - 15, 7, 6, C["accent1"])
+                    isov._face(x + sway, yy - 13, 1, "sad")
+                    if (f // 8) % 3:
+                        pyxel.rect(x + 8, yy - 23, 3, 5, C["red"])
+                        pyxel.rect(x + 8, yy - 17, 3, 2, C["red"])
+        pyxel.rect(0, 97, lw, 47, C["cedar1"])
+        for y in range(101, LOW_H, 6):
+            pyxel.line(0, y, lw - 1, y, C["cedar0"])
+        sx = dx + 170  # ストーブ
+        pyxel.rect(sx, 92, 36, 22, C["metal0"])
+        pyxel.rectb(sx, 92, 36, 22, C["metal1"])
+        pyxel.rect(sx + 5, 104, 26, 6, C["fire0"])
+        pyxel.rect(sx + 8, 106 - (f // 5) % 2, 20, 3, C["fire1"])
+        for n in range(18):
+            hot = pouring and self.f - self.at < 16 and n % 3 == 0
+            pyxel.circ(sx + 3 + n * 7 % 32, 91 - (n // 6) * 4 + n % 2, 3, C["fire1" if hot else "stone1" if n % 3 else "stone0"])
+        k = f - self.at
+        if pouring:
+            for n in range(16):  # 蒸気: 石の上から、部屋じゅうへ広がる
+                q = k - n
+                if 0 < q < 34:
+                    x = sx + 18 + math.sin(n * 1.7) * q * 2.4 - q * 1.2
+                    y, r = 84 - q * 1.9, max(1, round(6 * math.sin(math.pi * q / 34)))
+                    pyxel.circ(x, y, r, C["stone2"])
+                    pyxel.circ(x - 1, y - 1, max(1, r - 1), C["towel0"])
+        master = self.game.staff.get("aufguss") or {}
+        fan = f * (2 if pouring else 1)
+        isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=isov._shop_towel(self.game))
+        for i, start in self.walkers:
+            q = (f - start) / WALK
+            if q >= 0:
+                x0, _ = self._seat(i)
+                self._person(i, round(x0 + (dx + 237 - x0) * q), 112 - (i % 3) * 3 - round(18 * q), "walk", "walk")
+        if level > 0.55:  # 熱のゆらぎ
+            pyxel.dither(0.5)
+            for x in range(lw):
+                pyxel.line(x, 14, x, 14 + (level - 0.5) * 14 + 2 * math.sin(x / 9 + f / 6), C["fire1"])
+            pyxel.dither(1.0)
+
+    def _outside(self):
+        """クリアのご褒美: 夜の外気浴。残った人が、みんなととのっている。"""
+        lw, dx, f, k = self.lw, self.dx, self.f, self.f - self.at
+        for n, col in enumerate(("night0", "night1", "night1", "night2")):
+            pyxel.rect(0, n * 20, lw, 20, C[col])
+        rng = random.Random(5)
+        for _ in range(46):
+            x, y = rng.randrange(lw), rng.randrange(14, 62)
+            if (f // 12 + x) % 7:
+                pyxel.pset(x, y, C["towel0"])
+        pyxel.circ(dx + 214, 30, 9, C["win0"])
+        for x in range(-10, lw + 20, 22):
+            isov.tree(x + (x * 7) % 9, 80, 0.8)
+        pyxel.rect(0, 78, lw, 66, C["deck1"])
+        for y in range(82, LOW_H, 7):
+            pyxel.line(0, y, lw - 1, y, C["deck0"])
+        stay = [i for i in range(len(self.show.guests)) if self.show.face(i) != "out"]
+        for n, i in enumerate(stay):  # イスにもたれて、ほわほわ
+            row, m = n % 2, n // 2
+            x, y = dx + 26 + m * 38 + row * 16, 93 + row * 17
+            pyxel.line(x - 11, y + 2, x + 7, y - 5, C["towel0"])
+            pyxel.line(x - 11, y + 3, x + 7, y - 4, C["tile1"])
+            pyxel.line(x + 7, y - 4, x + 12, y - 14, C["towel0"])
+            pyxel.line(x - 6, y + 3, x - 6, y + 7, C["metal2"])
+            pyxel.line(x + 6, y, x + 6, y + 7, C["metal2"])
+            self._person(i, x, y, "lie", "rest")
+        for n in range(7):  # 夜風
+            x = (f * 2 + n * 61) % (lw + 60) - 40
+            y = 40 + n * 9 + round(2 * math.sin(f / 9 + n))
+            pyxel.line(x, y, x + 16, y, C["water3"])
+        if k < 10:  # とびらが開く: まん中から左右へ
+            half = lw // 2 * k // 10
+            pyxel.rect(0, 0, lw // 2 - half, LOW_H, C["cap"])
+            pyxel.rect(lw // 2 + half, 0, lw, LOW_H, C["cap"])
+
+    def _banner(self, text, col, grow):
+        """大きな文字の札（2 倍）。"""
+        n = self.font.font.text_width(text) + 4
+        pyxel.rect(0, 0, n, 14, C["line"])
+        self._text(2, 1, text, col)
+        im = pyxel.Image(n, 14)
+        im.blt(0, 0, pyxel.screen, 0, 0, n, 14)
+        return im, n, grow
+
+    def draw(self):
+        s, end = self.show, self.phase == "end"
+        clear = s.result == "clear" and end
+        self.move = "towel"
+        room = self.game.loyly_room()
+        if room:
+            self.move = self.game.style(room["id"]).get("move", "towel")
+        banner = None
+        if end:
+            banner = self._banner(t.ONEMORE_RESULT[s.result], "pink" if s.result == "bust" else "gold", 1)
+        (self._outside if clear else self._room)()
+        self.low.blt(0, 0, pyxel.screen, 0, 0, self.lw, LOW_H)
+        pyxel.cls(C["ui0"])
+        quake = 0 if clear or self.phase != "pour" else (self.f % 2) * 2 * (self.tension() > 0.6)
+        pyxel.blt(self.lw // 2 + quake, LOW_H // 2, self.low, 0, 0, self.lw, LOW_H, scale=2)
+        if self.phase in ("pour", "choose", "aim") and self.beat < 6 and s.cups > 1:  # 鼓動に合わせて、ふちが赤く脈打つ
+            wide = round((6 - self.beat) * 4 * self.tension())
+            pyxel.dither(0.5)
+            for x, y, w, h in ((0, 28, wide, 204), (self.w - wide, 28, wide, 204), (0, 232 - wide, self.w, wide), (0, 28, self.w, wide)):
+                pyxel.rect(x, y, w, h, C["red"])
+            pyxel.dither(1.0)
+        if self.phase == "hold":  # 届いた瞬間: まわりが暗くなって、音も止まる
+            pyxel.dither(0.5)
+            pyxel.rect(0, 28, self.w, 204, C["line"])
+            pyxel.dither(1.0)
+        self._draw_top()
+        self._draw_bottom()
+        if banner and self.f - self.at > (12 if clear else 0):
+            im, n, _ = banner
+            y = 44 if clear else 78
+            x = self.w // 2
+            pyxel.rect(x - 100, y, 200, 48, C["line"])
+            pyxel.rectb(x - 100, y, 200, 48, C["red" if s.result == "bust" else "gold"])
+            pyxel.blt(x - n // 2, y + 17, im, 0, 0, n, 14, scale=2)
+        if clear:
+            rng = random.Random(1)
+            for _ in range(70):  # 紙ふぶき
+                x, y, v = rng.randrange(self.w), rng.randrange(-220, 0), rng.uniform(1.0, 2.4)
+                yy = y + (self.f - self.at) * v
+                if 28 < yy < 228:
+                    pyxel.rect(x + 4 * math.sin(yy / 14), yy, 4, 4, C[rng.choice(("gold", "pink", "lime", "water2", "text"))])
+
+    def _draw_top(self):
+        s, ox = self.show, self.lay.ox * c.UI_SCALE
+        pyxel.rect(0, 0, self.w, 28, C["ui0"])
+        pyxel.line(0, 28, self.w, 28, C["ui2"])
+        self._text(ox + 10, 8, t.ONEMORE_GOAL.format(n=s.goal), "gold")
+        shown = s.cups - (self.phase == "pour" and self.f - self.at < SHOW_AT)
+        for i in range(s.goal):  # 目標までの杯数: 桶の印がうまっていく
+            x = ox + 92 + i * 17
+            on = i < shown
+            pyxel.rect(x, 9, 13, 11, C["gold" if on else "ui1"])
+            pyxel.rectb(x, 9, 13, 11, C["gold" if on else "muted"])
+            if i == s.goal - 1 and not on:  # さいごの 1 杯
+                pyxel.rectb(x - 1, 8, 15, 13, C["pink" if (self.f // 10) % 2 else "gold"])
+        self._text(ox + 232, 8, t.ONEMORE_CHEERS.format(n=self.cheers), "lime")
+        self._text(ox + 340, 8, t.ONEMORE_OUT, "muted")
+        out = self.faces.count("out")
+        for i in range(s.lives):
+            (pyxel.circ if i < out else pyxel.circb)(ox + 380 + i * 18, 14, 6, C["red" if i < out else "muted"])
+
+    def _draw_gauge(self):
+        """針と的。金がぴったり、緑がいい感じ、赤ははずれ。"""
+        s, w = self.show, 360
+        x, y = (self.w - w) // 2, 258
+        self._text(self.w // 2, 238, t.ONEMORE_AIM, "gold", True)
+        pyxel.rect(x - 2, y - 2, w + 4, 20, C["line"])
+        pyxel.rect(x, y, w, 16, C["accent0"])
+        for part, col in ((s.zone(), "plant1"), (s.zone() * onemore.PERFECT, "gold")):
+            half = round(w / 2 * part)
+            pyxel.rect(self.w // 2 - half, y, half * 2, 16, C[col])
+        n = x + round(w * self.needle())
+        pyxel.rect(n - 3, y - 6, 7, 28, C["line"])
+        pyxel.rect(n - 2, y - 5, 5, 26, C["text"])
+
+    def _draw_bottom(self):
+        s, ox, b = self.show, self.lay.ox * c.UI_SCALE, self._buttons()
+        pyxel.rect(0, 232, self.w, 56, C["ui0"])
+        pyxel.line(0, 232, self.w, 232, C["ui2"])
+        font = self.font.font
+        if self.phase == "pour":
+            self._text(self.w // 2, 242, t.ONEMORE_POUR.format(n=s.cups), "gold", True)
+            if self.graded:
+                self._text(self.w // 2, 262, t.ONEMORE_GRADE[self.graded], {"perfect": "lime", "good": "text", "miss": "pink"}[self.graded], True)
+        elif self.phase == "aim":
+            self._draw_gauge()
+        elif self.phase == "choose":
+            red, sweat = self.faces.count("red"), self.faces.count("sweat")
+            line = t.ONEMORE_RED.format(n=red) if red else t.ONEMORE_SWEAT.format(n=sweat) if sweat else t.ONEMORE_CALM
+            self._text(ox + 14, 241, line, "pink" if red else "text")
+            left = s.goal - s.cups
+            self._text(ox + 14, 261, t.ONEMORE_LAST if left == 1 else t.ONEMORE_LEFT.format(n=left), "gold")
+            uikit.button(b["close"], t.ONEMORE_CLOSE, font, "normal")
+            uikit.button(b["more"], t.ONEMORE_MORE, font, "armed" if left == 1 and (self.f // 8) % 2 else "primary")
+        elif self.phase == "end":
+            n = s.cheers()
+            up = min(1.0, (self.f - self.at) / 40)  # ご褒美の数字は、数え上がる
+            self._text(ox + 14, 241, t.ONEMORE_END[s.result][0], "text")
+            text = t.ONEMORE_REWARD.format(fans=round(n * up), buzz=n * onemore.BUZZ_PER_CHEER * up)
+            self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
+            tip = t.ONEMORE_END[s.result][1]
+            if tip and s.result != "clear":
+                pyxel.rect(self.w // 2 - 130, 132, 260, 20, C["line"])
+                self._text(self.w // 2, 136, tip, "text", True)
+            uikit.button(b["more"], t.ONEMORE_NEXT, font, "primary")

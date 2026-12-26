@@ -19,6 +19,7 @@ class AdsMenu:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.armed = None
+        self.on_event = None  # 熱波師イベントを開いたあと（試作の「もう一杯！」。main_view が入れる）
 
     def open(self):
         self.is_open, self.armed = True, None
@@ -81,7 +82,9 @@ class AdsMenu:
             else:
                 self.armed = None
                 done = g.hold_event() if key == "event" else g.run_ad(key)
-                if done:
+                if done and key == "event" and self.on_event and self.on_event():
+                    self.close()
+                elif done:
                     self.flash(t.ADS_DONE.format(name=t.ADS_NAMES[key]))
         return True
 

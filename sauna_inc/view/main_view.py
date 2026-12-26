@@ -16,6 +16,7 @@ from sim import location as loc
 from view import gfx as ui
 from view import iso as isov
 from view import landmark
+from view import onemore
 from view import share as sharev
 from view import statue as statuev
 from view.ads import AdsMenu
@@ -192,6 +193,9 @@ class MainView:
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
         self.statue = statuev.StatueMenu(game, self.lay, font, self.flash)  # 中庭の銅像
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
+        self.ads.on_event = self._start_show
+        audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
+        self.show = None              # 「もう一杯！」の画面（試作）
         if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ
             self.overlay, self.overlay_data = "chapter", "offer"
 
@@ -199,7 +203,7 @@ class MainView:
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open or self.statue.is_open or self.photo):
+                or self.ads.is_open or self.statue.is_open or self.photo or self.show):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -214,6 +218,14 @@ class MainView:
         raw = hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
+        if self.show:  # 「もう一杯！」（試作）
+            self.show.tap(px, py)
+            if self.show.over:
+                self.game.finish_show(self.show.show)
+                if self.show.show.result == "clear":
+                    self.celebrate(60)
+                self.show = None
+            return None
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
             b = self._photo_buttons()
             if hit(b["back"], px, py):
@@ -407,6 +419,14 @@ class MainView:
     def _shown_floors(self):
         return (1, 0) if len(self.isos) > 1 else (self.floor,)
 
+    def _start_show(self):
+        """熱波師イベントのあとに「もう一杯！」を始める（試作。開発用のビルドだけ）。"""
+        import device
+        if not device.is_dev() or self.tutorial is not None or self.game.loyly_room() is None:
+            return False
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show())
+        return True
+
     def _touch_wing(self, hx, hy):
         """2 つの棟がある店: 触った点（お店の絵の座標）のある棟を、いまの棟にする。建てる枠も、その棟へ移る。"""
         if len(self.isos) < 2 or self.moving is not None:
@@ -508,7 +528,7 @@ class MainView:
 
     def menu_open(self):
         """画面をおおうメニュー（経営・店の評価・宣伝）を開いているか。開いている間は時間が止まる。"""
-        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open or self.statue.is_open
+        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open or self.statue.is_open or self.show is not None
 
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
@@ -845,6 +865,9 @@ class MainView:
         self.panel.prefer_top = sy > top + h / 2
 
     def draw(self):
+        if self.show:
+            self.show.update()
+            return self.show.draw()
         self._sync_floor()
         self._sync_panel_side()
         if self.tutorial is not None:
@@ -973,7 +996,7 @@ class MainView:
 
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
-        if self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
+        if self.show or self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
             return
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
         last = self.pinch_last
@@ -1041,6 +1064,8 @@ class MainView:
 
     def can_pan(self, sx, sy):
         """そこからなぞれるか。研修のあいだは、建てる枠と建てる一覧だけ（画面は動かさない）。"""
+        if self.show:
+            return False
         ok = self._can_drag(sx, sy)
         if ok and self.tutorial is not None and not self.tutorial.allows_drag(self.drag_mode):
             return False

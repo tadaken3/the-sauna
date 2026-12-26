@@ -800,6 +800,28 @@ ADS_EFFECTS = {
     "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
     "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
+# 「もう一杯！」（熱波師イベントの試作。7-212）
+ONEMORE_GOAL = "目標 {n}杯"
+ONEMORE_CHEERS = "歓声 {n}"
+ONEMORE_OUT = "退室"
+ONEMORE_POUR = "{n}杯目！ ジュワーッ"
+ONEMORE_AIM = "まん中で、タップ！"
+ONEMORE_GRADE = {"perfect": "ぴったり！", "good": "いい感じ", "miss": "かけすぎた！"}
+ONEMORE_CALM = "みんな、まだまだいける"
+ONEMORE_SWEAT = "汗の人が{n}人。そろそろ熱い"
+ONEMORE_RED = "赤い顔が{n}人。次の一杯で出る"
+ONEMORE_LEFT = "クリアまで、あと{n}杯"
+ONEMORE_LAST = "この一杯でクリア。歓声が2倍に"
+ONEMORE_CLOSE = "ここで締める"
+ONEMORE_MORE = "もう一杯！"
+ONEMORE_NEXT = "つぎへ"
+ONEMORE_RESULT = {"clear": "クリア！", "close": "いい汗だった", "bust": "おひらき…"}
+ONEMORE_END = {  # (下の文, 次へのヒント)
+    "clear": ("夜風がしみる。みんな、ととのった", ""),
+    "close": ("拍手で締めた", "目標まで行くと、歓声が2倍になる"),
+    "bust": ("粘りすぎた。水風呂に行列ができた", "熱波師の腕・ガチ勢・広い水風呂で粘れる"),
+}
+ONEMORE_REWARD = "ファン+{fans}  SNSの話題+{buzz:.2f}"
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"
 ADS_AGAIN = "もう一度で決定"

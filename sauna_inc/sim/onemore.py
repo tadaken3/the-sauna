@@ -1,0 +1,103 @@
+"""熱波師イベントの「もう一杯！」（試作。設計書 7-212）: 目標の杯数まで粘れたらクリア。Pyxel には依存しない。
+
+1 杯ごとに歓声がたまる。お客さんは熱さへの強さがちがい、顔で分かる（平気 → 汗 → 赤い顔。赤い顔は次の一杯でかならず出る）。
+LIVES 人出たら「おひらき」で、歓声は少ししか残らない。どこで締めてもよいが、目標まで行くと 2 倍になる。
+"""
+import random
+
+GUESTS = 12
+LIVES = 4                # この人数が出たら、おひらき
+WATER_SEATS = (6, 12)    # 水風呂の席がこの数をこえるごとに、もう 1 人まで大丈夫
+POWER = (3, 4, 5, 6, 6, 7, 7, 8)     # 何杯まで居られるか。ガチ勢は +SKILL2。熱波師の腕がよいと、+1 の人がふえる
+SKILL2, POWER_LV = 2, 0.2
+SURPRISE, SURPRISE_LV = 0.27, 0.04   # 1 杯で 2 杯ぶん熱くなる確率と、熱波師のレベルで減るぶん
+CHEERS = (0, 0, 10, 25, 45, 75, 115, 170)  # その杯までにたまる歓声
+GOAL_FIRST, GOAL_MAX = 4, 7          # 目標の杯数。クリアするたびに 1 杯ふえる
+CLEAR, BUST = 2.0, 0.3               # 歓声の倍率: 目標まで行った / おひらき
+BUZZ_PER_CHEER = 1 / 250             # 歓声 1 で増える SNS の話題（ファンは 1 人）
+# 水をかけるタイミング（針を止めた所）: 急に熱くなる確率に足す数と、その一杯の歓声の上乗せ
+GRADES = {"perfect": (-1.0, 0.3), "good": (0.0, 0.0), "miss": (0.2, 0.0)}
+ZONE = (0.42, 0.2)       # 「good」の的の幅（はじめ → 目標の一杯）。まん中の PERFECT ぶんが「perfect」
+PERFECT = 0.35
+SWEEP = (80, 40)         # 針が行って帰るフレーム数（はじめ → 目標の一杯）
+KINDS = ("sauner", "bather", "worker", "sauner", "family")
+
+
+def goal_of(best):
+    """これまでにクリアしたいちばん多い杯数 → 今回の目標。"""
+    return max(GOAL_FIRST, min(GOAL_MAX, best + 1))
+
+
+class Show:
+    def __init__(self, seed, level=1, skills=(30, 50, 20), seats=0, goal=GOAL_FIRST):
+        self.rng = random.Random(seed)
+        self.level, self.goal = level, goal
+        self.lives = LIVES + sum(seats > n for n in WATER_SEATS)
+        self.guests = []
+        for i in range(GUESTS):
+            skill = self.rng.choices((0, 1, 2), skills)[0]
+            self.guests.append({"look": self.rng.randrange(1 << 16) | 1 << 12, "kind": KINDS[i % len(KINDS)],
+                                "skill": skill, "left": self.rng.choice(POWER) + SKILL2 * (skill == 2)
+                                + (self.rng.random() < POWER_LV * (level - 1))})
+        self.cups = 0
+        self.bonus = 0.0     # ぴったりで増えた歓声
+        self.result = None   # clear / close / bust
+
+    def face(self, i):
+        """お客さんの顔: ok 平気 / sweat 汗 / red 赤い顔（次でかならず出る）/ out もう出た。"""
+        left = self.guests[i]["left"]
+        return "out" if left <= 0 else "red" if left == 1 else "sweat" if left == 2 else "ok"
+
+    def count(self, face):
+        return sum(self.face(i) == face for i in range(len(self.guests)))
+
+    def _ease(self, pair):
+        k = min(1.0, self.cups / max(1, self.goal - 1))
+        return pair[0] + (pair[1] - pair[0]) * k
+
+    def zone(self):
+        """次の一杯の、的の幅（0～1）。目標に近いほど狭い。"""
+        return self._ease(ZONE)
+
+    def sweep(self):
+        """次の一杯の、針が行って帰るフレーム数。目標に近いほど速い。"""
+        return round(self._ease(SWEEP))
+
+    def grade(self, at):
+        """針を止めた所（0～1。0.5 が的のまん中）→ perfect / good / miss。"""
+        off = abs(at - 0.5) * 2
+        return "perfect" if off <= self.zone() * PERFECT else "good" if off <= self.zone() else "miss"
+
+    def pour(self, grade="good"):
+        """もう一杯。このとき出ていった人の番号を返す。"""
+        if self.result:
+            return []
+        self.cups += 1
+        slip, extra = GRADES[grade]
+        n = min(self.cups, len(CHEERS) - 1)
+        before, self.bonus = self.bonus, self.bonus + (CHEERS[n] - CHEERS[n - 1]) * extra
+        gone = []
+        for i, g in enumerate(self.guests):
+            if g["left"] <= 0:
+                continue
+            hot = g["left"] > 1 and self.rng.random() < SURPRISE - SURPRISE_LV * self.level + slip
+            g["left"] -= 2 if hot else 1
+            if g["left"] <= 0:
+                gone.append(i)
+        if self.count("out") >= self.lives:
+            self.result, self.bonus = "bust", before
+        elif self.cups >= self.goal:
+            self.result = "clear"
+        return gone
+
+    def close(self):
+        """ここで締める。"""
+        if self.cups and not self.result:
+            self.result = "close"
+
+    def cheers(self):
+        """いまの歓声（おひらきは前の杯までの一部、クリアは 2 倍）。"""
+        pot = CHEERS[min(self.cups, len(CHEERS) - 1)] + self.bonus
+        if self.result == "bust":
+            return round((CHEERS[self.cups - 1] + self.bonus) * BUST)
+        return round(pot * CLEAR) if self.result == "clear" else round(pot)
