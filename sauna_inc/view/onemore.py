@@ -183,7 +183,7 @@ class OneMore:
                     y, r = 84 - q * 1.9, max(1, round(6 * math.sin(math.pi * q / 34)))
                     pyxel.circ(x, y, r, C["stone2"])
                     pyxel.circ(x - 1, y - 1, max(1, r - 1), C["towel0"])
-        master = self.game.staff.get("aufguss") or {}
+        master = self.game.staff.get(s.seat) or {}
         fan = f * (2 if pouring else 1)
         isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=isov._shop_towel(self.game))
         for i, start in self.walkers:
@@ -342,10 +342,11 @@ class OneMore:
             self._text(ox + 14, 241, t.ONEMORE_END[s.result][0], "text")
             text = t.ONEMORE_REWARD.format(fans=round(s.fans() * up), buzz=s.buzz() * up)
             if s.practice:
-                exp, level = self.game.practice_exp(s), self.game.staff["aufguss"]["level"]
-                text = (t.ONEMORE_EXP.format(n=exp) if exp else t.ONEMORE_EXP_MAX if level >= c.STAFF_MAX_LEVEL else t.ONEMORE_EXP_DONE)
+                change = self.game.practice_morale(s)
+                text = (t.ONEMORE_MORALE_DONE if change is None else t.ONEMORE_MORALE.format(n=round(change)) if round(change)
+                        else t.ONEMORE_MORALE_SAME)
             self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
-            tip = t.ONEMORE_END[s.result][1]
+            tip = (t.ONEMORE_PRACTICE_TIP[s.result] if s.practice else "") or t.ONEMORE_END[s.result][1]
             if tip and s.result != "clear":
                 pyxel.rect(self.w // 2 - 130, 132, 260, 20, C["line"])
                 self._text(self.w // 2, 136, tip, "text", True)

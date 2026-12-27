@@ -776,8 +776,6 @@ class Manage:
             self.armed = None
             for i in range(len(cands)):
                 if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
-                    if self.pick in c.MASTER_SEATS and game.masters_clean():
-                        self.flash(t.MSG_MASTER_CLEANS)
                     self.pick = None
             return
         if self.masters:  # 熱波師 2 人の画面
@@ -1110,12 +1108,11 @@ class Manage:
             if not s:
                 cands = g.applicants(role)
                 self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
-                if not g.can_recruit(role):  # 調理は、食事処が建ってから
-                    self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
+                if not g.can_recruit(role):  # 調理は食事処、熱波師はロウリュサウナが建ってから
+                    self._text(ox + 6, y + 14, t.STAFF_NEEDS[role], c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                note = t.STAFF_CLEANS_FIRST if role == "aufguss" and g.loyly_room() is None else t.STAFF_TURNOVER
-                self._text(ox + 80, y + 2, note, c.GRAY)  # いつ変わるか（月末）
+                self._text(ox + 80, y + 2, t.STAFF_TURNOVER, c.GRAY)  # いつ変わるか（月末）
                 if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)

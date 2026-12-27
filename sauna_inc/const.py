@@ -152,7 +152,8 @@ AUFGUSS_BONUS = (0.0, 0.07, 0.14, 0.20)  # 熱波師 Lv3 以上のときのサ�
 AUFGUSS_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
 AUFGUSS_EXP = (0, 6, 12, 18)          # 熱波師の経験: 回数ごとに、1 か月でたまる量（2 人いれば、出番の割合で分ける）
 AUFGUSS_EXP_NEED = 36                 # 次のレベルまでに要る経験 = これ × いまのレベル
-PRACTICE_EXP = (1, 3)                 # 「もう一杯！」の練習でもらえる経験: ふつう / クリア。月に 1 回だけ（7-216）
+PRACTICE_MORALE = 5                   # 「もう一杯！」の練習で動く、担当した熱波師のやる気: クリアで +、おひらきで −。1 人につき月の 1 回目だけ（7-216）
+PRACTICE_FLOOR = 50                   # 練習の失敗だけでは、やる気はここより下がらない（引き抜かれない）
 AUFGUSS_TIRED = (0, 0, 0, 2)          # 1 人で回すと、回数が多いときに疲れる: 毎月、やる気が下がる量（2 人なら疲れない）
 MASTER_SEATS = ("aufguss", "aufguss2")  # 熱波師は 2 人まで（1 人目が看板。2 人目は staff["aufguss2"]）
 MASTER_SHARES = ((4, 2), (3, 3), (2, 4))  # 出番の分け方（6 つに分けたうちの、1 人目と 2 人目のぶん）
@@ -184,7 +185,7 @@ TRAIT = dict(
 )
 # 熱波師の応募者は名前のある人（text_ja.MASTER_NAMES と同じ順）。人ごとに特徴が決まっている
 MASTER_TRAITS = ("power", "show", "show", "learner", "steady", "power", "show", "steady", "learner")
-ROLE_NEEDS = {"cook": "restaurant"}  # その施設が建ってから募集できる役職（調理は食事処）
+ROLE_NEEDS = {"cook": ("restaurant",), "aufguss": ("loyly", "theater"), "aufguss2": ("loyly", "theater")}  # どれかが建ってから募集できる役職
 STAFF_FACES = 8             # 受付・清掃・調理の応募者の名前と顔の数（text_ja.STAFF_NAMES と同じ数）
 CANDIDATES_MAX = 2          # 1 つの役職に同時に来る応募者の数
 CANDIDATE_SECOND = 0.6      # 応募が来た月に、2 人目も来る確率

@@ -136,7 +136,6 @@ LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
 BAR_MASTER_ROOM = "熱波師にロウリュを！"  # 熱波師はいるのに、アウフグースをする部屋がない（タップで、改修か建てる一覧へ）
 MSG_MASTER_ROOM = "ロウリュサウナができると、熱波師が熱波を送れる"
-MSG_MASTER_CLEANS = "ロウリュサウナができるまで、清掃を手伝う"
 BAR_LANDMARK = "次は名物『{name}』"
 BAR_LANDMARK_NAMES = {"smoke": "大サウナ小屋"}  # 下の帯に入りきらない名前の、短い呼び方
 BAR_LANDMARK_READY = "『{name}』を建てよう"
@@ -829,9 +828,13 @@ ONEMORE_END = {  # (下の文, 次へのヒント)
     "bust": ("粘りすぎた。水風呂に行列ができた", "熱波師の腕・ガチ勢・広い水風呂で粘れる"),
 }
 ONEMORE_PRACTICE = "練習"
-ONEMORE_EXP = "熱波師の経験+{n}"
-ONEMORE_EXP_DONE = "練習の経験は、月に1回まで"
-ONEMORE_EXP_MAX = "熱波師は、もう最高のレベル"
+ONEMORE_PICK = {"event": "イベントは、だれが担当する？", "practice": "だれが練習する？"}  # 熱波師が 2 人いるとき
+ONEMORE_PICK_MORALE = "やる気 {n}"
+ONEMORE_PICK_DONE = "今月は練習ずみ"
+ONEMORE_MORALE = "熱波師のやる気 {n:+d}"
+ONEMORE_MORALE_SAME = "熱波師のやる気は、そのまま"
+ONEMORE_MORALE_DONE = "やる気が動くのは、月の1回目だけ"
+ONEMORE_PRACTICE_TIP = {"clear": "", "close": "目標まで行くと、やる気が上がる", "bust": "今月の1回目だけ、やる気に響く"}
 ONEMORE_REWARD = "ファン+{fans}  SNSの話題+{buzz:.2f}"
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"
@@ -1135,8 +1138,8 @@ MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
 STAFF_TURNOVER = "応募者は毎月入れかわる"
 STAFF_CLEANING = "清掃中"  # ロウリュの部屋がないあいだの熱波師
-STAFF_CLEANS_FIRST = "ロウリュサウナが建つまでは清掃"
-STAFF_NEEDS = {"restaurant": "食事処を建てると募集できる"}
+STAFF_NEEDS = {"cook": "食事処を建てると募集できる", "aufguss": "ロウリュサウナを建てると募集できる",
+               "aufguss2": "ロウリュサウナを建てると募集できる"}
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"
