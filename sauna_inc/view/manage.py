@@ -1112,7 +1112,8 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                self._text(ox + 80, y + 2, t.STAFF_TURNOVER, c.GRAY)  # いつ変わるか（月末）
+                note = t.STAFF_CLEANS_FIRST if role == "aufguss" and g.loyly_room() is None else t.STAFF_TURNOVER
+                self._text(ox + 80, y + 2, note, c.GRAY)  # いつ変わるか（月末）
                 if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
@@ -1133,6 +1134,8 @@ class Manage:
             self._text(ox + 6, y + 14, t.MASTERS_REST if resting else t.STAFF_MORALE, c.LIME if resting else c.GRAY)
             m = s["morale"]
             trait = t.TRAITS.get(s.get("trait"))
+            if role in c.MASTER_SEATS and g.masters_clean():  # 部屋がないあいだは、特徴のかわりに、いまの仕事
+                trait = (t.STAFF_CLEANING,)
             uikit.bar((ox + 34, y + 16, 26 if trait else 56, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
             if trait:  # 特徴（雇うときにえらんだ人がら）
                 self._text(ox + 64, y + 14, trait[0], c.LBLUE)

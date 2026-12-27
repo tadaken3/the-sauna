@@ -1131,6 +1131,8 @@ MSG_VIRAL = "SNSでバズった！"
 MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
 STAFF_TURNOVER = "応募者は毎月入れかわる"
+STAFF_CLEANING = "清掃中"  # ロウリュの部屋がないあいだの熱波師
+STAFF_CLEANS_FIRST = "ロウリュサウナが建つまでは清掃"
 STAFF_NEEDS = {"restaurant": "食事処を建てると募集できる"}
 SELECT_START = "ここではじめる"
 

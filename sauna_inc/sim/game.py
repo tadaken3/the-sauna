@@ -855,6 +855,15 @@ class Game:
         a, b = const.MORALE_PERFORMANCE
         return s["level"] * (a + b * s["morale"] / 100)
 
+    def masters_clean(self):
+        """熱波師が、清掃を手伝っているか（アウフグースをする部屋がないあいだ）。"""
+        return bool(self.staff["aufguss"]) and self.loyly_room() is None
+
+    def clean_skill(self):
+        """掃除の実力。ロウリュの部屋がないあいだは、熱波師も同じだけ手伝う。"""
+        helpers = const.MASTER_SEATS if self.masters_clean() else ()
+        return self.skill("clean") + sum(self.skill(seat) for seat in helpers)
+
     def masters(self):
         """いる熱波師と、出番の割合 [(席, スタッフ, 割合)]。1 人なら 1.0、2 人なら出番の分け方どおり。"""
         first, second = (self.staff[seat] for seat in const.MASTER_SEATS)
@@ -2606,7 +2615,7 @@ class Game:
                     self._review(cu)
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
-        cleaning = (a + b * self.skill("clean")) * const.HOURS_CLEANING[self.hours]
+        cleaning = (a + b * self.clean_skill()) * const.HOURS_CLEANING[self.hours]
         if self.trait("clean") == "thorough":
             cleaning *= const.TRAIT["thorough"]
         if self.rules["patrol"]:  # 巡回にまわるぶん、掃除が遅くなる
