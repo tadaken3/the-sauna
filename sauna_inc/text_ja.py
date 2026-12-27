@@ -937,7 +937,7 @@ PASS_STICKERS = {  # ステッカー: (名前, ひとこと 2 行)。名前は�
 }
 PASS_COUNT = "{n} 枚持っている"
 PASS_MISSING = "まだ持っていない"
-PASS_DUPES = "ダブり {n} 枚"
+PASS_DUPES = "ダブり 全部で {n} 枚"
 PASS_SWAP = "ダブり3枚と交換"
 PASS_SWAP_SURE = "もう一度で交換"
 PASS_SWAP_NEED = "ダブりが3枚たまると、交換できる"
