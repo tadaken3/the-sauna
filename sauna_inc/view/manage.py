@@ -1134,7 +1134,12 @@ class Manage:
         g, ox = self.game, self.lay.ox
         b = self._masters_buttons()
         self._text(ox + 6, TOP + 3, t.MASTERS_TITLE, c.WHITE)
-        self._text(ox + 6, TOP + 14, t.MASTERS_NOTE, c.GRAY)
+        if g.star_master():  # 人気（2 人で共通）: 名物になるまではゲージ、なったら人数
+            self._text(ox + 6, TOP + 14, t.MASTERS_STAR.format(n=int(g.fans)), c.YELLOW)
+        elif g.staff["aufguss"]:
+            self._text(ox + 6, TOP + 14, t.ONEMORE_STAR, c.WHITE)
+            uikit.star_gauge((ox + 52) * c.UI_SCALE, (TOP + 16) * c.UI_SCALE, g.fans, g.fans)  # 文字と、まん中の高さをそろえる
+        self._text(ox + 126, TOP + 14, t.MASTERS_NOTE, c.GRAY)
         self._button(b["back"], t.BTN_BACK)
         if self.can_practice():
             self._button(b["practice"], t.ONEMORE_PRACTICE)

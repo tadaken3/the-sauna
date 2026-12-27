@@ -5156,3 +5156,27 @@ def test_one_more_allows_more_guests_out_as_the_shop_grows():
     for _ in range(3):
         add(g, "water")
     assert lives == 3 < g.start_show().lives
+
+
+def test_the_masters_screen_shows_how_popular_they_are(monkeypatch):
+    """熱波師の画面に人気を出す: 名物になるまではゲージ、なったら人数。"""
+    import pyxel
+    from view import manage, uikit
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    m = MainView(g, 512, font, small).manage
+    texts, gauges = [], []
+    monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
+    monkeypatch.setattr(m, "_button", lambda *a, **k: None)
+    monkeypatch.setattr(manage.pyxel, "line", lambda *a: None)
+    monkeypatch.setattr(uikit, "star_gauge", lambda *a: gauges.append(a[2:]))
+    g.fans = 120.0
+    m._draw_masters()
+    assert gauges == [(120.0, 120.0)] and text_ja.ONEMORE_STAR in texts
+    g.fans = 420.0
+    m._draw_masters()
+    assert len(gauges) == 1 and text_ja.MASTERS_STAR.format(n=420) in texts
