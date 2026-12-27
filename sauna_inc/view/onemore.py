@@ -221,6 +221,19 @@ class OneMore:
                 pyxel.line(x, 14, x, 14 + (level - 0.5) * 14 + 2 * math.sin(x / 9 + f / 6), C["fire1"])
             pyxel.dither(1.0)
 
+    @staticmethod
+    def _chair(x, y):
+        """横から見た、白いリクライニングチェア（体は _person の "lie" で、この上に寝る）。"""
+        pyxel.rect(x - 9, y + 9, 24, 2, C["deck0"])   # 床の影
+        for a, b in ((x - 7, x - 9), (x + 9, x + 12)):  # 脚は、下へ少し開く
+            pyxel.line(a, y + 2, b, y + 9, C["metal2"])
+            pyxel.line(a + 1, y + 2, b + 1, y + 9, C["metal1"])
+        for n in range(5):  # 座面と背もたれ: 上が白、下が影
+            col = C["towel0" if n < 3 else "metal2"]
+            pyxel.line(x - 12, y + 1 + n, x + 8, y - 5 + n, col)
+            pyxel.line(x + 7 + n, y - 3, x + 12 + n, y - 15, col)
+        pyxel.rect(x + 12, y - 16, 5, 2, C["towel0"])  # 背もたれの上のふち
+
     def _outside(self):
         """クリアのご褒美: 夜の外気浴。残った人が、みんなととのっている。"""
         lw, dx, f, k = self.lw, self.dx, self.f, self.f - self.at
@@ -238,14 +251,10 @@ class OneMore:
         for y in range(82, LOW_H, 7):
             pyxel.line(0, y, lw - 1, y, C["deck0"])
         stay = [i for i in range(len(self.show.guests)) if self.show.face(i) != "out"]
-        for n, i in enumerate(stay):  # イスにもたれて、ほわほわ
+        for n, i in sorted(enumerate(stay), key=lambda p: p[0] % 2):  # イスにもたれて、ほわほわ（奥の列から描く）
             row, m = n % 2, n // 2
-            x, y = dx + 26 + m * 38 + row * 16, 93 + row * 17
-            pyxel.line(x - 11, y + 2, x + 7, y - 5, C["towel0"])
-            pyxel.line(x - 11, y + 3, x + 7, y - 4, C["tile1"])
-            pyxel.line(x + 7, y - 4, x + 12, y - 14, C["towel0"])
-            pyxel.line(x - 6, y + 3, x - 6, y + 7, C["metal2"])
-            pyxel.line(x + 6, y, x + 6, y + 7, C["metal2"])
+            x, y = dx + 30 + m * 38 + row * 7, 87 + row * 18
+            self._chair(x, y)
             self._person(i, x, y, "lie", "rest")
         for n in range(7):  # 夜風
             x = (f * 2 + n * 61) % (lw + 60) - 40
