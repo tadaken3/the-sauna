@@ -17,6 +17,9 @@ _SE = {
     "rank_up": (7, 3, "g2c3e3g3c4", "s", "45566", "nnnnf", 9),
     "rank_down": (8, 3, "e3c3a2", "t", "554", "nnf", 14),
     "win": (9, 3, "c3c3g3g3e3g3c4rc4", "p", "556666707", "nnnnnnnnf", 12),
+    "beat": (11, 3, "c1rc1", "t", "706", "nnn", 5),       # 「もう一杯！」の鼓動
+    "pour": (12, 2, "c4a3f3d3b2g2", "n", "456532", "nnnnnf", 7),   # 石に水がかかる
+    "release": (13, 3, "c3e3g3b3c4e4g4c4e4g4", "t", "4455666777", "nnnnnnnnnf", 8),  # 外気浴へ
     "over": (10, 3, "e2d2c2a1", "t", "5554", "nnnf", 24),
 }
 _BGM_MELODY, _BGM_BASS = 20, 21
@@ -27,6 +30,13 @@ bgm_on = True
 se_on = True
 _bgm_ready = False
 _playing = False
+_hushed = False
+
+
+def hush(on):
+    """BGM だけを、しばらく止める（「もう一杯！」の緊張）。"""
+    global _hushed
+    _hushed = on
 
 
 def setup():
@@ -52,7 +62,7 @@ def play(name):
 def update_bgm():
     """設定に合わせて BGM を鳴らす / 止める。毎フレーム呼んでよい。"""
     global _playing
-    want = bgm_on and _bgm_ready
+    want = bgm_on and _bgm_ready and not _hushed
     if want and not _playing:
         pyxel.playm(0, loop=True)
     elif not want and _playing:

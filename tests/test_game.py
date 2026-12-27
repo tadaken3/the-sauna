@@ -4702,3 +4702,142 @@ def test_master_helps_cleaning_until_a_loyly_room_is_built():
     assert again.masters_clean() and again.staff["aufguss"] == g.staff["aufguss"]            # いまあるセーブも、そのまま
     assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert not g.masters_clean() and g.clean_skill() == 0
+
+
+def test_one_more_rules():
+    """赤い顔はかならず次で出る。目標まで行くと 2 倍、出すぎるとおひらきで少しだけ。針は、まん中ほどよい。"""
+    from sim import onemore
+    results = set()
+    for seed in range(120):
+        show = onemore.Show(seed, 2, (30, 50, 20), 4)
+        show.pour()
+        while not show.result:
+            red = {i for i in range(onemore.GUESTS) if show.face(i) == "red"}
+            pot = onemore.CHEERS[show.cups] + show.bonus
+            gone = show.pour("perfect" if seed % 2 else "miss")
+            assert red <= set(gone) and all(show.face(i) == "out" for i in gone)
+            assert seed % 2 == 0 or red == set(gone)                 # ぴったりなら、急に出る人はいない
+        results.add(show.result)
+        if show.result == "bust":
+            assert show.count("out") >= show.lives and show.cheers() == round(pot * onemore.BUST)
+        else:
+            assert show.cups == show.goal and show.cheers() >= onemore.CHEERS[show.cups] * onemore.CLEAR
+        assert show.pour() == []                                       # 終わったあとは、何も起きない
+    assert results == {"clear", "bust"}
+    show = onemore.Show(1)
+    assert [show.grade(x) for x in (0.5, 0.65, 0.95)] == ["perfect", "good", "miss"]
+    wide, slow = show.zone(), show.sweep()
+    show.pour(), show.pour()
+    assert show.zone() < wide and show.sweep() < slow                  # 目標に近いほど、狭くて速い
+    show.close()
+    assert show.result == "close" and show.cheers() == onemore.CHEERS[2]
+    assert [onemore.goal_of(n) for n in (0, 4, 5, 7)] == [4, 5, 6, 7]
+
+
+def test_one_more_follows_the_event(monkeypatch):
+    """熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
+    import audio
+    from sim import onemore
+    from view import main_view, onemore as screen
+    from view.gfx import UIFont
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    ends = []
+    for shown in (False, True):
+        g = Game(3, "city")
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.unlocked = list(const.UNLOCK_RATING)
+        while g.extend():
+            pass
+        assert g.build("loyly", 0, *g.find_space("loyly", 0))
+        g.staff["aufguss"] = {"level": 2, "wage": 1200, "morale": 80, "trait": "", "nick": 1}
+        v = main_view.MainView(g, 512, font, small)
+        v.overlay = None
+        if not shown:
+            v.ads.on_event = None                                      # くらべるための、ミニゲームなしの店
+        v.ads.open()
+        x, y, w, h = v.ads._row(0)
+        for _ in range(2):
+            v.tap((x + w / 2) * 2, (y + h / 2) * 2)
+        assert g.boost["name"] == "aufguss" and (v.show is not None) == shown
+        if shown:
+            assert v.menu_open() and v.speed == 0 and not v.ads.is_open and not v.can_pan(200, 100)
+            at = lambda key: tuple(k * 2 + 6 for k in v.show._buttons()[key][:2])
+            v.tap(*at("close"))
+            assert v.show.show.result is None                          # 注いでいるあいだは、押せない
+            for _ in range(screen.POUR + 8):
+                v.show.update()
+            v.tap(*at("close"))
+            for _ in range(30):
+                v.show.update()
+            v.tap(*at("more"))
+            assert v.show is None and v.speed and g.cup_best == 0 and not audio._hushed
+        ends.append((g.fans, g.buzz, g.funds, g.boost))
+    assert ends[0] == ends[1]
+    show = g.start_show()
+    show.cups, show.result = 4, "clear"
+    g.finish_show(show)
+    assert g.cup_best == 4 and g.start_show().goal == 5 and g.fans == ends[1][0] + show.cheers()
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).cup_best == 4 and Game.from_dict(dict(data, cup_best=99)).cup_best == 0
+    del data["cup_best"]
+    assert Game.from_dict(data).cup_best == 0
+
+
+def test_practice_is_free_and_gives_a_little_exp_once_a_month():
+    """練習: 無料で何度でも。ファン・話題・目標は動かず、月に 1 回だけ熱波師の経験になる。最高レベルではもらえない。"""
+    g = Game(3, "city")
+    g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+
+    def practice(result):
+        show = g.start_show(practice=0.5)
+        show.cups, show.result = 4, result
+        g.finish_show(show)
+    state = lambda: (g.fans, g.buzz, g.funds, g.cup_best, g.boost, g.event_wait)
+    before = state()
+    practice("bust")
+    assert g.master_exp() == const.PRACTICE_EXP[0] and state() == before
+    practice("clear")
+    assert g.master_exp() == const.PRACTICE_EXP[0]                                    # 同じ月は 1 回だけ
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).practice_month == g.month
+    g.month += 1
+    practice("clear")
+    assert g.master_exp() == sum(const.PRACTICE_EXP) and state() == before
+    g.month += 1
+    g.staff["aufguss"]["exp"] = g.master_exp_need() - 1
+    practice("close")
+    assert g.staff["aufguss"]["level"] == 2 and g.master_exp() == 0                   # たまりきれば、レベルが上がる
+    g.month += 1
+    g.staff["aufguss"]["level"] = const.STAFF_MAX_LEVEL
+    practice("clear")
+    assert g.master_exp() == 0 and const.PRACTICE_EXP[1] < const.AUFGUSS_EXP[1]        # 毎月のアウフグースより少ない
+
+
+def test_guide_to_a_loyly_room_for_an_idle_master(monkeypatch):
+    """熱波師がいてロウリュの部屋がない店: 下の帯の案内から、サウナ室の改修か、建てる一覧のロウリュサウナへ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    assert font.text_width(text_ja.BAR_MASTER_ROOM) <= Layout(256).msg_area[2]
+    for stage in loc.ORDER:
+        g = Game(3, stage)
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+        v = MainView(g, 512, font, small)
+        v.overlay, v.bar_master = None, True
+        x, y, w, h = v.lay.msg_area
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+        sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+        assert v.panel.is_open and v.panel.room_id == sauna["id"] and v.panel.pointed == ("convert", "sauna")
+        assert ("convert", "sauna") in v.panel._cards()
+        assert g.convert(sauna["id"]) and not g.masters_clean()            # 改修すれば、熱波師の仕事ができる
+        g.demolish(g.loyly_room()["id"])
+        v._open_master_room()
+        assert v.panel.pointed == ("build", "loyly") and v.panel.pointed in v.panel._cards()
+

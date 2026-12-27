@@ -127,6 +127,9 @@ LANDMARK_ROWS = {"built": "建っている", "rating": "口コミ ★{v}", "exte
 LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
+BAR_MASTER_ROOM = "熱波師にロウリュを！"  # 熱波師はいるのに、アウフグースをする部屋がない（タップで、改修か建てる一覧へ）
+MSG_MASTER_ROOM = "ロウリュサウナができると、熱波師が熱波を送れる"
+MSG_MASTER_CLEANS = "ロウリュサウナができるまで、清掃を手伝う"
 BAR_LANDMARK = "次は名物『{name}』"
 BAR_LANDMARK_READY = "『{name}』を建てよう"
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
@@ -752,14 +755,40 @@ ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
-    "event": "1か月、来店{v:.1f}倍とサウナの質アップ",
-    "event_soon": "1か月、来店{v:.1f}倍（{n}か月後1.5倍）",
+    "event": "来店{v:.1f}倍とサウナの質アップ",
+    "event_soon": "来店{v:.1f}倍（{n}か月後1.5倍）",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
     "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
     "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
+# 「もう一杯！」（熱波師イベントのミニゲーム。7-212）
+ONEMORE_GOAL = "目標 {n}杯"
+ONEMORE_CHEERS = "歓声 {n}"
+ONEMORE_OUT = "退室"
+ONEMORE_POUR = "{n}杯目！ ジュワーッ"
+ONEMORE_AIM = "まん中で、タップ！"
+ONEMORE_GRADE = {"perfect": "ぴったり！", "good": "いい感じ", "miss": "かけすぎた！"}
+ONEMORE_CALM = "みんな、まだまだいける"
+ONEMORE_SWEAT = "汗の人が{n}人。そろそろ熱い"
+ONEMORE_RED = "赤い顔が{n}人。次の一杯で出る"
+ONEMORE_LEFT = "クリアまで、あと{n}杯"
+ONEMORE_LAST = "この一杯でクリア。歓声が2倍に"
+ONEMORE_CLOSE = "ここで締める"
+ONEMORE_MORE = "もう一杯！"
+ONEMORE_NEXT = "つぎへ"
+ONEMORE_RESULT = {"clear": "クリア！", "close": "いい汗だった", "bust": "おひらき…"}
+ONEMORE_END = {  # (下の文, 次へのヒント)
+    "clear": ("夜風がしみる。みんな、ととのった", ""),
+    "close": ("拍手で締めた", "目標まで行くと、歓声が2倍になる"),
+    "bust": ("粘りすぎた。水風呂に行列ができた", "熱波師の腕・ガチ勢・広い水風呂で粘れる"),
+}
+ONEMORE_PRACTICE = "練習"
+ONEMORE_EXP = "熱波師の経験+{n}"
+ONEMORE_EXP_DONE = "練習の経験は、月に1回まで"
+ONEMORE_EXP_MAX = "熱波師は、もう最高のレベル"
+ONEMORE_REWARD = "ファン+{fans}  SNSの話題+{buzz:.2f}"
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"
 ADS_AGAIN = "もう一度で決定"

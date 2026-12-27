@@ -750,6 +750,8 @@ class Manage:
             self.armed = None
             for i in range(len(cands)):
                 if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
+                    if self.pick in c.MASTER_SEATS and game.masters_clean():
+                        self.flash(t.MSG_MASTER_CLEANS)
                     self.pick = None
             return
         if self.masters:  # 熱波師 2 人の画面

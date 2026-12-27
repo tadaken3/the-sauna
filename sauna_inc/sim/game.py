@@ -4,6 +4,7 @@ import random
 
 import const
 from sim import business as biz
+from sim import onemore
 from sim import incidents
 from sim import quotes
 from sim import titles
@@ -44,6 +45,8 @@ class Game:
         self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
+        self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
+        self.practice_month = -1  # 「もう一杯！」の練習で、さいごに経験をもらった月（月に 1 回だけ）
         self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
@@ -1270,12 +1273,17 @@ class Game:
             s, gain = self.staff[seat], self.master_exp_gain(seat)
             if not s or not gain or s["level"] >= const.STAFF_MAX_LEVEL:
                 continue
-            s["exp"] = s.get("exp", 0) + gain
-            if s["exp"] >= self.master_exp_need(seat):
-                paid = s["wage"] >= s["ask"]
-                self._level_up(seat)
-                if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
-                    s["wage"] = s["ask"]
+            self._add_exp(seat, gain)
+
+    def _add_exp(self, seat, gain):
+        """熱波師に経験を足す。たまりきったらレベルが上がる。"""
+        s = self.staff[seat]
+        s["exp"] = s.get("exp", 0) + gain
+        if s["exp"] >= self.master_exp_need(seat):
+            paid = s["wage"] >= s["ask"]
+            self._level_up(seat)
+            if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
+                s["wage"] = s["ask"]
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -2039,6 +2047,37 @@ class Game:
         self._start_boost("aufguss", arrival, ev["quality"] * fresh, fresh)
         return True
 
+    def start_show(self, practice=None):
+        """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。"""
+        seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
+        fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
+        seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"
+        return onemore.Show(seed, self.master_skill(), self.skill_mix(), seats, onemore.goal_of(self.cup_best), fresh, practice is not None)
+
+    def practice_exp(self, show):
+        """練習を終えたときに、看板の熱波師がもらえる経験。今月もうもらった・最高のレベルなら 0。"""
+        s = self.staff["aufguss"]
+        if not s or s["level"] >= const.STAFF_MAX_LEVEL or self.practice_month == self.month:
+            return 0
+        return const.PRACTICE_EXP[show.result == "clear"]
+
+    def finish_show(self, show):
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。練習は、熱波師の経験だけ。"""
+        if show.practice:
+            gain = self.practice_exp(show)
+            if gain:
+                self.practice_month = self.month
+                self._add_exp("aufguss", gain)
+            return
+        before = self.fans
+        self.fans = max(before, min(const.FANS["cap"], before + show.fans()))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + show.buzz())
+        if show.result == "clear":
+            self.cup_best = max(self.cup_best, show.cups)
+        for mark in const.FANS_MILESTONES:
+            if before < mark <= self.fans:
+                self._emit(("fans", 0, 0, mark))
+
     def _emit(self, event):
         """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
         (self.events if self._in_step else self.action_events).append(event)
@@ -2541,7 +2580,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "practice_month")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2753,6 +2792,8 @@ class Game:
         game.goal = goals.migrate(game.goal, data.get("goal_set"))  # この項目がない古いセーブは、前の並び
         if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
             return None
+        if not 0 <= game.cup_best <= onemore.GOAL_MAX:
+            game.cup_best = 0
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
         if not 0 < game.lot_width <= game.stage["width"]:

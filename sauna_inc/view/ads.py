@@ -21,6 +21,9 @@ class AdsMenu:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.armed = None
+        self.can_practice = lambda: False   # 「もう一杯！」の練習ができるか / 始める（main_view が入れる）
+        self.on_practice = None
+        self.on_event = None  # 熱波師イベントを開いたあと（「もう一杯！」。main_view が入れる）
 
     def open(self):
         self.is_open, self.armed = True, None
@@ -38,6 +41,11 @@ class AdsMenu:
     def _row(self, i):
         x, y, w, h = self.rect()
         return x + 4, y + 16 + i * ROW_H, w - 8, ROW_H - 1
+
+    def _practice_button(self):
+        """熱波師イベントの行の中の「練習」。"""
+        x, y, w, h = self._row(0)
+        return x + w - 80, y + 1, 36, h - 2
 
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
@@ -71,6 +79,10 @@ class AdsMenu:
             self.close()
             return True
         g = self.game
+        if self.can_practice() and hit(self._practice_button(), px, py):
+            self.on_practice()
+            self.close()
+            return True
         for i, key in enumerate(ROWS):
             if not hit(self._row(i), px, py):
                 continue
@@ -84,7 +96,9 @@ class AdsMenu:
             else:
                 self.armed = None
                 done = g.hold_event() if key == "event" else g.run_ad(key)
-                if done:
+                if done and key == "event" and self.on_event and self.on_event():
+                    self.close()
+                elif done:
                     self.flash(t.ADS_DONE.format(name=t.ADS_NAMES[key]))
         return True
 
@@ -117,3 +131,5 @@ class AdsMenu:
             right = t.ADS_AGAIN if armed else t.yen(cost)
             self._text(rx + rw - 4 - self.font.text_width(right), ty, right,
                        c.YELLOW if not dim else c.GRAY)
+        if self.can_practice():
+            uikit.button(self._practice_button(), t.ONEMORE_PRACTICE, self.font.font, "normal")
