@@ -4681,3 +4681,24 @@ def test_ads_menu_says_what_blocks_the_aufguss_event():
     assert menu._info("event")[3].endswith("あと1週")
     g.boost = None
     assert menu._info("event")[3] is None
+
+
+def test_master_helps_cleaning_until_a_loyly_room_is_built():
+    """ロウリュの部屋がないあいだ、熱波師は清掃スタッフと同じだけ掃除する。部屋が建つと、熱波師の仕事にもどる。"""
+    person = {"level": 2, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+
+    def dirt(**staff):
+        g = rich()
+        g.staff.update({k: dict(person) for k in staff})
+        g.dirt = 90.0
+        for _ in range(100):
+            g.step()
+        return g.dirt, g
+    nobody, cleaner, master = dirt()[0], dirt(clean=1)[0], dirt(aufguss=1)[0]
+    assert master == cleaner < nobody and dirt(clean=1, aufguss=1)[0] < cleaner
+    g = dirt(aufguss=1)[1]
+    assert g.masters_clean() and g.clean_skill() == g.skill("aufguss")
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again.masters_clean() and again.staff["aufguss"] == g.staff["aufguss"]            # いまあるセーブも、そのまま
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
+    assert not g.masters_clean() and g.clean_skill() == 0
