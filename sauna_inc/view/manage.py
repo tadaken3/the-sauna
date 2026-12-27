@@ -111,7 +111,7 @@ class Manage:
         x, y = self.lay.ox, TOP + 83
         cards = [(x + 4 + i * 126, TOP + 18, 122, 62) for i in range(2)]
         return {"back": (x + 206, TOP + 1, 48, 15), "practice": (x + 154, TOP + 1, 48, 15), "cards": cards,
-                "open": [(cx + 5, cy + 42, 112, 16) for cx, cy, _, _ in cards],
+                "open": [(cx + 5, cy + 45, 112, 14) for cx, cy, _, _ in cards],
                 "minus": (x + 46, y + 4, 18, 17), "plus": (x + 230, y + 4, 18, 17)}
 
     def _person_buttons(self):
@@ -820,9 +820,8 @@ class Manage:
                     return self.flash(t.MSG_NO_FUNDS)
             if self.armed != (action, role):
                 self.armed = (action, role)
-                if action == "fire" and role == "aufguss" and int(game.fans):  # 失うものを、決める前に見せる
-                    fmt = t.MSG_FIRE_MASTER_NEXT if game.staff["aufguss2"] else t.MSG_FIRE_MASTER
-                    self.flash(fmt.format(n=int(game.fans), name=t.master_name(game.staff["aufguss2"])))
+                if action == "fire" and int(game.master_fans(role)):  # 失うものを、決める前に見せる
+                    self.flash(t.MSG_FIRE_MASTER.format(n=int(game.master_fans(role))))
                 return
             self.armed = None
             if action == "train":
@@ -1150,21 +1149,22 @@ class Manage:
         else:
             self._text(x, y + pitch, t.STAFF_APPLICANTS.format(n=len(cands)), c.LIME)
 
-    def _draw_fans(self):
-        """熱波師の人気（2 人で共通）: 名物になるまではゲージ、なったら人数。"""
-        g, ox = self.game, self.lay.ox
-        if g.star_master():
-            self._text(ox + 40, TOP + 3, t.MASTERS_STAR.format(n=int(g.fans)), c.YELLOW)
+    def _draw_fans(self, seat, x, y):
+        """その熱波師の人気: 看板熱波師になるまではゲージ、なったら人数。"""
+        g = self.game
+        if g.star_master(seat):
+            self._text(x, y, t.MASTERS_STAR.format(n=int(g.master_fans(seat))), c.YELLOW)
         else:
-            self._text(ox + 40, TOP + 3, t.ONEMORE_STAR, c.WHITE)
-            uikit.star_gauge((ox + 85) * c.UI_SCALE, (TOP + 5) * c.UI_SCALE, g.fans, g.fans)  # 文字と、まん中の高さをそろえる
+            n = g.master_fans(seat)
+            self._text(x, y, t.MASTERS_FANS, c.GRAY)
+            uikit.star_gauge((x + 26) * c.UI_SCALE, (y + 2) * c.UI_SCALE, n, n)
 
     def _draw_masters(self):
-        """熱波師 2 人の画面: 上に人気・練習・もどる、まん中に 2 人の札、下に出番の分け方。"""
+        """熱波師 2 人の画面: 上に練習・もどる、まん中に 2 人の札（人気も）、下に出番の分け方。"""
         g, ox = self.game, self.lay.ox
         b = self._masters_buttons()
         self._text(ox + 6, TOP + 3, t.ROLES["aufguss"], c.WHITE)
-        self._draw_fans()
+        self._text(ox + 40, TOP + 3, t.MASTERS_STAR_NOTE, c.GRAY)
         self._button(b["back"], t.BTN_BACK)
         if self.can_practice():
             uikit.button(b["practice"], t.ONEMORE_PRACTICE, self.font.font, "practice")
@@ -1180,11 +1180,12 @@ class Manage:
             isov.master_portrait((x + w - 32) * c.UI_SCALE, (y + 5) * c.UI_SCALE, s.get("nick", 0))
             trait = (t.STAFF_CLEANING,) if g.masters_clean() else t.TRAITS.get(s.get("trait"), ("",))
             self._text(x + 6, y + 3, t.master_name(s), c.YELLOW)
-            self._text(x + 6, y + 14, t.STAFF_LEVEL.format(level=s["level"]), c.WHITE)
-            self._text(x + 24, y + 14, trait[0], c.LBLUE)
+            self._text(x + 6, y + 13, t.STAFF_LEVEL.format(level=s["level"]), c.WHITE)
+            self._text(x + 24, y + 13, trait[0], c.LBLUE)
             rest = g.master_rest(seat)  # 出番が少なくて休めている
-            self._text(x + 6, y + 27, t.MASTERS_REST if rest else t.STAFF_MORALE, c.LIME if rest else c.GRAY)
-            self._morale_bar(x + 32, y + 29, 50, s["morale"])
+            self._text(x + 6, y + 23, t.MASTERS_REST if rest else t.STAFF_MORALE, c.LIME if rest else c.GRAY)
+            self._morale_bar(x + 32, y + 25, 50, s["morale"])
+            self._draw_fans(seat, x + 6, y + 33)
             self._button(rect, t.BTN_OPEN)
         y = TOP + 83
         uikit.panel((ox + 4, y, 248, 25), shadow=False)

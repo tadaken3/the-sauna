@@ -1069,11 +1069,11 @@ class Panel:
         elif action == "master":
             s = game.staff["aufguss"]
             if s:
-                fans = t.CARD_MASTER_FANS.format(n=int(game.fans), limit=game.fans_limit())
+                fans = t.CARD_MASTER_FANS.format(n=int(game.master_fans()), limit=game.fans_limit())
                 tips = "・".join(t.FANS_TIPS_SHORT[k] for k in game.fans_tips())  # まだ打てる手があれば、それを先に見せる
                 last = t.CARD_MASTER_GROW.format(tips=tips) if tips else (
                     t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}")
-                lines = [(t.CARD_MASTER_STAR if game.star_master() else t.CARD_MASTER).format(name=t.master_name(s)),
+                lines = [(t.CARD_MASTER_STAR if game.star_master("aufguss") else t.CARD_MASTER).format(name=t.master_name(s)),
                          fans, last]
             else:
                 lines = [t.CARD_MASTER_NONE, t.CARD_MASTER_HIRE, ""]
