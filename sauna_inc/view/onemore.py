@@ -1,7 +1,7 @@
 """「もう一杯！」の画面（設計書 7-212）。決まりは sim/onemore.py。
 
 目標の杯数に近づくほど緊張を上げる（部屋が赤くなる・BGM が消える・鼓動が速くなる・ふちが脈打つ）。クリアしたら、
-外気浴へ一気に解放して、ご褒美を見せる。
+部屋の中で拍手を受けてから、外気浴へ一気に解放して、ご褒美を見せる。おひらきなら、熱波師がひざをつく。
 """
 import math
 import random
@@ -22,6 +22,7 @@ POUR, SHOW_AT = 46, 24   # 1 杯のフレーム数と、顔が変わる・人が
 WALK = 70                # 出ていく人が、とびらまで歩くフレーム数
 AIM_MAX = 3              # 針がこの回数だけ行って帰ったら、ふつうの出来で注ぐ（止められない人のため）
 RESTERS = 6              # クリアのあとの外気浴に描く人数（残った人ぜんぶだと、混みすぎて見える）
+CLAP = 78                # クリアの、部屋の中の拍手のフレーム数（タップで先へ）
 HOLD = 26                # 目標に届いたあと、解放するまでの「間」
 HEART = (".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
 WALLS = ("log0", "log0", "cedar0", "accent0", "leaf1")
@@ -34,7 +35,7 @@ class OneMore:
         self.dx = (self.lw - 256) // 2
         self.low = pyxel.Image(self.lw, LOW_H)
         self.goals = onemore.goals_of(game.cup_best, show.practice)  # えらべる目標の杯数
-        self.f, self.phase, self.at = 0, "goal" if len(self.goals) > 1 else "intro", 0  # goal 目標をえらぶ / intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
+        self.f, self.phase, self.at = 0, "goal" if len(self.goals) > 1 else "intro", 0  # goal 目標をえらぶ / intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / clap 拍手 / end 結果
         self.own = [isov.goods_worn(game, g["look"]) for g in show.guests]  # 身につけて来た、店のグッズ
         self.beat = 0
         self.cheers = 0          # 上の帯に出す歓声
@@ -76,6 +77,15 @@ class OneMore:
     def _go(self, phase):
         self.phase, self.at = phase, self.f
 
+    def _release(self):
+        """拍手のあと、外気浴へ。"""
+        self._go("end")
+        audio.play("release")
+
+    def _clapping(self):
+        """お客さんが拍手しているか（クリアのあとの部屋の中と、自分で締めたあとの少しの間）。"""
+        return self.phase == "clap" or self.phase == "end" and self.show.result == "close" and self.f - self.at < CLAP
+
     def needle(self):
         """針の場所 0～1（行って帰る）。"""
         half = self.show.sweep() / 2
@@ -108,9 +118,11 @@ class OneMore:
         elif self.phase == "aim" and k >= self.show.sweep() * AIM_MAX:
             self._pour("good")
         elif self.phase == "hold" and k >= HOLD:
-            self._go("end")
+            self._go("clap")
             self.cheers = s.cheers()
-            audio.play("release")
+            audio.play("clap")
+        elif self.phase == "clap" and k >= CLAP:
+            self._release()
         if self.phase in ("pour", "choose", "aim"):
             self.beat += 1
             if self.beat >= round(44 - 28 * self.tension()):  # 鼓動: 目標に近いほど速い
@@ -147,9 +159,11 @@ class OneMore:
             elif hit(b["close"], px, py):
                 self.show.close()
                 self._go("end")
-                audio.play("goal")
+                audio.play("clap")
         elif self.phase == "aim" and self.f - self.at > 3:  # どこを押しても、針が止まる
             self._pour(self.show.grade(self.needle()))
+        elif self.phase == "clap" and self.f - self.at > 12:
+            self._release()
         elif self.phase == "end" and self.f - self.at > 20:
             self.again = self.show.practice and hit(b["more"], px, py)
             if hit(b["more"], px, py) or (self.show.practice and hit(b["close"], px, py)):
@@ -169,13 +183,26 @@ class OneMore:
     def _person(self, i, x, y, pose, face):
         g, own = self.show.guests[i], self.own[i]
         hat = (g["kind"] == "sauner" or "hat" in own) and pose == "sit"
-        mood = {"sweat": "sweat", "red": "sad", "rest": "totonou", "walk": "sad"}.get(face)
+        mood = {"sweat": "sweat", "red": "sad", "rest": "totonou", "walk": "sad", "clap": "relax"}.get(face)
         isov.person(x, y, g["look"], pose, hat=hat, kind=g["kind"], mood=mood, own=own)
+
+    @staticmethod
+    def _hands(x, y, k, skin):
+        """拍手する両手: 開いて、合わせて。合わさったときに、小さな線がはじける。"""
+        shut = k % 8 < 4
+        for d in (-1, 1):
+            hx = x + d * (2 if shut else 6)
+            pyxel.line(x + 6 * d, y + 3, hx, y, skin)
+            pyxel.rectb(hx - 2, y - 4, 5, 6, C["skin2"])
+            pyxel.rect(hx - 1, y - 3, 3, 4, skin)
+            if shut:
+                pyxel.line(x + 5 * d, y - 6, x + 7 * d, y - 8, C["gold"])
 
     def _room(self):
         """サウナ室: 正面から見た 3 段のベンチ。"""
         lw, dx, f, s = self.lw, self.dx, self.f, self.show
-        level = self.tension()
+        clap = self._clapping()
+        level = 0 if self.phase == "clap" else self.tension()  # 拍手の間は、熱さがほどける
         pouring = self.phase == "pour"
         wall = min(len(WALLS) - 1, int(level * len(WALLS)))
         pyxel.rect(0, 0, lw, LOW_H, C[WALLS[wall]])
@@ -197,6 +224,12 @@ class OneMore:
                 if face == "out":  # 席には、たたんだタオルだけ
                     pyxel.rect(x - 6, yy - 4, 13, 3, C["towel0"])
                     pyxel.line(x - 6, yy - 2, x + 6, yy - 2, C["tile1"])
+                    continue
+                if clap:
+                    beat = f + i * 3
+                    up = 1 if beat % 8 < 4 else 0
+                    self._person(i, x, yy + 3 - up, "sit", "clap")
+                    self._hands(x, yy - 3 - up, beat, C[isov.SKINS[self.show.guests[i]["look"] % len(isov.SKINS)]])
                     continue
                 hop = 1 if pouring and face != "red" and (f // 5 + i) % 2 else 0  # 歓声: 体がはずむ
                 sway = (f // 4) % 2 if face == "red" else 0
@@ -229,7 +262,13 @@ class OneMore:
                     pyxel.circ(x - 1, y - 1, max(1, r - 1), C["towel0"])
         master = self.game.staff.get(s.seat) or {}
         fan = f * (2 if pouring else 1)
-        isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=isov._shop_towel(self.game))
+        how = ("joy" if clap else "shock" if s.result == "bust" and self.phase == "end"
+               else "miss" if pouring and self.graded == "miss" and k >= 8 else None)
+        towel = isov._shop_towel(self.game)
+        if how:
+            isov.master_react(dx + 112, 115, self.move, master.get("nick"), how, k - 8 * (how == "miss"), towel)
+        else:
+            isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=towel)
         for i, start in self.walkers:
             q = (f - start) / WALK
             if q >= 0:
@@ -322,6 +361,12 @@ class OneMore:
         if self.phase == "goal":
             return self._draw_goals()
         self._draw_top()
+        if self.phase == "clap":  # お客さんの顔にかからない、左右の空いた所に「パチパチ」
+            for n, (x, y) in enumerate(((6, 48), (374, 40), (6, 126), (374, 96), (374, 68))):
+                if (self.f - self.at + n * 7) % 24 < 15:
+                    x, w = x + self.dx * 2, self.font.font.text_width(t.ONEMORE_CLAP_SOUND)
+                    pyxel.rect(x - 3, y - 2, w + 6, 16, C["line"])
+                    self._text(x, y, t.ONEMORE_CLAP_SOUND, "gold")
         if self.help:
             pyxel.rect(0, 232, self.w, 56, C["ui0"])
             pyxel.line(0, 232, self.w, 232, C["ui2"])
@@ -471,6 +516,8 @@ class OneMore:
             self._text(self.w // 2, 242, t.ONEMORE_POUR.format(n=s.cups), "gold", True)
             if self.graded:
                 self._text(self.w // 2, 262, t.ONEMORE_GRADE[self.graded], {"perfect": "lime", "good": "text", "miss": "pink"}[self.graded], True)
+        elif self.phase == "clap":
+            self._text(self.w // 2, 252, t.ONEMORE_CLAP, "gold", True)
         elif self.phase == "aim":
             self._draw_gauge()
         elif self.phase == "choose":

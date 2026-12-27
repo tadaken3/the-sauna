@@ -812,6 +812,8 @@ ONEMORE_LAST = "この一杯でクリア。歓声が2倍に"
 ONEMORE_CLOSE = "ここでやめる"
 ONEMORE_MORE = "もう一杯！"
 ONEMORE_NEXT = "つぎへ"
+ONEMORE_CLAP = "拍手喝采！"          # クリアの、部屋の中の拍手（下の帯と、部屋に出る音の字）
+ONEMORE_CLAP_SOUND = "パチパチ"
 ONEMORE_RESULT = {"clear": "クリア！", "close": "いい汗だった", "bust": "おひらき…"}
 ONEMORE_END = {  # (下の文, 次へのヒント)
     "clear": ("夜風がしみる。みんな、ととのった", ""),
