@@ -29,11 +29,19 @@ SPOTS = {"kanto": {
 }, "kinki": {
     "takeyu": (8, 20), "yanen": (120, 20), "genki": (10, 122), "sannomaru": (118, 132),
     "doka": (252, 20), "taisho": (380, 20), "aeru": (252, 120), "spatt": (368, 121),
+}, "kyushu": {  # 9 枚。左の下の段は、細身の 3 枚をならべる
+    "yokabee": (2, 18), "sansan": (117, 18), "beppuppu": (-2, 130), "rakugan": (77, 136), "haniwa": (155, 118),
+    "asobokka": (246, 18), "shisa": (374, 18), "nishidon": (246, 126), "yururix": (366, 121),
+}, "north": {
+    "nikkori": (4, 18), "ringoron": (115, 18), "yukiland": (0, 126), "oute": (128, 122),
+    "wanko": (254, 18), "mikazuki": (364, 18), "unazuki": (244, 128), "ginsetsu": (368, 116),
 }}
 # ガチャの機械の色（地・影・つや）。弾の順に使う: 関東は赤、次の弾は青、…（8 つめのあとは、また赤から）
 MACHINES = (("red", "rred0", "rred1"), ("noren1", "noren0", "towel1"), ("plant0", "tree0", "plant1"),
             ("bottle0", "accent1", "towel4"), ("sofa1", "sofa0", "sofa1"), ("soda0", "rtile0", "soda1"),
             ("towel2", "leaf1", "petal"), ("metal1", "metal0", "metal2"))
+CAPSULES = ("red", "gold", "soda0", "pink", "water1", "lime", "fire1", "sofa1")
+MENU_SLOTS = 8   # 台をえらぶ画面に並べる数（弾がこれより増えたら、段かページを足す）
 # 表紙の題字と、地図の数字（5×7 の点）
 GLYPHS = {
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
@@ -58,6 +66,11 @@ GLYPHS = {
     "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
     "9": ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
 }
+
+
+def _colors(series):
+    """その弾の機械の色（地・影・つや）。"""
+    return MACHINES[tuple(rule.SERIES).index(series) % len(MACHINES)]
 
 
 def _dots(cx, y, s, col, k, shade=True):
@@ -142,6 +155,7 @@ class Passport:
         self.page = "cover"
         self.open = rule.open_series(state, today)   # 回せる弾
         self.series = self.open[0]   # いま見ている弾
+        self.menu = False         # 台をえらぶ画面を出している
         self.zoom = None          # 大きく見ているステッカー
         self.confirm_until = 0    # 交換の確かめの期限
         self.result = None        # ガチャの結果: (ステッカー, はじめてか, 回したハット, そろったか)
@@ -156,15 +170,20 @@ class Passport:
         return {"id": (x + 6, 126, 54, 16), "visa": (x + 62, 126, 54, 16), "gacha": (x + 118, 126, 54, 16),
                 "close": (x + 198, 126, 52, 16)}
 
-    def _next_button(self):
-        """次の弾へ（弾が 2 つ以上あるとき、ステッカーとガチャのページに出す）。"""
+    def _menu_button(self):
+        """台をえらぶ画面へ（弾が 2 つ以上あるとき、ステッカーとガチャのページに出す）。"""
         return self.ox + 174, 126, 22, 16
 
-    def _can_turn(self):
+    def _has_menu(self):
         return len(self.open) > 1 and self.page in ("visa", "gacha")
 
-    def _series_name(self):
-        s = rule.SERIES[self.series]
+    def _cell(self, i):
+        """台をえらぶ画面の、i 番めの台の枠（左右のページに 2 つずつ、2 段）。"""
+        col, row = i % 4, i // 4
+        return self.ox + (10 if col < 2 else 133) + col % 2 * 57, 15 + row * 53, 56, 51
+
+    def _series_name(self, series=None):
+        s = rule.SERIES[series or self.series]
         return t.PASS_SERIES.format(region=t.PASS_REGIONS[s["region"]], vol=s["vol"])
 
     def _draw_buttons(self):
@@ -214,10 +233,15 @@ class Passport:
             if hit(rect, tx, ty):
                 if name == "close":
                     return True
-                self.page = name
+                self.page, self.menu = name, False
                 return False
-        if self._can_turn() and hit(self._next_button(), tx, ty):
-            self.series = self.open[(self.open.index(self.series) + 1) % len(self.open)]
+        if self._has_menu() and hit(self._menu_button(), tx, ty):
+            self.menu = not self.menu
+            return False
+        if self.menu:  # 開いている台だけえらべる
+            for i, series in enumerate(self.open):
+                if hit(self._cell(i), tx, ty):
+                    self.series, self.menu = series, False
             return False
         if self.page == "visa":
             for key in reversed(tuple(SPOTS[self.series])):  # 重なっているところは、上に貼ったほう
@@ -290,13 +314,13 @@ class Passport:
                              "tab_on" if self.dev else "normal")
         else:
             self._book()
-            {"id": self._id_page, "visa": self._visa, "gacha": self._gacha}[self.page]()
+            {"id": self._id_page, "visa": self._visa, "gacha": self._gacha, "menu": self._menu}["menu" if self.menu else self.page]()
         b = self._buttons()
         if self.page != "cover":
             for name, label in t.PASS_TABS.items():
                 uikit.button(b[name], label, self.font.font, "tab_on" if name == self.page else "tab")
-        if self._can_turn():
-            uikit.button(self._next_button(), ">", self.font.font, "normal")
+        if self._has_menu():
+            uikit.button(self._menu_button(), t.PASS_MENU, self.font.font, "tab_on" if self.menu else "normal")
         uikit.button(b["close"], t.PASS_CLOSE, self.font.font, "primary")
         if self.zoom:
             self._zoom()
@@ -478,8 +502,7 @@ class Passport:
     def _gacha(self):
         X = self.X
         self._center(X + LEFT + PAGE_W // 2, PAGE_Y + 8, t.PASS_GACHA_TITLE.format(series=self._series_name()))
-        self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 28, 0)
-        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, t.PASS_GACHA_OTHERS, "muted", self.small)
+        self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 36, 0)
         x, y = X + RIGHT + 10, PAGE_Y + 10
         left = rule.balance(self.state, self.log)
         for i, (kind, label) in enumerate((("hats", t.PASS_GACHA_HATS), ("gold", t.PASS_GACHA_GOLD))):
@@ -500,6 +523,64 @@ class Passport:
             uikit.button(rect, label, self.font.font, "primary" if on else "disabled", sub=odds)
 
         uikit.button(self._help_button(), t.PASS_HELP, self.font.font, "normal")
+
+    # --- 台をえらぶ画面 ---
+    def _menu(self):
+        """開いている台と、まだの台。まだの台は、どの地方か・いつ開くかを見せない。"""
+        self._text(self.X + LEFT + 10, PAGE_Y + 5, t.PASS_MENU_TITLE[self.page])
+        left = rule.balance(self.state, self.log)
+        x = self.X + RIGHT + PAGE_W - 10
+        for kind in ("gold", "hats"):
+            n = str(left[kind])
+            x -= self.font.text_width(n)
+            self._text(x, PAGE_Y + 5, n)
+            x -= 22
+            hat(x, PAGE_Y + 5, kind == "gold")
+            x -= 16
+        for i in range(MENU_SLOTS):
+            x, y, w, h = (v * S for v in self._cell(i))
+            cx = x + w // 2
+            series = self.open[i] if i < len(self.open) else None
+            if series == self.series:
+                px.rect(x, y, w, h, C["wall2"])
+                px.rectb(x, y, w, h, C["gold"])
+            self._small_machine(cx, y + 5, series)
+            if series is None:
+                self._center(cx, y + 76, t.PASS_MENU_HIDDEN, "muted", self.small)
+                self._center(cx, y + 88, t.PASS_MENU_SOON, "muted", self.small)
+                continue
+            total, n = len(rule.stickers(series)), len(rule.missing(self.state, series))
+            self._center(cx, y + 76, self._series_name(series), "line", self.small)
+            self._center(cx, y + 88, t.PASS_VISA_LEFT.format(n=n) if n else t.PASS_MENU_ALL.format(n=total),
+                         "sumi2" if n else "accent0", self.small)
+            if not n:
+                self._tag(cx, y + 20, t.PASS_MENU_DONE, "gold", "line")
+            elif n == total and series != self.open[0]:  # あとから開いて、まだ 1 枚も引いていない
+                self._tag(x + w - 16, y + 2, t.PASS_MENU_NEW, "red", "text")
+
+    def _tag(self, cx, y, s, bg, fg):
+        w = self.small.text_width(s) + 8
+        px.rect(cx - w // 2, y, w, 13, C[bg])
+        px.text(cx - w // 2 + 4, y + 1, s, C[fg], self.small)
+
+    def _small_machine(self, cx, y, series):
+        """えらぶ画面の小さな機械（48×70）。series が None なら、まだの台（灰色で、中は空）。"""
+        body, dark, light = (C[k] for k in (_colors(series) if series else ("white2", "concrete1", "white1")))
+        px.rect(cx - 25, y + 66, 54, 4, C["wall1"])
+        px.rect(cx - 24, y, 48, 5, dark)
+        px.rect(cx - 22, y - 2, 44, 2, body)
+        px.rect(cx - 23, y + 5, 46, 31, C["water3" if series else "white1"])
+        for i in range(13 if series else 0):
+            row, col = divmod(i, 5)
+            self._capsule(cx - 18 + col * 9 - row % 2, y + 31 - row * 8, 4, CAPSULES[(i * 5 + row) % len(CAPSULES)])
+        px.rectb(cx - 23, y + 5, 46, 31, C["metal2"])
+        px.rect(cx - 24, y + 36, 48, 30, body)
+        px.rect(cx - 24, y + 36, 48, 1, light)
+        px.rect(cx - 24, y + 63, 48, 3, dark)
+        px.circ(cx - 10, y + 49, 7, C["white0"])
+        px.rect(cx - 14, y + 48, 9, 3, C["metal1"])
+        px.rect(cx + 3, y + 42, 16, 17, dark)
+        px.rect(cx + 5, y + 44, 12, 13, C["dark0" if series else "concrete1"])
 
     def _help(self):
         """ハットのもらい方。どこをタップしても閉じる。"""
@@ -524,19 +605,18 @@ class Passport:
 
     def _machine(self, cx, y, turn):
         """ガチャの機械（150×178）。turn: ハンドルの角度（度）。色は弾ごとに変わる。"""
-        body, dark, light = (C[k] for k in MACHINES[tuple(rule.SERIES).index(self.series) % len(MACHINES)])
+        body, dark, light = (C[k] for k in _colors(self.series))
         px.rect(cx - 62, y + 170, 130, 8, C["wall1"])                              # 影
         px.rect(cx - 60, y, 120, 12, dark)
         px.rect(cx - 56, y - 3, 112, 4, body)
         px.rect(cx - 58, y + 12, 116, 86, C["water3"])                             # 中の見える窓
-        cols = ("red", "gold", "soda0", "pink", "water1", "lime", "fire1", "sofa1")
         for i in range(26):
             row, col = divmod(i, 7)
             bx = cx - 48 + col * 16 + (row % 2) * 5 - (8 if row > 2 else 0)
             by = y + 88 - row * 15 - (i * 7 % 4)
             if turn:                                                               # 回しているあいだ、カプセルがはねる
                 by -= abs(round(3 * math.sin(turn / 40 + i * 1.7)))
-            self._capsule(min(cx + 48, max(cx - 48, bx)), by, 8, cols[(i * 5 + row) % len(cols)])
+            self._capsule(min(cx + 48, max(cx - 48, bx)), by, 8, CAPSULES[(i * 5 + row) % len(CAPSULES)])
         px.rectb(cx - 58, y + 12, 116, 86, C["metal2"])
         px.line(cx - 52, y + 18, cx - 52, y + 60, C["white0"])                      # ガラスの光
         px.rect(cx - 60, y + 98, 120, 74, body)

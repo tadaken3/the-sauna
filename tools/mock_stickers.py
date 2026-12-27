@@ -13,7 +13,7 @@ sys.path.insert(0, ROOT)
 import pyxel  # noqa: E402
 from PIL import Image  # noqa: E402
 
-pyxel.init(512, 288, title="stickers")
+pyxel.init(512, 432, title="stickers")
 import text_ja as t  # noqa: E402
 from sim import passport  # noqa: E402
 from view import palette, stickers  # noqa: E402
@@ -30,6 +30,7 @@ def label(cx, y, s, col):
 
 
 for series in passport.SERIES:
+    rows = (len(passport.stickers(series)) + 3) // 4
     pyxel.cls(C["wall2"])
     for i, (key, pref) in enumerate(passport.stickers(series).items()):
         x, y = (i % 4) * 128, (i // 4) * 144
@@ -37,8 +38,8 @@ for series in passport.SERIES:
         label(x + 64, y + 121, t.PASS_PREFS[pref] if pref else t.PASS_STAR, "muted")
         label(x + 64, y + 131, t.PASS_STICKERS[key][0], "line")
     pal = list(pyxel.colors)
-    img = Image.new("RGB", (512, 288))
-    img.putdata([((v := pal[pyxel.pget(x, y)]) >> 16, v >> 8 & 255, v & 255) for y in range(288) for x in range(512)])
-    img.resize((1536, 864), Image.NEAREST).save(os.path.join(OUT, f"stickers_{series}.png"))
+    img = Image.new("RGB", (512, rows * 144))
+    img.putdata([((v := pal[pyxel.pget(x, y)]) >> 16, v >> 8 & 255, v & 255) for y in range(rows * 144) for x in range(512)])
+    img.resize((1536, rows * 432), Image.NEAREST).save(os.path.join(OUT, f"stickers_{series}.png"))
 print("saved")
 pyxel.quit()
