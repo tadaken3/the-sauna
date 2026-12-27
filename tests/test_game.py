@@ -4481,7 +4481,7 @@ def test_passport_draw_spends_a_hat_and_keeps_the_sticker():
     assert pp.balance(state, log) == {"hats": 0, "gold": 0}
     before = json.dumps(state)
     assert pp.draw(state, log, "kanto", "hats", rng) is None          # ハットがない
-    assert pp.draw(state, _passport_log(9), "north", "hats", rng) is None  # まだ出ていない弾
+    assert pp.draw(state, _passport_log(9), "none", "hats", rng) is None  # 知らない弾
     assert json.dumps(state) == before
 
 
@@ -4579,6 +4579,8 @@ def test_passport_series_opens_weeks_after_the_first_day(monkeypatch):
     old = pp.new()                                                                   # 前の版から遊んでいる人
     assert pp.start(old, "2027-02-20", True) and old["since"] == "2026-12-23" and "kyushu" in pp.open_series(old, "2027-02-20")
     assert not pp.start(old, "2027-02-21", True) and old["since"] == "2026-12-23"
+    weeks = [s["weeks"] for s in list(pp.SERIES.values())[2:]]
+    assert weeks == sorted(set(weeks))                                               # 1 台ずつ、順番に開く
     ahead = pp.new()                                                                 # 日付が進んだまま始めて、あとでなおした
     assert pp.start(ahead, "2099-01-01") and pp.start(ahead, "2027-02-20") and ahead["since"] == "2027-02-20"
     for bad in (None, 5, "いつか", "20270101", "2027-13-01"):

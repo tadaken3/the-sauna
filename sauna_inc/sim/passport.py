@@ -37,6 +37,9 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kyushu": {"region": "kyushu", "vol": 1, "weeks": 6, "stickers": {
                "yokabee": "fukuoka", "rakugan": "saga", "sansan": "nagasaki", "asobokka": "kumamoto",
                "beppuppu": "oita", "haniwa": "miyazaki", "nishidon": "kagoshima", "shisa": "okinawa", "yururix": None}},
+    "north": {"region": "north", "vol": 1, "weeks": 10, "stickers": {
+              "nikkori": "hokkaido", "ringoron": "aomori", "wanko": "iwate", "mikazuki": "miyagi",
+              "yukiland": "akita", "oute": "yamagata", "unazuki": "fukushima", "ginsetsu": None}},
 }
 KINDS = ("hats", "gold")
 STAR_CHANCE = {"hats": 0.03, "gold": 0.30}   # 名店が出る確率。残りは県の 1 枚が同じ確率で

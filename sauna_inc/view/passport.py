@@ -32,6 +32,9 @@ SPOTS = {"kanto": {
 }, "kyushu": {  # 9 枚。左の下の段は、細身の 3 枚をならべる
     "yokabee": (2, 18), "sansan": (117, 18), "beppuppu": (-2, 130), "rakugan": (77, 136), "haniwa": (155, 118),
     "asobokka": (246, 18), "shisa": (374, 18), "nishidon": (246, 126), "yururix": (366, 121),
+}, "north": {
+    "nikkori": (4, 18), "ringoron": (115, 18), "yukiland": (0, 126), "oute": (128, 122),
+    "wanko": (254, 18), "mikazuki": (364, 18), "unazuki": (244, 128), "ginsetsu": (368, 116),
 }}
 # ガチャの機械の色（地・影・つや）。弾の順に使う: 関東は赤、次の弾は青、…（8 つめのあとは、また赤から）
 MACHINES = (("red", "rred0", "rred1"), ("noren1", "noren0", "towel1"), ("plant0", "tree0", "plant1"),
