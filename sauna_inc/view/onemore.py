@@ -21,6 +21,7 @@ LOW_H = 144              # 部屋は半分の大きさで描いて 2 倍にす�
 POUR, SHOW_AT = 46, 24   # 1 杯のフレーム数と、顔が変わる・人が出ていくフレーム
 WALK = 70                # 出ていく人が、とびらまで歩くフレーム数
 AIM_MAX = 3              # 針がこの回数だけ行って帰ったら、ふつうの出来で注ぐ（止められない人のため）
+RESTERS = 6              # クリアのあとの外気浴に描く人数（残った人ぜんぶだと、混みすぎて見える）
 HOLD = 26                # 目標に届いたあと、解放するまでの「間」
 WALLS = ("log0", "log0", "cedar0", "accent0", "leaf1")
 
@@ -235,7 +236,7 @@ class OneMore:
         pyxel.rect(x + 12, y - 16, 5, 2, C["towel0"])  # 背もたれの上のふち
 
     def _outside(self):
-        """クリアのご褒美: 夜の外気浴。残った人が、みんなととのっている。"""
+        """クリアのご褒美: 夜の外気浴。残った人が、ゆったりととのっている。"""
         lw, dx, f, k = self.lw, self.dx, self.f, self.f - self.at
         for n, col in enumerate(("night0", "night1", "night1", "night2")):
             pyxel.rect(0, n * 20, lw, 20, C[col])
@@ -250,10 +251,10 @@ class OneMore:
         pyxel.rect(0, 78, lw, 66, C["deck1"])
         for y in range(82, LOW_H, 7):
             pyxel.line(0, y, lw - 1, y, C["deck0"])
-        stay = [i for i in range(len(self.show.guests)) if self.show.face(i) != "out"]
+        stay = [i for i in range(len(self.show.guests)) if self.show.face(i) != "out"][:RESTERS]
         for n, i in sorted(enumerate(stay), key=lambda p: p[0] % 2):  # イスにもたれて、ほわほわ（奥の列から描く）
             row, m = n % 2, n // 2
-            x, y = dx + 30 + m * 38 + row * 7, 87 + row * 18
+            x, y = dx + 36 + m * 74 + row * 37, 87 + row * 18
             self._chair(x, y)
             self._person(i, x, y, "lie", "rest")
         for n in range(7):  # 夜風
