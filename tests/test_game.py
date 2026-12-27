@@ -6040,3 +6040,20 @@ def test_fans_belong_to_each_master():
     assert (back.master_fans("aufguss"), back.master_fans("aufguss2")) == (420.0, 0.0) and back.star_master("aufguss")
     assert Game.from_dict(dict(data, fans=-1)) is None
     assert g.fire("aufguss2") and g.fans == a and not g.star_master()   # やめると、その人のファンだけいなくなる
+
+
+def test_the_first_receptionist_has_a_name_and_a_face(monkeypatch):
+    """はじめからいる受付（番号がない）にも、1 人の画面で名前と顔を出す。"""
+    from view import gfx, iso, uikit
+    g = Game(1)
+    assert g.staff["front"] and "nick" not in g.staff["front"]
+    m, press = _staff_menu(g)
+    press(m._staff_buttons(const.STAFF_ROLES.index("front"))["hire"])
+    faces, texts = [], []
+    monkeypatch.setattr(iso, "staff_portrait", lambda x, y, role, who: faces.append((role, who)))
+    monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
+    monkeypatch.setattr(uikit, "button", lambda *a, **k: None)
+    monkeypatch.setattr(uikit, "bar", lambda *a, **k: None)
+    monkeypatch.setattr(gfx, "line", lambda *a: None)
+    m._draw_person()
+    assert faces == [("front", 0)] and text_ja.STAFF_NAMES["front"][0] in texts
