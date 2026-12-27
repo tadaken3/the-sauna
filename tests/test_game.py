@@ -5742,3 +5742,45 @@ def test_one_more_help_fits_in_its_panel():
     for line in text_ja.ONEMORE_HELP:
         assert font.text_width(line.format(n=7, lives=6)) <= 344 - 40 - 10
     assert all(font.text_width(line) <= 324 for line in text_ja.ONEMORE_HELP_MODES.values())
+
+
+def test_practice_can_be_repeated_or_left(monkeypatch):
+    """練習が終わったら、「もう一回」（同じ人で）か「もどる」（熱波師の画面へ）。本番の終わりは「つぎへ」だけ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    add(g, "loyly")
+    for seat in const.MASTER_SEATS:
+        g.staff[seat] = g._new_staff(1, 1000)
+    g.show_seen = True
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.manage.open()
+    v.manage.tab, v.manage.masters = text_ja.TABS.index("スタッフ"), True
+
+    def finish(key, result="clear"):
+        v.show.show.result = result
+        v.show._go("end")
+        v.show.f += 30
+        v.tap(*(k * 2 + 8 for k in v.show._buttons()[key][:2]))
+    v._start_practice("aufguss2")
+    first = v.show
+    finish("more")
+    assert v.show is not None and v.show is not first and v.show.show.practice and v.show.show.seat == "aufguss2"
+    assert v.show.show.cups == 1 and audio._hushed
+    assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE
+    finish("more", "bust")
+    assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE  # 2 回目は、やる気は動かない
+    finish("close")
+    assert v.show is None and v.manage.is_open and v.manage.masters and not audio._hushed
+    v.manage.close()
+    assert v._start_show()
+    finish("close")
+    assert v.show is not None and not v.show.over
+    finish("more")
+    assert v.show is None

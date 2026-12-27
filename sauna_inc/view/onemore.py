@@ -39,6 +39,7 @@ class OneMore:
         self.graded = None       # いまの一杯の出来
         self.gone = []
         self.over = False        # 見終わった（main_view が閉じる）
+        self.again = False       # 練習を、同じ人でもう一回（main_view が始める）
         self.help = not game.show_seen  # 遊び方を出しているか（はじめてのときと、「？」を押したとき）
         audio.hush(True)
         if not self.help:
@@ -128,9 +129,11 @@ class OneMore:
                 audio.play("goal")
         elif self.phase == "aim" and self.f - self.at > 3:  # どこを押しても、針が止まる
             self._pour(self.show.grade(self.needle()))
-        elif self.phase == "end" and self.f - self.at > 20 and hit(b["more"], px, py):
-            self.over = True
-            audio.hush(False)
+        elif self.phase == "end" and self.f - self.at > 20:
+            self.again = self.show.practice and hit(b["more"], px, py)
+            if hit(b["more"], px, py) or (self.show.practice and hit(b["close"], px, py)):
+                self.over = True
+                audio.hush(False)
 
     # --- 絵 -----------------------------------------------------------
     def _text(self, x, y, s, col, center=False):
@@ -397,4 +400,6 @@ class OneMore:
             if tip and s.result != "clear":
                 pyxel.rect(self.w // 2 - 130, 132, 260, 20, C["line"])
                 self._text(self.w // 2, 136, tip, "text", True)
-            uikit.button(b["more"], t.ONEMORE_NEXT, font, "primary")
+            if s.practice:  # 練習: もう一回か、熱波師の画面にもどるか
+                uikit.button(b["close"], t.BTN_BACK, font, "normal")
+            uikit.button(b["more"], t.ONEMORE_AGAIN if s.practice else t.ONEMORE_NEXT, font, "primary")

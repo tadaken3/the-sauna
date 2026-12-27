@@ -229,7 +229,10 @@ class MainView:
                 self.game.finish_show(self.show.show)
                 if self.show.show.result == "clear" and not self.show.show.practice:
                     self.celebrate(60)
+                again, seat = self.show.again, self.show.show.seat
                 self.show = None
+                if again:  # 練習を、同じ人でもう一回
+                    self._start_practice(seat)
             return None
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
             b = self._photo_buttons()
