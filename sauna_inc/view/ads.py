@@ -42,7 +42,6 @@ class AdsMenu:
         """(名前, 効き目の文, 費用, 出せない理由 or None)。"""
         g = self.game
         if key == "event":
-            ev = c.AUFGUSS_EVENT
             why = None
             if g.boost is not None and g.boost["name"] == "aufguss":
                 why = t.ADS_RUNNING
@@ -50,9 +49,8 @@ class AdsMenu:
                 why = t.MSG_EVENT_BUSY
             elif g.staff["aufguss"] is None:
                 why = t.MSG_EVENT_NO_STAFF
-            elif g.event_wait:
-                why = t.MSG_EVENT_WAIT.format(n=g.event_wait)
-            return t.ADS_NAMES["event"], t.ADS_EFFECTS["event"], ev["cost"], why
+            effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)
+            return t.ADS_NAMES["event"], effect, g.event_cost(), why
         cost = g.ad_cost(key)
         why = t.ADS_RUNNING_FOR.format(n=g.ads[key]) if key in g.ads else None
         if key == "jobs":

@@ -182,6 +182,8 @@ class MainView:
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
         self.panel.on_landmark = self.open_landmark
+        self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
+        self.extend_sign = None        # 増築の札の、画面の範囲。描いたときに控える
         self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
@@ -204,7 +206,7 @@ class MainView:
     def tap(self, px, py):
         """タップを処理する（実際の画面の座標）。最初からやり直すときだけ "restart" を返す。"""
         lay = self.lay
-        hx, hy = px, py
+        raw = hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
@@ -276,6 +278,9 @@ class MainView:
                 self.manage.replay_tutorial = False
                 self.manage.close()
                 self.start_tutorial(1, replay=True)
+            if self.manage.instagram_result is not None:  # 経営 → その他 →「公式Instagram」
+                self.flash(t.MSG_INSTAGRAM if self.manage.instagram_result else t.MSG_INSTAGRAM_FAILED)
+                self.manage.instagram_result = None
             if self.manage.contact_result is not None:  # 経営 → その他 →「お問い合わせ」
                 self.flash(t.MSG_CONTACT if self.manage.contact_result else t.MSG_CONTACT_FAILED)
                 self.manage.contact_result = None
@@ -308,7 +313,9 @@ class MainView:
             return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
-        if hit(lay.btn_speed, px, py):
+        if self.extend_sign and self.tutorial is None and hit(self.extend_sign, *raw):  # 札は絵の上に出ているので、札が先
+            self._tap_extend()
+        elif hit(lay.btn_speed, px, py):
             if self.game.preopen:  # 開店前: このボタンで開店する
                 self.game.open_shop()
                 self.flash(t.MSG_OPENED)
@@ -383,19 +390,6 @@ class MainView:
         self.flash(prompt, CONFIRM_FRAMES)
         return False
 
-    def _tap_event(self):
-        g = self.game
-        if g.boost is not None:
-            self.flash(t.MSG_EVENT_BUSY)
-        elif g.staff["aufguss"] is None:
-            self.flash(t.MSG_EVENT_NO_STAFF)
-        elif g.event_wait:
-            self.flash(t.MSG_EVENT_WAIT.format(n=g.event_wait))
-        elif g.funds < c.AUFGUSS_EVENT["cost"]:
-            self.flash(t.MSG_NO_FUNDS)
-        elif self._confirmed("event", t.MSG_EVENT_CONFIRM):
-            g.hold_event()
-
     def _tap_floor(self):
         g = self.game
         if g.has_2f:
@@ -422,9 +416,9 @@ class MainView:
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
-    def open_landmark(self, back=False):
-        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。"""
-        goal = self.game.landmark_goal()
+    def open_landmark(self, back=False, kind=None):
+        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。kind: どの名物か（なければ、まだ建てていないもの）。"""
+        goal = self.game.landmark_goal(kind)
         if goal is None or self.tutorial is not None:
             return False
         landmark.picture(goal[0], self.small)
@@ -774,10 +768,17 @@ class MainView:
             sx, sy = self.to_screen(x, y)
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
-                sx = max(half, min(self.screen_w - half, sx))
+                right = self.screen_w
+                if self.zoom_buttons and self.tutorial is None:  # 右はしのボタンの下に、もぐらないように
+                    right = min(self._passport_button()[0], self._zoom_buttons()["in"][0]) * c.UI_SCALE - 4
+                sx = max(half, min(right - half, sx))
                 sy = max(c.HUD_H * c.UI_SCALE + 10, min(c.BAR_Y * c.UI_SCALE - 10, sy))
             placed.append([fn, round(sx), round(sy), args])
+        self.extend_sign = None
         for fn, sx, sy, args in _arrange_labels(placed):
+            if fn is isov._draw_extension_sign:  # 札そのものを押しても増築できるように、出した場所を控える
+                x, y, w, h = _label_rect(fn, sx, sy, args)
+                self.extend_sign = (x - 4, y - 8, w + 8, h + 16)  # 指で押せるように、少し広く
             fn(sx, sy, *args)
         self._draw_zoom_buttons()
         self._draw_banner()

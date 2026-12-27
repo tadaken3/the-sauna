@@ -219,6 +219,8 @@ class App:
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
             elif choice == "passport":
                 self._show_passport()
+            elif choice == "instagram":
+                plat.open_url(const.INSTAGRAM_URL)
             elif choice == "continue":  # さいごに遊んだ枠のつづき
                 self._use_slot(self.slot)
                 self._play(self._saved_game())

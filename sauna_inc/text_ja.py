@@ -116,13 +116,14 @@ ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
 # 名物設備の目標の画面（view/landmark.py）
 LANDMARK_TITLE = "目標: 名物『{name}』"
+LANDMARK_TITLE_BUILT = "名物『{name}』"
 LANDMARK_NOTES = {
     "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
     "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
-LANDMARK_ROWS = {"rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_ROWS = {"built": "建っている", "rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
 LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
@@ -455,9 +456,7 @@ INCIDENTS = {
                "b_lucky": "「こんな日こそサウナ」の常連で満員。常連+、話題+"}),
 }
 INCIDENT_NEXT = "つづける"
-MSG_EVENT_CONFIRM = "熱波師イベント 100万円 もう一度タップで決定"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
-MSG_EVENT_WAIT = "あと{n}か月は開催できない"
 MSG_EVENT_BUSY = "いまはイベント中"
 MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "人気 {old}位 → {new}位！"
@@ -749,7 +748,8 @@ ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
-    "event": "1か月、来店とサウナの質が上がる",
+    "event": "1か月、来店{v:.1f}倍とサウナの質アップ",
+    "event_soon": "1か月、来店{v:.1f}倍（{n}か月後1.5倍）",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
@@ -1229,6 +1229,9 @@ RIVAL_NEWS = {
 RIVALS_TITLE = "ライバルとの比べ合い"
 RIVALS_YOU = "あなた"
 RIVALS_NOTE = "緑=勝ち　ピンク=負け"
+OTHER_SETTINGS = "設定"
+OTHER_SHOP = "この店"
+OTHER_HELP = "遊び方・お問い合わせ"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 OTHER_AWAKE = "画面を消さない"  # 端末の自動スリープを止める
@@ -1237,6 +1240,12 @@ BTN_TO_TITLE = "タイトルにもどる"
 BTN_CONTACT = "LINEでお問い合わせ"  # LINE を開く（経営 → その他）
 MSG_CONTACT = "LINEをひらく"
 MSG_CONTACT_FAILED = "LINEをひらけなかった"
+BTN_CONTACT_SHORT = "お問い合わせ"     # Instagram のボタンとならぶとき
+BTN_INSTAGRAM = "公式Instagram"
+BTN_INSTAGRAM_TITLE = "Instagram"      # タイトルの小さいボタン
+MSG_INSTAGRAM = "Instagramをひらく"
+MSG_INSTAGRAM_FAILED = "Instagramをひらけなかった"
+VERSION = "v{version} ({build})"  # タイトルのすみ。お問い合わせのときに伝えてもらう
 OTHER_NOTE = "あそんでいる間、自動でセーブする。"
 RESUME = "タップでつづける"
 

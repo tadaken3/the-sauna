@@ -1122,7 +1122,7 @@ def test_first_place_wins_once():
     assert not any(e[0] == "win" for e in g.events)
 
 
-def test_aufguss_event_needs_staff_money_and_cooldown():
+def test_aufguss_event_needs_staff_and_money_and_cools_when_repeated():
     g = rich()
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
@@ -1134,9 +1134,19 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
     assert not g.hold_event()                  # 開催中
     run(g, MONTH + 1)
     assert g.boost is None or g.boost["name"] != "aufguss"
-    assert not g.can_hold_event()              # しばらく開けない
-    run(g, MONTH * 3)
-    assert g.can_hold_event() or g.boost is not None
+    # 毎月開けるが、続けて開くと盛り上がりが小さい。3 か月あければ満額（7-216）
+    g.boost, seen = None, []
+    for wait in (2, 1, 0):
+        assert g.event_wait == wait
+        seen.append(g.event_arrival())
+        again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        again.buzz, funds = 0.0, again.funds
+        assert again.can_hold_event() and again.hold_event() and again.event_wait == const.AUFGUSS_EVENT["cooldown"]
+        assert funds - again.funds == round(const.AUFGUSS_EVENT["cost"] * const.EVENT_FRESH[wait])
+        assert again.boost["arrival"] == seen[-1] and abs(again.buzz - const.BUZZ_EVENT["aufguss"] * const.EVENT_FRESH[wait]) < 1e-9
+        run(g, MONTH)
+        g.boost = None
+    assert seen == sorted(seen) and seen[0] > 1 and seen[-1] == const.AUFGUSS_EVENT["arrival"]
 
 
 def test_breakdown_costs_money(monkeypatch):
@@ -1364,13 +1374,39 @@ def test_contact_opens_line_only_with_https(monkeypatch):
     m.contact_result = None
     calls = []
     monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    m.game = G(3)
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
     r = m._other_buttons()["contact"]
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
+    assert "contact" not in m._other_buttons()               # アドレスが空: ボタンも出さない
     m._tap_other(r[0] + 2, r[1] + 2)
     assert calls == [] and m.contact_result is None          # アドレスが空: 押しても何も起きない
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
     m._tap_other(r[0] + 2, r[1] + 2)
     assert calls == ["https://lin.ee/abc"] and m.contact_result is True
+
+
+def test_instagram_button_needs_an_address(monkeypatch):
+    """公式 Instagram: 経営 → その他 とタイトルから開く。アドレスが空のあいだは、どちらにもボタンを出さない。"""
+    import device
+    from view.manage import Manage
+    from view.title import Title
+    m = Manage.__new__(Manage)
+    m.lay, m.game = type("L", (), {"ox": 0})(), G(3)
+    m.contact_result = m.instagram_result = None
+    calls = []
+    monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "")
+    assert "instagram" not in m._other_buttons() and "instagram" not in Title(256, None, True)._buttons()
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "https://www.instagram.com/example")
+    for has_save in (True, False):
+        title = Title(256, None, has_save)
+        x, y, w, h = title._buttons()["instagram"]
+        assert title.tap(x + w // 2, y + h // 2) == "instagram"
+    x, y, w, h = m._other_buttons()["instagram"]
+    m._tap_other(x + 2, y + 2)
+    assert calls == ["https://www.instagram.com/example"] and m.instagram_result is True and m.contact_result is None
+    assert const.INSTAGRAM_URL == "" or const.INSTAGRAM_URL.startswith("https://www.instagram.com/")
 
 
 def test_slot_screen_taps(monkeypatch):
@@ -4564,25 +4600,56 @@ def test_landmark_goal_shows_what_is_missing(monkeypatch):
         opened = []
         font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
         panel = Panel(g, Layout(256), font, lambda *a: None)
-        panel.on_landmark = lambda back: opened.append(back) or True
+        panel.on_landmark = lambda back, k: opened.append((back, k)) or True
         panel.open_empty(0, 5, None, False)
         assert "star" in panel.genres()
         panel.set_genre("star")
         assert panel._cards() == [("build", kind)]
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place is None            # 足りないうちは、目標の画面だけ
+        assert opened == [(True, kind)] and panel.place is None            # 足りないうちは、目標の画面だけ
         g.funds = 10 ** 9
         while g.extend():
             pass
         g.unlocked.append(kind)
         assert g.rating < 4.0 and all(r[3] for r in g.landmark_goal()[1])
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
-        assert g.build(kind, 0, panel.place["x"], panel.place["side"]) is not None
+        assert opened == [(True, kind)] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
+        place = panel.place
+        g.has_2f = True
+        panel.open_empty(1, 5, None, False)
+        panel.set_genre("star")
+        panel._tap_card(("build", kind))                           # 2 階で見ていても、建てる 1 階へ移って枠を出す
+        assert panel.place["kind"] == kind and panel.empty[0] == 0
+        assert g.build(kind, 0, place["x"], place["side"]) is not None
         assert g.landmark_goal() is None
         panel.open_empty(0, 5, None, False)
-        assert "star" not in panel.genres()                        # 建てたら、タブは消える
+        panel.set_genre("star")
+        assert "star" in panel.genres() and panel._cards() == [("build", kind)]   # 建てたあとも、いつでも見られる
+        panel._tap_card(("build", kind))
+        assert panel.place is None and opened[-1] == (True, kind)  # 建てたもの: 絵の画面だけ
+        assert g.landmark_goal(kind) == (kind, [("built", 0, 1, True)])
         for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
             assert font.text_width(bar.format(name=text_ja.FACILITIES[kind][0])) <= Layout(256).msg_area[2]
+
+
+def test_extension_can_be_finished_with_taps():
+    """増築の札（画面のはしに寄せて出る）を押すだけで、どのステージも最後まで増築できる。"""
+    import os
+    import subprocess
+    import sys
+    tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_extend.py")
+    done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+
+
+def test_the_build_writes_its_version_for_the_title(tmp_path, monkeypatch):
+    """手元では版を出さない。ビルドの写しには、Xcode の版と GitHub Actions の番号が入る。"""
+    import device
+    import re
+    assert device.version() == ("", "")
+    source = open("sauna_inc/build_info.py", encoding="utf-8").read()
+    assert re.search(r'^VERSION = ""', source, re.M) and re.search(r'^BUILD = ""', source, re.M)   # build_web.sh が書きかえる行
+    script = open("tools/build_web.sh", encoding="utf-8").read()
+    assert "MARKETING_VERSION" in script and "BUILD_NUMBER" in script

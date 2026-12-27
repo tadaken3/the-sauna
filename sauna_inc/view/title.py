@@ -6,6 +6,7 @@
 import pyxel as px
 
 import const as c
+import device
 import text_ja as t
 from view import blueprint as bp
 from view import uikit
@@ -46,12 +47,14 @@ class Title:
                "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
                "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14),
                "passport": (self.ox + 10, 74, 34, 56)}  # 左の、旅券の絵
+        if c.INSTAGRAM_URL:
+            lic["instagram"] = (self.ox + c.CORE_W - 56, 50, 52, 14)
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
 
     def tap(self, tx, ty):
-        """"continue" / "new" / "licenses" / "memories" / "achievements" / "passport" を返す。
+        """"continue" / "new" / "licenses" / "memories" / "achievements" / "passport" / "instagram" を返す。
 
         セーブがあるときの "new" は「お店をえらぶ」（枠をえらぶ画面へ）。
 
@@ -91,6 +94,9 @@ class Title:
         width = max(font.text_width(r) for r in rows) + 12
         bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
+        version, build = device.version()
+        if version:  # 版とビルド番号: お問い合わせのときに伝えてもらう（左下のすみ）
+            px.text(max(14, ox + 14), H - 24, t.VERSION.format(version=version, build=build), C["bpdim"], font)
         for name, rect in self._buttons().items():
             if name == "passport":
                 x, y = rect[0] * S, rect[1] * S
@@ -98,9 +104,9 @@ class Title:
                 tw = font.text_width(t.BTN_PASSPORT)
                 px.text(x + (rect[2] * S - tw) // 2 + 1, y + 86, t.BTN_PASSPORT, C["bpline"], font)
                 continue
-            if name in ("licenses", "memories", "achievements"):
+            if name in ("licenses", "memories", "achievements", "instagram"):
                 label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
-                         "achievements": t.BTN_ACHIEVEMENTS}[name]
+                         "achievements": t.BTN_ACHIEVEMENTS, "instagram": t.BTN_INSTAGRAM_TITLE}[name]
                 uikit.button(rect, label, self.font.font, "normal")
                 continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_SLOTS if self.has_save else t.TITLE_START)

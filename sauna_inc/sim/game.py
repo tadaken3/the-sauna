@@ -44,7 +44,7 @@ class Game:
         self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
-        self.event_wait = 0      # 熱波師イベントをつぎに開けるまでの月数
+        self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
         self.funds = const.START_FUNDS
@@ -207,12 +207,19 @@ class Game:
         """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
         return {k: v for k, v in const.UNLOCK_RATING.items() if fa.landmark(k) in (None, self.location)}
 
-    def landmark_goal(self):
+    def landmarks(self):
+        """このステージの名物。建てたあとも入る。"""
+        return [k for k in fa.BUILDABLE if fa.landmark(k) == self.location]
+
+    def landmark_goal(self, kind=None):
         """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
 
+        kind を渡すと、その名物のこと（建てたあとは built だけ。名物のタブから、いつでも見るため）。
         条件: rating ★（一度届けば、下がっても済み）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
         """
-        kind = next((k for k in fa.BUILDABLE if fa.landmark(k) == self.location), None)
+        if kind is not None and kind in self.kinds:
+            return kind, [("built", 0, 1, True)]
+        kind = kind or next(iter(self.landmarks()), None)
         if kind is None or kind in self.kinds:
             return None
         rows = []
@@ -1996,26 +2003,38 @@ class Game:
 
     # --- イベント -----------------------------------------------------
     def can_hold_event(self):
-        return (self.boost is None and self.event_wait == 0 and self.staff["aufguss"] is not None
-                and self.funds >= const.AUFGUSS_EVENT["cost"])
+        return self.boost is None and self.staff["aufguss"] is not None and self.funds >= self.event_cost()
+
+    def event_fresh(self):
+        """いま熱波師イベントを開いたときの盛り上がり（1.0 = 満額）。"""
+        return const.EVENT_FRESH[min(self.event_wait, len(const.EVENT_FRESH) - 1)]
+
+    def event_cost(self):
+        """いま熱波師イベントを開く費用。盛り上がりが小さい回は安い。"""
+        return round(const.AUFGUSS_EVENT["cost"] * self.event_fresh())
+
+    def event_arrival(self):
+        """いま熱波師イベントを開いたときの、来店の倍率。"""
+        return 1 + (const.AUFGUSS_EVENT["arrival"] - 1) * self.event_fresh()
 
     def hold_event(self):
-        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。"""
+        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。続けて開くと、効き目も費用も小さい。"""
         if not self.can_hold_event():
             return False
         ev = const.AUFGUSS_EVENT
-        self.funds -= ev["cost"]
+        self.funds -= self.event_cost()
+        arrival, fresh = self.event_arrival(), self.event_fresh()
         self.event_wait = ev["cooldown"]
-        self._start_boost("aufguss", ev["arrival"], ev["quality"])
+        self._start_boost("aufguss", arrival, ev["quality"] * fresh, fresh)
         return True
 
     def _emit(self, event):
         """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
         (self.events if self._in_step else self.action_events).append(event)
 
-    def _start_boost(self, name, arrival, quality=0.0):
+    def _start_boost(self, name, arrival, quality=0.0, fresh=1.0):
         self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
-        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0) * fresh)
         self._emit(("event", 0, 0, name))
 
     @staticmethod

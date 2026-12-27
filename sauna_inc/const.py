@@ -383,7 +383,8 @@ ADS = {
 TV_CM_SEEN_BUZZ = 0.1   # テレビ CM が、サウナ室のテレビ（こだわりの「テレビ」）に映った月に増える SNS の話題
 TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
 ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
-AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント。効き目は cooldown か月あけたときの満額
+EVENT_FRESH = (1.0, 0.7, 0.4)   # 満額になるまであと 0・1・2 か月で開いたときの盛り上がり（7-216）。費用も同じ割合。毎月開けるが、続けると小さい
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
 BREAKDOWN = dict(chance=0.04, share=0.02, low=300_000, high=3_000_000)  # 設備故障の修理費
@@ -580,4 +581,5 @@ REPAIR_TICKS = 300            # 故障して使えない長さ
 
 # お問い合わせ（経営 → その他）: LINE 公式アカウントの友だち追加のアドレス（https://lin.ee/… の形）。
 # 空のあいだは、ボタンを出さない
+INSTAGRAM_URL = "https://www.instagram.com/the_sauna_game"
 CONTACT_LINE_URL = "https://lin.ee/5MsSO1C"   # the-sauna.app の Contact と同じ
