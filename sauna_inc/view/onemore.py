@@ -33,7 +33,7 @@ class OneMore:
         self.lw = screen_w // 2
         self.dx = (self.lw - 256) // 2
         self.low = pyxel.Image(self.lw, LOW_H)
-        self.goals = onemore.goals_of(game.cup_best)  # えらべる目標の杯数
+        self.goals = onemore.goals_of(game.cup_best, show.practice)  # えらべる目標の杯数
         self.f, self.phase, self.at = 0, "goal" if len(self.goals) > 1 else "intro", 0  # goal 目標をえらぶ / intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
         self.own = [isov.goods_worn(game, g["look"]) for g in show.guests]  # 身につけて来た、店のグッズ
         self.beat = 0
@@ -356,19 +356,24 @@ class OneMore:
                         pyxel.rect(x + i * 18 + k * 2, y + j * 2, 2, 2, C["text" if (j, k) == (1, 1) else "pink"])
 
     def _draw_star(self, x, y, up):
-        """ファンのゲージ: 「名物熱波師」になる人数まで、今回ふえたぶんが伸びる（up: 0～1）。"""
-        s, star, w = self.show, c.FANS["star"], 130
-        before = self.game.fans
+        """ファンのゲージ: 「名物熱波師」になる人数まで 10 マス。空きは枠だけで、今回ふえたぶんは緑（up: 0～1）。もうなっていれば、言葉で。"""
+        s, star, before = self.show, c.FANS["star"], self.game.fans
         now = min(c.FANS["cap"], before + s.fans() * up)
+        joy = onemore.hearts(s.goal) if s.result == "clear" else 0
+        if before >= star:
+            grew = s.fans() > 0 and before < c.FANS["cap"]
+            line = t.ONEMORE_STAR_MORE[s.result if grew or s.result == "clear" else "same"]
+            self._text(x, y, line, "gold")
+            return self._hearts(x + self.font.font.text_width(line) + 10, y, math.ceil(joy * up))
         full = now >= star
         self._text(x, y, t.ONEMORE_STAR_FULL if full else t.ONEMORE_STAR, "gold" if full else "text")
         x += 92
-        pyxel.rect(x - 1, y, w + 2, 12, C["ui2"])
-        pyxel.rect(x, y + 1, w, 10, C["ui1"])
-        pyxel.rect(x, y + 1, round(w * min(1.0, now / star)), 10, C["gold"])
-        pyxel.rect(x, y + 1, round(w * min(1.0, before / star)), 10, C["gold" if full else "accent1"])
-        if s.result == "clear":
-            self._hearts(x + w + 10, y, math.ceil(onemore.hearts(s.goal) * up))
+        for i in range(10):
+            fill = [round(9 * max(0.0, min(1.0, fans / star * 10 - i))) for fans in (now, before)]
+            pyxel.rectb(x + i * 13, y, 11, 12, C["muted"])
+            pyxel.rect(x + i * 13 + 1, y + 1, fill[0], 10, C["lime"])
+            pyxel.rect(x + i * 13 + 1, y + 1, fill[1], 10, C["gold"])
+        self._hearts(x + 138, y, math.ceil(joy * up))
 
     def _draw_goals(self):
         """目標の杯数をえらぶ札。少ないほど安全で、多いほどファンがふえる。"""

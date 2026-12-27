@@ -13,11 +13,12 @@ SKILL2, POWER_LV = 2, 0.2
 SURPRISE, SURPRISE_LV = 0.27, 0.04   # 1 杯で 2 杯ぶん熱くなる確率と、熱波師のレベルで減るぶん
 CHEERS = (0, 0, 10, 25, 45, 75, 115, 170)  # その杯までにたまる歓声
 GOAL_FIRST, GOAL_MAX = 4, 7          # えらべる目標の杯数。クリアした杯数の 1 つ上まで（goals_of）
-TOUGH = {4: 0.3, 5: 1.0, 6: 1.8, 7: 2.7}   # 目標が多い回ほど、熱さに強い人が集まる（お客さんが余分に居られる杯数の平均）
+TOUGH = {4: 0.6, 5: 1.2, 6: 2.0, 7: 2.7}   # 目標が多い回ほど、熱さに強い人が集まる（お客さんが余分に居られる杯数の平均）
 CLEAR, BUST = 2.0, 0.3               # 歓声の倍率: 目標まで行った / おひらき
 BUZZ_PER_CHEER = 1 / 250             # 歓声 1 で増える SNS の話題（ファンは 1 人）
 # 水をかけるタイミング（針を止めた所）: 急に熱くなる確率に足す数と、その一杯の歓声の上乗せ
 GRADES = {"perfect": (-1.0, 0.3), "good": (0.0, 0.0), "miss": (0.2, 0.0)}
+PEAK = {4: 0.7, 5: 0.8, 6: 0.9, 7: 1.0}     # 目標の一杯の熱さ（heat）。少ない目標ほど、最後の一杯もやさしい
 # 熱くなるほど、ずれが響く: 目標の一杯で、急に熱くなる確率に足す数（はじめは 0）と、外したときに 3 杯ぶん熱くなる確率
 HEAT = {"perfect": 0.0, "good": 0.15, "miss": 0.6}
 SCORCH = 0.5
@@ -27,8 +28,10 @@ SWEEP = (80, 36)         # 針が行って帰るフレーム数（はじめ → 
 KINDS = ("sauner", "bather", "worker", "sauner", "family")
 
 
-def goals_of(best):
-    """これまでにクリアしたいちばん多い杯数 → えらべる目標。少ないほど安全で、多いほど歓声が大きい。"""
+def goals_of(best, practice=False):
+    """これまでにクリアしたいちばん多い杯数 → えらべる目標。少ないほど安全で、多いほど歓声が大きい。練習は、はじめからぜんぶ。"""
+    if practice:
+        return tuple(range(GOAL_FIRST, GOAL_MAX + 1))
     return tuple(range(GOAL_FIRST, max(GOAL_FIRST, min(GOAL_MAX, best + 1)) + 1))
 
 
@@ -83,8 +86,8 @@ class Show:
         return sum(self.face(i) == face for i in range(len(self.guests)))
 
     def heat(self):
-        """次の一杯の熱さ 0～1（1 が目標の一杯）。熱いほど的が狭く、針が速く、ずれが響く。"""
-        return min(1.0, self.cups / max(1, self.goal - 1))
+        """次の一杯の熱さ 0～1（目標の一杯で PEAK）。熱いほど的が狭く、針が速く、ずれが響く。"""
+        return min(1.0, self.cups / max(1, self.goal - 1)) * PEAK[self.goal]
 
     def _ease(self, pair):
         return pair[0] + (pair[1] - pair[0]) * self.heat()

@@ -5772,7 +5772,9 @@ def test_practice_can_be_repeated_or_left(monkeypatch):
     first = v.show
     finish("more")
     assert v.show is not None and v.show is not first and v.show.show.practice and v.show.show.seat == "aufguss2"
-    assert v.show.show.cups == 1 and audio._hushed
+    assert v.show.phase == "goal" and v.show.show.cups == 0 and audio._hushed          # 目標をえらびなおせる
+    v.tap(*(k * 2 + 8 for k in v.show.cards()[1][1][:2]))
+    assert v.show.show.goal == 5 and v.show.show.cups == 1
     assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE
     finish("more", "bust")
     assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE  # 2 回目は、やる気は動かない
@@ -5836,7 +5838,7 @@ def test_one_more_misses_hurt_more_as_it_gets_hotter():
                 show.pour(grade)
                 n, won = n + 1, won + (show.result == "clear")
         return won / n
-    assert last("perfect") > 0.7 and 0.55 < last("good") < last("perfect") and 0.1 < last("miss") < 0.4
+    assert last("perfect") > 0.7 and 0.55 < last("good") < last("perfect") and 0.1 < last("miss") < 0.5
 
     def burnt(cups):  # cups 杯のあとで外したとき、ふつうより余分に熱くなった、お客さん 1 人あたりの杯数
         total = 0
@@ -5887,8 +5889,8 @@ def test_one_more_goal_is_chosen_and_bigger_goals_pay_more(monkeypatch):
     first = OneMore(g, Layout(256), font, 512, g.start_show())
     assert first.phase == "pour" and first.show.goal == 4               # はじめは 4 杯だけなので、聞かない
     g.cup_best = 5
-    for practice in (None, 0.5):
-        v = OneMore(g, Layout(256), font, 512, g.start_show(practice))
+    for _ in range(2):
+        v = OneMore(g, Layout(256), font, 512, g.start_show())
         assert v.phase == "goal" and v.goals == (4, 5, 6)
         spot = {n: (x + 5, y + 5) for n, (x, y, w, h) in v.cards()}
         v.tap(*spot[7])                                                 # まだえらべない
@@ -5897,6 +5899,18 @@ def test_one_more_goal_is_chosen_and_bigger_goals_pay_more(monkeypatch):
         assert v.phase == "goal" and v.show.cups == 0
         v.tap(*spot[4])
         assert v.phase == "pour" and v.show.goal == 4 and v.show.cups == 1
+    g.cup_best = 0                                                      # 練習は、クリアしていなくてもぜんぶえらべる
+    v = OneMore(g, Layout(256), font, 512, g.start_show(0.5))
+    assert v.phase == "goal" and v.goals == (4, 5, 6, 7)
+    v.tap(*{n: (x + 5, y + 5) for n, (x, y, w, h) in v.cards()}[7])
+    assert v.show.goal == 7 and v.show.cups == 1
+    ends = []
+    for goal in (4, 5, 6, 7):                                           # 最後の一杯は、目標が少ないほどやさしい
+        show = onemore.Show(1, goal=goal)
+        show.cups = goal - 1
+        ends.append((show.zone(), show.sweep()))
+    assert ends == sorted(ends, reverse=True) and len(set(ends)) == 4
+    g.cup_best = 5
     show = g.start_show()
     show.set_goal(4)
     show.cups, show.result = 4, "clear"
