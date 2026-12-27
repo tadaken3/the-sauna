@@ -782,6 +782,8 @@ ONEMORE_CUPS = "{n}杯"
 ONEMORE_JOY = "よろこび"            # 札のハート（ファンの人数は、部屋の 12 人とくらべて多すぎるので出さない）
 ONEMORE_STAR = "名物熱波師まで"     # 終わったあとの、ファンのゲージ
 ONEMORE_STAR_FULL = "名物熱波師！"
+ONEMORE_STAR_MORE = {"clear": "名物熱波師に、大歓声！", "close": "名物熱波師のファンがふえた", "bust": "名物熱波師のファンが少しふえた",
+                     "same": "名物熱波師のファンは、そのまま"}
 ONEMORE_LOCKED = "{n}杯クリアで", "えらべる"
 ONEMORE_GOALS_NOTE = {False: "少ないほど安全。多いほどむずかしいが、大よろこび", True: "やる気の上がり方は、何杯でも同じ"}
 ONEMORE_LIVES = "{lives}人出ていくと、おひらき"
