@@ -3,11 +3,14 @@
 行をタップすると選び、もう一度タップで決める。効き目（来店がおよそ何 % ふえるか）はステージの集客の経路で変わる。
 """
 
+import math
+
 import const as c
 import text_ja as t
 from view import gfx as ui
 from view import uikit
 from view.layout import hit
+from view.master_pick import MasterPick
 
 ROW_H = 16    # 6 行ぶん。行のあいだは 1px（押せる高さは 16px のまま）
 NAME_W = 66   # 名前の欄の幅（この右に効き目の文）
@@ -19,12 +22,16 @@ class AdsMenu:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.armed = None
+        self.picking = MasterPick(game, lay, font)  # 熱波師が 2 人いるとき、イベントの担当をえらぶ
+        self.on_event = None  # 熱波師イベントを開いたあと（「もう一杯！」。main_view が入れる）
 
     def open(self):
         self.is_open, self.armed = True, None
+        self.picking.close()
 
     def close(self):
         self.is_open, self.armed = False, None
+        self.picking.close()
 
     def rect(self):
         return self.lay.ox + 6, c.HUD_H + 1, c.CORE_W - 12, c.BAR_Y - c.HUD_H - 2
@@ -37,22 +44,31 @@ class AdsMenu:
         x, y, w, h = self.rect()
         return x + 4, y + 16 + i * ROW_H, w - 8, ROW_H - 1
 
+    def _hold_event(self, seat):
+        """熱波師イベントを開いて、「もう一杯！」を始める。seat: 担当する熱波師の席。"""
+        if self.game.hold_event():
+            if self.on_event and self.on_event(seat):
+                self.close()
+            else:
+                self.flash(t.ADS_DONE.format(name=t.ADS_NAMES["event"]))
+
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
         """(名前, 効き目の文, 費用, 出せない理由 or None)。"""
         g = self.game
         if key == "event":
-            ev = c.AUFGUSS_EVENT
             why = None
             if g.boost is not None and g.boost["name"] == "aufguss":
                 why = t.ADS_RUNNING
             elif g.boost is not None:
-                why = t.MSG_EVENT_BUSY
+                week = c.TICKS_PER_MONTH / 4
+                why = t.MSG_EVENT_BUSY.format(what=t.EVENT_BUSY[g.boost["name"]], n=math.ceil(g.boost["ticks"] / week))
             elif g.staff["aufguss"] is None:
                 why = t.MSG_EVENT_NO_STAFF
-            elif g.event_wait:
-                why = t.MSG_EVENT_WAIT.format(n=g.event_wait)
-            return t.ADS_NAMES["event"], t.ADS_EFFECTS["event"], ev["cost"], why
+            elif g.loyly_room() is None:
+                why = t.MSG_EVENT_NO_ROOM
+            effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)
+            return t.ADS_NAMES["event"], effect, g.event_cost(), why
         cost = g.ad_cost(key)
         why = t.ADS_RUNNING_FOR.format(n=g.ads[key]) if key in g.ads else None
         if key == "jobs":
@@ -64,6 +80,9 @@ class AdsMenu:
     def tap(self, px, py):
         if not self.is_open:
             return False
+        if self.picking.what:
+            self.picking.tap(px, py)
+            return True
         if hit(self._close_button(), px, py) or not hit(self.rect(), px, py):
             self.close()
             return True
@@ -80,8 +99,9 @@ class AdsMenu:
                 self.armed = key
             else:
                 self.armed = None
-                done = g.hold_event() if key == "event" else g.run_ad(key)
-                if done:
+                if key == "event":
+                    self.picking.ask("event", self._hold_event)
+                elif g.run_ad(key):
                     self.flash(t.ADS_DONE.format(name=t.ADS_NAMES[key]))
         return True
 
@@ -92,6 +112,8 @@ class AdsMenu:
         if not self.is_open:
             return
         g = self.game
+        if self.picking.what:
+            return self.picking.draw()
         x, y, w, h = self.rect()
         uikit.panel((x, y, w, h), border="gold")
         self._text(x + 6, y + 3, t.ADS_TITLE, c.YELLOW)

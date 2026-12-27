@@ -7,6 +7,7 @@
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py art     （商品ページのヘッダーと、検索結果用の画像）
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone passport   （ガチャの説明の 08・09 だけ。どの iPhone でも。iphone69 の 06.png を先に作っておく）
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone onemore    （熱波師のミニゲーム「もう一杯！」の 10・11 だけ。どの iPhone でも）
 出力: store/creative/header.png（3840×1646）・search.png（3840×2560）、store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
 numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
 """
@@ -30,7 +31,7 @@ PHONE = DEVICE.startswith("iphone")
 ROOT = os.path.abspath("sauna_inc")
 OUT = os.path.abspath(os.path.join("store", "screenshots", FOLDER))
 os.makedirs(OUT, exist_ok=True)
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.dirname(os.path.abspath(__file__))]
 os.chdir(ROOT)
 import pyxel  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -234,6 +235,39 @@ def passport_shots():
     pair(9, "ステッカーを集めて、日本制覇", (("3. ステッカーを、帳面に集める", frames["visa"]),
                                               ("4. 集めた県を、地図にぬる", frames["map"])))
 
+
+def onemore_shots():
+    """「もう一杯！」の 2 枚: 最後の一杯の針（1 枚で大きく）と、針 → 外気浴の 2 つ並び。"""
+    import onemore_scene as scene
+    game, _ = scene.shop(Game, put)
+    a._play(game, new=True)
+    v = a.scene
+    v.tutorial = None
+    scene.find_show(game)
+    v._start_show()
+    one = v.show        # ミニゲームは、描くたびに 1 フレーム進む
+    tapc(next(rect for n, rect in one.cards() if n == scene.GOAL))
+    for grade in scene.GRADES[1:]:
+        while one.phase != "choose":
+            a.draw()
+        for _ in range(8):
+            a.draw()
+        tapc(one._buttons()["more"])
+        scene.aim_at(one, grade, a.draw)
+        last = grab()         # shot() だと 1 フレーム進んで、針がずれる
+        click(W // 2, 150)
+    while one.phase != "end":
+        a.draw()
+    assert one.show.result == "clear", one.show.result
+    for _ in range(58):
+        a.draw()
+    save(10, "熱波師のミニゲーム。針を止めて、もう一杯！", last)
+    pair(11, "熱さに粘って、みんなでととのう", (("1. 針を止めて、水をかける", last), ("2. クリアで、外気浴へ", shot())))
+
+
+if "onemore" in sys.argv[2:]:
+    onemore_shots()
+    sys.exit(0)
 
 if "passport" in sys.argv[2:]:
     passport_shots()
@@ -443,3 +477,4 @@ if v.overlay == "report":
     save(7, "1年のまとめと、店の称号をシェア", shot())
 if PHONE:                 # iPad では出していないので、作らない
     passport_shots()
+    onemore_shots()

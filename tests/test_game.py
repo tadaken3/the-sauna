@@ -490,6 +490,7 @@ def test_applicants_have_traits_and_you_choose():
             assert all(cd["trait"] in const.STAFF_TRAITS[role] for cd in cands)
             seen |= {(role, cd["trait"]) for cd in cands}
     assert len(seen) == sum(len(v) for v in const.STAFF_TRAITS.values())   # どの特徴も出る
+    add(g, "loyly")                                                # 熱波師は、ロウリュの部屋ができてから雇える
     g._refresh_candidates()
     while len(g.candidates["aufguss"]) < 2:
         g._refresh_candidates()
@@ -505,6 +506,7 @@ def test_applicants_have_traits_and_you_choose():
 
     def with_trait(role, trait):
         game = rich()
+        add(game, "loyly")
         if role == "cook":                                        # 調理は、食事処が建ってから
             assert game.build("restaurant", 0, 0, "down", 4)
         game.candidates[role] = [{"level": 2, "ask": 1300, **({"trait": trait} if trait else {})}]
@@ -847,7 +849,7 @@ def test_master_grows_with_shows_and_training_gets_cheaper():
     assert (s["level"], s["exp"], s["ask"]) == (2, 0, 1000 + const.WAGE_LEVEL_STEP)
     assert s["wage"] == s["ask"]                                        # 希望どおり払っていたので、時給もいっしょに上がる
     ups = [e for e in g.events + g.action_events if e[0] == "master_up"]
-    assert [e[3] for e in ups] == [2] and ("move", "fan") in g.master_learned(2)
+    assert [e[3] for e in ups] == [2] and ("move", "towel") in g.master_learned(2)
     assert g.train("aufguss") and s["level"] == 3 and s["exp"] == 0     # 研修は近道として残る
     s["level"] = const.STAFF_MAX_LEVEL
     g._master_grows()
@@ -878,7 +880,7 @@ def test_old_show_move_becomes_blower():
 
 
 def test_second_master_shares_the_shows():
-    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。1 人目がいなくなると 2 人目が看板を継ぐ。"""
+    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。ファンは 1 人ずつにつき、やめると、その人のファンもいなくなる。"""
     g = rich()
     fac = g.world.by_id[add(g, "loyly")]
     g.candidates["aufguss"] = [{"level": 1, "ask": 1000, "trait": "learner", "who": 3}]
@@ -919,8 +921,11 @@ def test_second_master_shares_the_shows():
     assert Game.from_dict(dict(data, share=7)) is None
     assert g.train("aufguss2") and g.staff["aufguss2"]["level"] == 3
     assert all(c["who"] not in (0, 3) for _ in range(20) for c in g._applicants("aufguss", (1, 1, 1), 2))  # 店にいる人は応募してこない
-    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が看板を継いで、ファンは残る
+    second = g.master_fans("aufguss2")
+    assert 0 < second < g.fans
+    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が 1 人目に。ファンは、自分のぶんだけ
     assert g.staff["aufguss"]["nick"] == 3 and g.staff["aufguss2"] is None
+    assert g.fans == second
     g._update_fans()
     assert g.fans > 0 and eco.monthly_costs(g)["wages"] < before
 
@@ -1122,8 +1127,12 @@ def test_first_place_wins_once():
     assert not any(e[0] == "win" for e in g.events)
 
 
-def test_aufguss_event_needs_staff_money_and_cooldown():
+def test_aufguss_event_needs_staff_and_money_and_cools_when_repeated():
     g = rich()
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    assert not g.can_hold_event() and not g.hold_event()   # ロウリュのできる部屋がない
+    g.staff["aufguss"] = None
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
     base = g.arrival_rate()
@@ -1134,9 +1143,19 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
     assert not g.hold_event()                  # 開催中
     run(g, MONTH + 1)
     assert g.boost is None or g.boost["name"] != "aufguss"
-    assert not g.can_hold_event()              # しばらく開けない
-    run(g, MONTH * 3)
-    assert g.can_hold_event() or g.boost is not None
+    # 毎月開けるが、続けて開くと盛り上がりが小さい。3 か月あければ満額（7-216）
+    g.boost, seen = None, []
+    for wait in (2, 1, 0):
+        assert g.event_wait == wait
+        seen.append(g.event_arrival())
+        again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        again.buzz, funds = 0.0, again.funds
+        assert again.can_hold_event() and again.hold_event() and again.event_wait == const.AUFGUSS_EVENT["cooldown"]
+        assert funds - again.funds == round(const.AUFGUSS_EVENT["cost"] * const.EVENT_FRESH[wait])
+        assert again.boost["arrival"] == seen[-1] and abs(again.buzz - const.BUZZ_EVENT["aufguss"] * const.EVENT_FRESH[wait]) < 1e-9
+        run(g, MONTH)
+        g.boost = None
+    assert seen == sorted(seen) and seen[0] > 1 and seen[-1] == const.AUFGUSS_EVENT["arrival"]
 
 
 def test_breakdown_costs_money(monkeypatch):
@@ -1183,11 +1202,13 @@ def test_action_events_survive_until_the_view_reads_them():
     assert ("business", 0, 0, "sauna_spec") in g.action_events  # step では消えない
     g.action_events.clear()                    # 画面側が読んだら消す
     g.hire("aufguss")
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert g.hold_event() and ("event", 0, 0, "aufguss") in g.action_events
 
 
 def test_running_event_is_saved_and_restored():
     g = rich()
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     g.hire("aufguss")
     assert g.hold_event()
     run(g, 100)
@@ -1244,7 +1265,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
                                   "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1253,7 +1274,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
                                   "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -1364,13 +1385,39 @@ def test_contact_opens_line_only_with_https(monkeypatch):
     m.contact_result = None
     calls = []
     monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    m.game = G(3)
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
     r = m._other_buttons()["contact"]
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
+    assert "contact" not in m._other_buttons()               # アドレスが空: ボタンも出さない
     m._tap_other(r[0] + 2, r[1] + 2)
     assert calls == [] and m.contact_result is None          # アドレスが空: 押しても何も起きない
     monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
     m._tap_other(r[0] + 2, r[1] + 2)
     assert calls == ["https://lin.ee/abc"] and m.contact_result is True
+
+
+def test_instagram_button_needs_an_address(monkeypatch):
+    """公式 Instagram: 経営 → その他 とタイトルから開く。アドレスが空のあいだは、どちらにもボタンを出さない。"""
+    import device
+    from view.manage import Manage
+    from view.title import Title
+    m = Manage.__new__(Manage)
+    m.lay, m.game = type("L", (), {"ox": 0})(), G(3)
+    m.contact_result = m.instagram_result = None
+    calls = []
+    monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "")
+    assert "instagram" not in m._other_buttons() and "instagram" not in Title(256, None, True)._buttons()
+    monkeypatch.setattr(const, "INSTAGRAM_URL", "https://www.instagram.com/example")
+    for has_save in (True, False):
+        title = Title(256, None, has_save)
+        x, y, w, h = title._buttons()["instagram"]
+        assert title.tap(x + w // 2, y + h // 2) == "instagram"
+    x, y, w, h = m._other_buttons()["instagram"]
+    m._tap_other(x + 2, y + 2)
+    assert calls == ["https://www.instagram.com/example"] and m.instagram_result is True and m.contact_result is None
+    assert const.INSTAGRAM_URL == "" or const.INSTAGRAM_URL.startswith("https://www.instagram.com/")
 
 
 def test_slot_screen_taps(monkeypatch):
@@ -2545,14 +2592,14 @@ def _with_loyly(level=3):
 
 def test_aufguss_moves_need_master_level():
     g, lid = _with_loyly(level=1)
-    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ブロワーはまだ
+    assert g.style_choices(lid, "move") == ["fan", "calm"]         # Lv1 ではタオル回し・ブロワーはまだ
     assert not g.set_style(lid, "move", "blower")
     g.staff["aufguss"]["level"] = 3
     assert g.set_style(lid, "move", "blower")
     gain, pain, fun = g.style_reaction(lid, _Guest(2, "sauner"))
     assert gain > 0 and fun >= 0.8
     g.fire("aufguss")                                               # 熱波師がいなければ効かない
-    assert g.style_spec(lid, "move") == const.STYLES["move"]["towel"]
+    assert g.style_spec(lid, "move") == const.STYLES["move"]["fan"]
 
 
 def test_master_fans_grow_and_bring_guests():
@@ -2562,7 +2609,7 @@ def test_master_fans_grow_and_bring_guests():
         g._update_fans()
     assert g.fans > const.FANS["star"] and g.star_master()
     assert g.fans_bonus() > 0 and g.arrival_rate() > base
-    assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.events)
+    assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.action_events)
     g.rename_master("ゆげ太郎")
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.fans == g.fans and back.staff["aufguss"]["name"] == "ゆげ太郎"
@@ -3471,9 +3518,9 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
     assert 0 < low < const.FANS["star"]                                     # Lv1・タオルのままでは名物に届かない
     g.fans, seen = 0.0, 0
     for _ in range(60):
-        g.events.clear()
+        g.action_events.clear()
         g._update_fans()
-        seen += sum(e[0] == "fans_stuck" for e in g.events)
+        seen += sum(e[0] == "fans_stuck" for e in g.action_events)
     assert seen == 1 and abs(g.fans - low) <= 1                            # 落ち着く人数は、見こみどおり
     g.staff["aufguss"]["level"] = 3
     assert g.fans_tips() == ["move"] and g.fans_limit() > const.FANS["star"]
@@ -3498,7 +3545,7 @@ def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
     g._update_fans()
     assert g.fans == 0 and g.style(room["id"])["move"] == "blower"            # 技は残る
     assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["blower"]["level"]
-    assert g.style_spec(room["id"], "move") == const.STYLES["move"]["towel"]  # いまは標準として数える
+    assert g.style_spec(room["id"], "move") == const.STYLES["move"]["fan"]  # いまは標準として数える
     g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
     assert g.style_waiting(room["id"], "move") == 3
     g.staff["aufguss"]["level"] = 3                                         # 育てれば、買い直さずに効く
@@ -4434,7 +4481,7 @@ def test_passport_draw_spends_a_hat_and_keeps_the_sticker():
     assert pp.balance(state, log) == {"hats": 0, "gold": 0}
     before = json.dumps(state)
     assert pp.draw(state, log, "kanto", "hats", rng) is None          # ハットがない
-    assert pp.draw(state, _passport_log(9), "north", "hats", rng) is None  # まだ出ていない弾
+    assert pp.draw(state, _passport_log(9), "none", "hats", rng) is None  # 知らない弾
     assert json.dumps(state) == before
 
 
@@ -4468,11 +4515,11 @@ def test_passport_swap_and_complete():
 
 def test_passport_clean_drops_broken_values():
     from sim import passport as pp
-    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"]}
+    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"], "since": "2026-12-23"}
     assert pp.clean(json.loads(json.dumps(good))) == good
     bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9,
            "opened": ["kanto", "none", 3]}
-    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": []}
+    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": [], "since": ""}
     assert pp.clean(None) == pp.clean([1]) == pp.clean({"got": 3, "spent": []}) == pp.new()
 
 
@@ -4515,6 +4562,75 @@ def test_passport_series_opens_on_its_day():
     assert pp.clean(json.loads(json.dumps(state))) == state
     old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
     assert pp.clean(old) == pp.new()
+
+
+def test_passport_series_opens_weeks_after_the_first_day(monkeypatch):
+    """3 台めからは、遊び始めた日から現実の週で開く。日付がおかしくても、いつまでも開かないことはない。"""
+    from sim import passport as pp
+    assert list(pp.SERIES)[:2] == ["kanto", "kinki"] and all("weeks" in s for s in list(pp.SERIES.values())[2:])
+    monkeypatch.setitem(pp.SERIES["kyushu"], "weeks", 2)
+    state = pp.new()
+    assert "kyushu" not in pp.open_series(state, "2027-05-01")                        # 始めた日がまだない
+    assert pp.start(state, "2027-02-20") and not pp.start(state, "2027-02-25") and state["since"] == "2027-02-20"
+    assert pp.mark_open(state, "2027-03-05") == ["kinki"]                             # 13 日め
+    assert pp.mark_open(state, "2027-03-06") == ["kyushu"] and pp.mark_open(state, "2027-03-07") == []
+    assert "kyushu" in pp.open_series(state, "2020-01-01")
+    assert pp.clean(json.loads(json.dumps(state))) == state
+    old = pp.new()                                                                   # 前の版から遊んでいる人
+    assert pp.start(old, "2027-02-20", True) and old["since"] == "2026-12-23" and "kyushu" in pp.open_series(old, "2027-02-20")
+    assert not pp.start(old, "2027-02-21", True) and old["since"] == "2026-12-23"
+    weeks = [s["weeks"] for s in list(pp.SERIES.values())[2:]]
+    assert weeks == sorted(set(weeks))                                               # 1 台ずつ、順番に開く
+    ahead = pp.new()                                                                 # 日付が進んだまま始めて、あとでなおした
+    assert pp.start(ahead, "2099-01-01") and pp.start(ahead, "2027-02-20") and ahead["since"] == "2027-02-20"
+    for bad in (None, 5, "いつか", "20270101", "2027-13-01"):
+        assert pp.clean({"since": bad})["since"] == ""
+
+
+def test_passport_menu_picks_a_machine():
+    """台をえらぶ画面: 開いている台だけえらべる。えらんだ台は、ステッカーのページにも効く。"""
+    import pyxel
+    import text_ja
+    from sim import passport as pp
+    from view import passport as view
+    from view.gfx import UIFont
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    assert len(pp.SERIES) <= view.MENU_SLOTS
+    for width in (512, 640):
+        def book(today, since="2026-12-23"):
+            state = pp.new()
+            state["since"] = since
+            p = view.Passport(width, font, small, state, {}, today=today)
+            p.page = "gacha"
+            return p
+
+        def tap(p, rect):
+            return p.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        p = book("2026-12-31")
+        assert not p._has_menu()                                      # 1 台だけなら、えらぶボタンは出ない
+        tap(p, p._menu_button())
+        assert not p.menu
+        p = book("2027-01-01")
+        tap(p, p._menu_button())
+        assert p.menu
+        tap(p, p._cell(2))                                            # まだの台は、押しても何も起きない
+        assert p.menu and p.series == "kanto"
+        tap(p, p._cell(1))
+        assert not p.menu and p.series == "kinki" and p.result is None
+        tap(p, p._buttons()["visa"])
+        assert p.page == "visa" and p.series == "kinki"
+        tap(p, p._menu_button())
+        tap(p, p._buttons()["id"])                                    # ほかのページへ行くと、えらぶ画面は閉じる
+        assert not p.menu and p.page == "id"
+        p = book("9999-12-31")
+        tap(p, p._menu_button())
+        for i, series in enumerate(pp.SERIES):
+            assert small.text_width(p._series_name(series)) <= p._cell(i)[2] * 2
+            assert series == "kanto" or text_ja.PASS_REGIONS[pp.SERIES[series]["region"]] in p._series_name(series)
+        cells = [p._cell(i) for i in range(view.MENU_SLOTS)]          # 枠は重ならず、下のボタンにもかからない
+        assert all(a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+                   for n, a in enumerate(cells) for b in cells[n + 1:])
+        assert all(c[1] + c[3] <= (view.PAGE_Y + view.PAGE_H) // 2 for c in cells)
 
 
 def test_passport_help_matches_the_rules():
@@ -4564,25 +4680,723 @@ def test_landmark_goal_shows_what_is_missing(monkeypatch):
         opened = []
         font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
         panel = Panel(g, Layout(256), font, lambda *a: None)
-        panel.on_landmark = lambda back: opened.append(back) or True
+        panel.on_landmark = lambda back, k: opened.append((back, k)) or True
         panel.open_empty(0, 5, None, False)
         assert "star" in panel.genres()
         panel.set_genre("star")
         assert panel._cards() == [("build", kind)]
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place is None            # 足りないうちは、目標の画面だけ
+        assert opened == [(True, kind)] and panel.place is None            # 足りないうちは、目標の画面だけ
         g.funds = 10 ** 9
         while g.extend():
             pass
         g.unlocked.append(kind)
         assert g.rating < 4.0 and all(r[3] for r in g.landmark_goal()[1])
         panel._tap_card(("build", kind))
-        assert opened == [True] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
-        assert g.build(kind, 0, panel.place["x"], panel.place["side"]) is not None
+        assert opened == [(True, kind)] and panel.place["kind"] == kind    # そろったら、建てる枠が出る
+        place = panel.place
+        g.has_2f = True
+        panel.open_empty(1, 5, None, False)
+        panel.set_genre("star")
+        panel._tap_card(("build", kind))                           # 2 階で見ていても、建てる 1 階へ移って枠を出す
+        assert panel.place["kind"] == kind and panel.empty[0] == 0
+        assert g.build(kind, 0, place["x"], place["side"]) is not None
         assert g.landmark_goal() is None
         panel.open_empty(0, 5, None, False)
-        assert "star" not in panel.genres()                        # 建てたら、タブは消える
+        panel.set_genre("star")
+        assert "star" in panel.genres() and panel._cards() == [("build", kind)]   # 建てたあとも、いつでも見られる
+        panel._tap_card(("build", kind))
+        assert panel.place is None and opened[-1] == (True, kind)  # 建てたもの: 絵の画面だけ
+        assert g.landmark_goal(kind) == (kind, [("built", 0, 1, True)])
         for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
             assert font.text_width(line) <= 126
         for bar in (text_ja.BAR_LANDMARK, text_ja.BAR_LANDMARK_READY):
             assert font.text_width(bar.format(name=text_ja.FACILITIES[kind][0])) <= Layout(256).msg_area[2]
+
+
+def test_extension_can_be_finished_with_taps():
+    """増築の札（画面のはしに寄せて出る）を押すだけで、どのステージも最後まで増築できる。"""
+    import os
+    import subprocess
+    import sys
+    tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_extend.py")
+    done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+
+
+def test_the_build_writes_its_version_for_the_title(tmp_path, monkeypatch):
+    """手元では版を出さない。ビルドの写しには、Xcode の版と GitHub Actions の番号が入る。"""
+    import device
+    import re
+    assert device.version() == ("", "")
+    source = open("sauna_inc/build_info.py", encoding="utf-8").read()
+    assert re.search(r'^VERSION = ""', source, re.M) and re.search(r'^BUILD = ""', source, re.M)   # build_web.sh が書きかえる行
+    script = open("tools/build_web.sh", encoding="utf-8").read()
+    assert "MARKETING_VERSION" in script and "BUILD_NUMBER" in script
+
+
+def test_ads_menu_says_what_blocks_the_aufguss_event():
+    """熱波師イベントを開けないとき、いま何が起きていて、あと何週かを出す（「イベント中」だけでは、開いた覚えがなくて迷う）。"""
+    import pyxel
+    import text_ja
+    from view.ads import AdsMenu
+    from view.gfx import UIFont
+    from view.layout import Layout
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    assert AdsMenu(g, Layout(256), font, lambda *a: None)._info("event")[3] == text_ja.MSG_EVENT_NO_ROOM
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
+    menu = AdsMenu(g, Layout(256), font, lambda *a: None)
+    assert set(text_ja.EVENT_BUSY) == set(Game._BOOSTS) - {"aufguss"}
+    for name, what in text_ja.EVENT_BUSY.items():
+        g.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": 1.0, "quality": 0.0}
+        why = menu._info("event")[3]
+        assert why == f"{what}中 あと4週" and font.text_width(why) <= 88      # 「練習」のボタンの手前まで
+    g.boost["ticks"] = 1
+    assert menu._info("event")[3].endswith("あと1週")
+    g.boost = None
+    assert menu._info("event")[3] is None
+
+
+def test_master_helps_cleaning_until_a_loyly_room_is_built():
+    """ロウリュの部屋がないあいだ、熱波師は清掃スタッフと同じだけ掃除する。部屋が建つと、熱波師の仕事にもどる。"""
+    person = {"level": 2, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+
+    def dirt(**staff):
+        g = rich()
+        g.staff.update({k: dict(person) for k in staff})
+        g.dirt = 90.0
+        for _ in range(100):
+            g.step()
+        return g.dirt, g
+    nobody, cleaner, master = dirt()[0], dirt(clean=1)[0], dirt(aufguss=1)[0]
+    assert master == cleaner < nobody and dirt(clean=1, aufguss=1)[0] < cleaner
+    g = dirt(aufguss=1)[1]
+    assert g.masters_clean() and g.clean_skill() == g.skill("aufguss")
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again.masters_clean() and again.staff["aufguss"] == g.staff["aufguss"]            # いまあるセーブも、そのまま
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
+    assert not g.masters_clean() and g.clean_skill() == 0
+
+
+def test_one_more_rules():
+    """赤い顔はかならず次で出る。目標まで行くと 2 倍、出すぎるとおひらきで少しだけ。針は、まん中ほどよい。"""
+    from sim import onemore
+    results = set()
+    for seed in range(120):
+        show = onemore.Show(seed, 2, (30, 50, 20))
+        show.pour()
+        while not show.result:
+            red = {i for i in range(onemore.GUESTS) if show.face(i) == "red"}
+            pot = onemore.CHEERS[show.cups] + show.bonus
+            gone = show.pour("perfect" if seed % 2 else "miss")
+            assert red <= set(gone) and all(show.face(i) == "out" for i in gone)
+            assert seed % 2 == 0 or red == set(gone)                 # ぴったりなら、急に出る人はいない
+        results.add(show.result)
+        if show.result == "bust":
+            assert show.count("out") >= show.lives and show.cheers() == round(pot * onemore.BUST)
+        else:
+            assert show.cups == show.goal and show.cheers() >= onemore.CHEERS[show.cups] * onemore.CLEAR
+        assert show.pour() == []                                       # 終わったあとは、何も起きない
+    assert results == {"clear", "bust"}
+    show = onemore.Show(1)
+    assert [show.grade(x) for x in (0.5, 0.65, 0.95)] == ["perfect", "good", "miss"]
+    wide, slow = show.zone(), show.sweep()
+    show.pour(), show.pour()
+    assert show.zone() < wide and show.sweep() < slow                  # 目標に近いほど、狭くて速い
+    show.close()
+    assert show.result == "close" and show.cheers() == onemore.CHEERS[2]
+    assert [onemore.goals_of(n) for n in (0, 4, 5, 7)] == [(4,), (4, 5), (4, 5, 6), (4, 5, 6, 7)]
+
+
+def test_one_more_follows_the_event(monkeypatch):
+    """熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
+    import audio
+    from sim import onemore
+    from view import main_view, onemore as screen
+    from view.gfx import UIFont
+    import pyxel
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    ends = []
+    for shown in (False, True):
+        g = Game(3, "city")
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.unlocked = list(const.UNLOCK_RATING)
+        while g.extend():
+            pass
+        assert g.build("loyly", 0, *g.find_space("loyly", 0))
+        g.staff["aufguss"] = {"level": 2, "wage": 1200, "morale": 80, "trait": "", "nick": 1}
+        v = main_view.MainView(g, 512, font, small)
+        v.overlay = None
+        if not shown:
+            v.ads.on_event = None                                      # くらべるための、ミニゲームなしの店
+        v.ads.open()
+        x, y, w, h = v.ads._row(0)
+        for _ in range(2):
+            v.tap((x + w / 2) * 2, (y + h / 2) * 2)
+        assert g.boost["name"] == "aufguss" and (v.show is not None) == shown
+        if shown:
+            assert v.menu_open() and v.speed == 0 and not v.ads.is_open and not v.can_pan(200, 100)
+            at = lambda key: tuple(k * 2 + 6 for k in v.show._buttons()[key][:2])
+            assert v.show.help and v.show.show.cups == 0                # はじめては、遊び方を読んでから始まる
+            v.show.update()
+            v.tap(*at("close"))
+            assert v.show.help
+            v.tap(*at("more"))
+            assert not v.show.help and v.show.show.cups == 1 and g.show_seen
+            v.tap(*at("close"))
+            assert v.show.show.result is None                          # 注いでいるあいだは、押せない
+            for _ in range(screen.POUR + 8):
+                v.show.update()
+            v.tap(*at("help"))                                         # 「？」で読みなおしても、進まない
+            assert v.show.help and v.show.phase == "choose"
+            v.tap(*at("more"))
+            assert not v.show.help and v.show.show.cups == 1 and v.show.phase == "choose"
+            v.tap(*at("close"))
+            for _ in range(30):
+                v.show.update()
+            v.tap(*at("more"))
+            assert v.show is None and v.speed and g.cup_best == 0 and not audio._hushed
+        ends.append((g.fans, g.buzz, g.funds, g.boost))
+    assert ends[0] == ends[1]
+    show = g.start_show()
+    show.cups, show.result = 4, "clear"
+    g.finish_show(show)
+    assert g.cup_best == 4 and g.start_show().goal == 5 and g.fans == ends[1][0] + show.cheers()
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).show_seen and not Game(3).show_seen
+    assert Game.from_dict(data).cup_best == 4 and Game.from_dict(dict(data, cup_best=99)).cup_best == 0
+    del data["cup_best"]
+    assert Game.from_dict(data).cup_best == 0
+
+
+def test_practice_moves_the_masters_morale_once_a_month():
+    """練習: 無料で何度でも。ファン・話題・目標・経験は動かず、月の 1 回目だけ、クリアでやる気が上がり、おひらきで下がる。"""
+    g = Game(3, "city")
+    s = g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+
+    def practice(result, morale=None):
+        g.month += 1
+        s["morale"] = s["morale"] if morale is None else morale
+        again(result)
+        return s["morale"]
+
+    def again(result):
+        show = g.start_show(practice=0.5)
+        show.cups, show.result = 4, result
+        g.finish_show(show)
+    state = lambda: (g.fans, g.buzz, g.funds, g.cup_best, g.boost, g.event_wait, g.master_exp(), s["level"])
+    before, step = state(), const.PRACTICE_MORALE
+    assert practice("clear") == 80 + step
+    again("clear"), again("bust")
+    assert s["morale"] == 80 + step                                                    # 同じ月は 1 回目だけ
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).practiced("aufguss")
+    assert practice("bust") == 80 and practice("close") == 80
+    assert practice("clear", 98) == 100
+    assert practice("bust", 52) == const.PRACTICE_FLOOR and practice("bust", 30) == 30  # 失敗だけでは、引き抜かれるほど下がらない
+    assert state() == before
+
+
+def test_two_masters_choose_who_does_the_event_and_the_practice(monkeypatch):
+    """熱波師が 2 人いれば、イベントと練習の担当をえらべる。腕とやる気は、えらんだ人のもの。もどれば、お金はかからない。"""
+    import audio
+    import pyxel
+    from text_ja import TABS as _tabs
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    add(g, "loyly")
+    for seat, level, nick in (("aufguss", 1, 1), ("aufguss2", 3, 2)):
+        g.staff[seat] = {"level": level, "wage": 1200, "ask": 1200, "morale": 80, "nick": nick}
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
+    v.manage.open()
+    v.manage.tab, v.manage.masters = _tabs.index("スタッフ"), True
+    press(v.manage._masters_buttons()["practice"])
+    assert v.manage.picking.what == "practice" and v.show is None
+    press(v.manage.picking.back_button())
+    assert v.manage.picking.what is None and v.manage.is_open and v.manage.masters
+    press(v.manage._masters_buttons()["practice"])
+    press(v.manage.picking.cards()[1])
+    show = v.show.show
+    assert show.practice and show.seat == "aufguss2" and show.level == g.skill("aufguss2")
+    show.result = "clear"
+    g.finish_show(show)
+    assert g.staff["aufguss2"]["morale"] == 80 + const.PRACTICE_MORALE and g.staff["aufguss"]["morale"] == 80
+    assert g.practiced("aufguss2") and not g.practiced("aufguss")                       # 月 1 回は、人ごとに数える
+    v.show, funds = None, g.funds
+    assert v.manage.is_open and v.manage.masters                                        # 終わると、熱波師の画面にもどる
+    v.manage.close()
+    v.ads.open()
+    press(v.ads._row(0)), press(v.ads._row(0))
+    assert v.ads.picking.what == "event" and g.funds == funds and g.boost is None
+    press(v.ads._close_button())
+    assert v.ads.is_open and v.ads.picking.what is None and g.funds == funds
+    press(v.ads._row(0)), press(v.ads._row(0))
+    press(v.ads.picking.cards()[0])
+    assert g.boost["name"] == "aufguss" and v.show.show.seat == "aufguss" and not v.show.show.practice and not v.ads.is_open
+
+
+def test_master_needs_a_loyly_room_to_be_hired():
+    """熱波師を新しく雇えるのは、ロウリュサウナかサウナシアターができてから。もういる人は、部屋がなくなっても残る。"""
+    g = rich()
+    cands = lambda: g.candidates.update(aufguss=[{"level": 1, "ask": 1000, "trait": "learner", "who": 3}])
+    cands()
+    assert not g.can_recruit("aufguss") and not g.hire("aufguss")
+    room = add(g, "loyly")
+    assert g.hire("aufguss")
+    cands()
+    g.demolish(room)
+    assert g.loyly_room() is None and g.staff["aufguss"] and not g.can_recruit("aufguss2") and not g.hire("aufguss2")
+
+
+def test_guide_to_a_loyly_room_for_an_idle_master(monkeypatch):
+    """熱波師がいてロウリュの部屋がない店: 下の帯の案内から、サウナ室の改修か、建てる一覧のロウリュサウナへ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    assert font.text_width(text_ja.BAR_MASTER_ROOM) <= Layout(256).msg_area[2]
+    for stage in loc.ORDER:
+        g = Game(3, stage)
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+        v = MainView(g, 512, font, small)
+        v.overlay, v.bar_master = None, True
+        x, y, w, h = v.lay.msg_area
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+        sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+        assert v.panel.is_open and v.panel.room_id == sauna["id"] and v.panel.pointed == ("convert", "sauna")
+        assert ("convert", "sauna") in v.panel._cards()
+        assert g.convert(sauna["id"]) and not g.masters_clean()            # 改修すれば、熱波師の仕事ができる
+        g.demolish(g.loyly_room()["id"])
+        v._open_master_room()
+        assert v.panel.pointed == ("build", "loyly") and v.panel.pointed in v.panel._cards()
+
+
+def test_title_buttons_stay_inside_the_frame():
+    """タイトルのボタンは、図面の枠の線（9px）にかからず、おたがいに重ならない。"""
+    from view.title import Title
+    for w in (256, 320):
+        for has_save in (True, False):
+            rects = list(Title(w, None, has_save)._buttons().values())
+            for i, (x, y, bw, bh) in enumerate(rects):
+                assert x >= 5 and y >= 5 and x + bw <= w - 5 and y + bh <= const.SCREEN_H // const.UI_SCALE - 4
+                for x2, y2, w2, h2 in rects[i + 1:]:
+                    assert x + bw <= x2 or x2 + w2 <= x or y + bh <= y2 or y2 + h2 <= y
+
+
+def test_event_row_texts_fit_and_practice_is_on_the_masters_screen(monkeypatch):
+    """宣伝の熱波師イベントの行は、説明と右の文が重ならない。練習は熱波師の画面で、ロウリュの部屋があるときだけ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view import ads
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    room = add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    menu = ads.AdsMenu(g, Layout(256), font, lambda *a: None)
+    x, y, w, h = menu._row(0)
+    for wait in range(const.AUFGUSS_EVENT["cooldown"] + 1):
+        g.event_wait = wait
+        _, effect, cost, why = menu._info("event")
+        for right in (text_ja.ADS_AGAIN, text_ja.yen(cost)):
+            assert why is None and x + ads.NAME_W + font.text_width(effect) + 4 <= x + w - 4 - font.text_width(right)
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.manage.open()
+    v.manage.tab, v.manage.masters = text_ja.TABS.index("スタッフ"), True
+    bx, by, bw, bh = v.manage._masters_buttons()["practice"]
+    g.demolish(room)
+    v.tap(bx * 2 + 8, by * 2 + 8)
+    assert v.show is None
+    add(g, "loyly")
+    v.tap(bx * 2 + 8, by * 2 + 8)                                                    # 1 人なら、聞かずに始まる
+    assert v.show.show.practice and v.show.show.seat == "aufguss"
+
+
+def test_one_more_help_fits_in_its_panel():
+    """「もう一杯！」の遊び方の文が、札（344px）からはみ出さない。"""
+    import pyxel
+    import text_ja
+    font = pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")
+    for line in text_ja.ONEMORE_HELP:
+        assert font.text_width(line.format(n=7, lives=6)) <= 344 - 40 - 10
+    assert all(font.text_width(line) <= 324 for line in text_ja.ONEMORE_HELP_MODES.values())
+
+
+def test_practice_can_be_repeated_or_left(monkeypatch):
+    """練習が終わったら、「もう一回練習」（同じ人で）か「もどる」（熱波師の画面へ）。本番の終わりは「つぎへ」だけ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    add(g, "loyly")
+    for seat in const.MASTER_SEATS:
+        g.staff[seat] = g._new_staff(1, 1000)
+    g.show_seen = True
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.manage.open()
+    v.manage.tab, v.manage.masters = text_ja.TABS.index("スタッフ"), True
+
+    def finish(key, result="clear"):
+        v.show.show.result = result
+        v.show._go("end")
+        v.show.f += 30
+        v.tap(*(k * 2 + 8 for k in v.show._buttons()[key][:2]))
+    v._start_practice("aufguss2")
+    first = v.show
+    finish("more")
+    assert v.show is not None and v.show is not first and v.show.show.practice and v.show.show.seat == "aufguss2"
+    assert v.show.phase == "goal" and v.show.show.cups == 0 and audio._hushed          # 目標をえらびなおせる
+    v.tap(*(k * 2 + 8 for k in v.show.cards()[1][1][:2]))
+    assert v.show.show.goal == 5 and v.show.show.cups == 1
+    assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE
+    finish("more", "bust")
+    assert g.staff["aufguss2"]["morale"] == const.START_MORALE + const.PRACTICE_MORALE  # 2 回目は、やる気は動かない
+    finish("close")
+    assert v.show is None and v.manage.is_open and v.manage.masters and not audio._hushed
+    v.manage.close()
+    assert v._start_show()
+    finish("close")
+    assert v.show is not None and not v.show.over
+    finish("more")
+    assert v.show is None
+
+
+def test_one_more_ends_with_applause_or_a_shock(monkeypatch):
+    """クリアは、部屋で拍手 → 外気浴。拍手はタップでとばせる。自分で締めても、少し拍手。おひらきは拍手なし。"""
+    import audio
+    import pyxel
+    from view.layout import Layout
+    from view.onemore import CLAP, OneMore
+    played = []
+    monkeypatch.setattr(audio, "play", played.append)
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"], g.show_seen = g._new_staff(1, 1000), True
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+
+    def ended(result):
+        v = OneMore(g, Layout(256), font, 512, g.start_show())
+        v.show.result, played[:] = result, []
+        while v.phase not in ("clap", "end"):
+            v.update()
+        return v
+    v = ended("clear")
+    assert v.phase == "clap" and v._clapping() and "clap" in played and "release" not in played
+    for _ in range(CLAP):
+        v.update()
+    assert v.phase == "end" and not v._clapping() and played[-1] == "release" and not v.over
+    v = ended("clear")
+    v.tap(100, 60)
+    assert v.phase == "clap"                                            # 出てすぐの連打では、とばさない
+    v.f += 13
+    v.tap(*(k + 4 for k in v._buttons()["more"][:2]))
+    assert v.phase == "end" and not v.over                              # 「つぎへ」の場所を押しても、結果は見られる
+    v = ended("bust")
+    assert v.phase == "end" and not v._clapping() and "clap" not in played and "rank_down" in played
+    v = ended("close")
+    assert v._clapping()
+    v.f += CLAP
+    assert not v._clapping()
+
+
+def test_one_more_guests_wear_the_shop_goods():
+    """「もう一杯！」のお客さんも、店のハットとタオルを身につける。売れていなければ、だれも身につけない。"""
+    import pyxel
+    from view import iso as isov
+    from view.layout import Layout
+    from view.onemore import OneMore
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+    assert not any(OneMore(g, Layout(256), font, 512, g.start_show()).own)
+    g.goods_total["hat"] = g.goods_total["towel"] = 10 ** 6
+    own = OneMore(g, Layout(256), font, 512, g.start_show()).own
+    assert any("hat" in o for o in own) and any("towel" in o for o in own) and not any("tshirt" in o for o in own)
+    assert all(o.get("hat", isov.brand_colors(g)[1]) == isov.brand_colors(g)[1] for o in own)
+
+
+def test_fan_comes_before_the_towel_and_old_saves_keep_what_they_paid_for():
+    """得意技は、やさしい順に うちわ → タオル回し → ブロワー。前のセーブは、払ったぶんの効き目を保って読みかえる。"""
+    spec = const.STYLES["move"]
+    assert [k for k in spec if k != "calm"] == ["fan", "towel", "blower"]
+    assert [spec[k].get("level", 0) for k in ("fan", "towel", "blower")] == [0, 2, 3]
+    g = rich()
+    rid = add(g, "loyly")
+    assert g.style(rid)["move"] == "fan"
+    g.staff["aufguss"] = g._new_staff(3, 1500)
+    for old, new in (("fan", "towel"), ("towel", "fan"), ("blower", "blower"), ("calm", "calm")):
+        data = json.loads(json.dumps(g.to_dict()))
+        del data["fan_first"]
+        data["styles"] = {str(rid): {"move": old}}
+        back = Game.from_dict(data)
+        assert back.style(rid)["move"] == new
+        assert Game.from_dict(json.loads(json.dumps(back.to_dict()))).style(rid)["move"] == new   # 2 回目は、入れかえない
+
+
+def test_one_more_misses_hurt_more_as_it_gets_hotter():
+    """「もう一杯！」は、目標に近い一杯ほど、ずれが響く。ぴったりなら、熱くても急に出る人はいない。"""
+    from sim import onemore
+
+    def last(grade):  # 途中はぜんぶぴったりで、目標の一杯だけ grade のときの、クリアの割合
+        n = won = 0
+        for seed in range(600):
+            show = onemore.Show(seed, 3)
+            show.pour()
+            while not show.result and show.cups < show.goal - 1:
+                show.pour("perfect")
+            if not show.result:
+                show.pour(grade)
+                n, won = n + 1, won + (show.result == "clear")
+        return won / n
+    assert last("perfect") > 0.7 and 0.55 < last("good") < last("perfect") and 0.1 < last("miss") < 0.5
+
+    def burnt(cups):  # cups 杯のあとで外したとき、ふつうより余分に熱くなった、お客さん 1 人あたりの杯数
+        total = 0
+        for seed in range(300):
+            show = onemore.Show(seed, 3)
+            show.cups = cups
+            for g in show.guests:
+                g["left"] = 9
+            show.pour("miss")
+            total += sum(8 - g["left"] for g in show.guests)
+        return total / 300 / onemore.GUESTS
+    assert burnt(1) < burnt(2) < burnt(3)
+
+
+def test_one_more_goal_is_chosen_and_bigger_goals_pay_more(monkeypatch):
+    """「もう一杯！」の目標は、クリアした杯数の 1 つ上までえらべる。多いほどむずかしく、ファンは多い。"""
+    import audio
+    import pyxel
+    from sim import onemore
+    from view.layout import Layout
+    from view.onemore import OneMore
+    monkeypatch.setattr(audio, "play", lambda *a, **k: None)
+    monkeypatch.setattr(audio, "hush", lambda *a, **k: None)
+
+    def rate(goal):  # いつもぴったりのときの、クリアの割合
+        won = 0
+        for seed in range(500):
+            show = onemore.Show(seed, 3, goal=goal)
+            while not show.result:
+                show.pour("perfect" if show.cups else "good")
+            won += show.result == "clear"
+        return won / 500
+    rates = [rate(n) for n in (4, 5, 6, 7)]
+    assert rates == sorted(rates, reverse=True) and rates[0] > 0.7 and 0.4 < rates[3] < rates[0] - 0.1
+    prizes = []
+    for goal in (4, 5, 6, 7):
+        show = onemore.Show(1, goal=goal)
+        show.cups, show.result = goal, "clear"
+        prizes.append(show.fans())
+    assert prizes == sorted(prizes) and prizes[3] > prizes[0] * 3
+    assert [onemore.hearts(n) for n in (4, 5, 6, 7)] == [1, 2, 3, 4]
+
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    g.show_seen = True
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+    first = OneMore(g, Layout(256), font, 512, g.start_show())
+    assert first.phase == "pour" and first.show.goal == 4               # はじめは 4 杯だけなので、聞かない
+    g.cup_best = 5
+    for _ in range(2):
+        v = OneMore(g, Layout(256), font, 512, g.start_show())
+        assert v.phase == "goal" and v.goals == (4, 5, 6)
+        spot = {n: (x + 5, y + 5) for n, (x, y, w, h) in v.cards()}
+        v.tap(*spot[7])                                                 # まだえらべない
+        for _ in range(200):
+            v.update()
+        assert v.phase == "goal" and v.show.cups == 0
+        v.tap(*spot[4])
+        assert v.phase == "pour" and v.show.goal == 4 and v.show.cups == 1
+    g.cup_best = 0                                                      # 練習は、クリアしていなくてもぜんぶえらべる
+    v = OneMore(g, Layout(256), font, 512, g.start_show(0.5))
+    assert v.phase == "goal" and v.goals == (4, 5, 6, 7)
+    v.tap(*{n: (x + 5, y + 5) for n, (x, y, w, h) in v.cards()}[7])
+    assert v.show.goal == 7 and v.show.cups == 1
+    ends = []
+    for goal in (4, 5, 6, 7):                                           # 最後の一杯は、目標が少ないほどやさしい
+        show = onemore.Show(1, goal=goal)
+        show.cups = goal - 1
+        ends.append((show.zone(), show.sweep()))
+    assert ends == sorted(ends, reverse=True) and len(set(ends)) == 4
+    g.cup_best = 5
+    show = g.start_show()
+    show.set_goal(4)
+    show.cups, show.result = 4, "clear"
+    g.finish_show(show)
+    assert g.cup_best == 5                                              # 少ない杯数をクリアしても、減らない
+
+
+def test_one_more_allows_more_guests_out_as_the_shop_grows():
+    """「もう一杯！」は 3 人出たらおひらき。水風呂とととのいイスの席をふやすと、もっと出ても大丈夫になる。"""
+    from sim import onemore
+    seats = lambda water, rest: {"water": water, "rest": rest}
+    assert [onemore.lives_of(seats(*p)) for p in ((0, 0), (4, 9), (5, 9), (5, 10), (10, 10))] == [3, 3, 4, 5, 6]
+    assert onemore.next_life(seats(3, 6)) == ("water", 2) and onemore.next_life(seats(5, 9)) == ("rest", 1)
+    assert onemore.next_life(seats(10, 10)) is None
+    assert set(text_ja.ONEMORE_ROOMY) == {kind for kind, _ in onemore.ROOMY}
+    g = rich()
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    lives = g.start_show().lives
+    for _ in range(3):
+        add(g, "water")
+    assert lives == 3 < g.start_show().lives
+
+
+def _staff_menu(g):
+    """経営メニューのスタッフのタブを開いた画面 (画面, 部品の座標を押す関数)。"""
+    import pyxel
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    m = MainView(g, 512, font, small).manage
+    m.open()
+    m.tab = text_ja.TABS.index("スタッフ")
+    return m, lambda rect: m.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+
+
+def test_the_masters_screen_shows_how_popular_they_are(monkeypatch):
+    """熱波師の画面に人気を出す: 名物になるまではゲージ、なったら人数。"""
+    from view import uikit
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    m, _ = _staff_menu(g)
+    texts, gauges = [], []
+    monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
+    monkeypatch.setattr(uikit, "star_gauge", lambda *a: gauges.append(a[2:]))
+    g.fans = 120.0
+    m._draw_fans("aufguss", 0, 0)
+    assert gauges == [(120.0, 120.0)] and text_ja.MASTERS_FANS in texts
+    g.fans = 420.0
+    m._draw_fans("aufguss", 0, 0)
+    assert len(gauges) == 1 and text_ja.MASTERS_STAR.format(n=420) in texts
+
+
+def test_staff_list_opens_one_person_to_change_things():
+    """スタッフの一覧は見るだけ。1 人の画面を開いて、時給・研修・解雇（研修と解雇は 2 回押すときまる）。"""
+    g = rich()
+    add(g, "loyly")
+    for role in ("aufguss", "front"):
+        g.staff[role] = g._new_staff(1, 1000)
+    m, press = _staff_menu(g)
+    front = const.STAFF_ROLES.index("front")
+    before = json.dumps(g.staff)
+    press(m._staff_buttons(front)["hire"])
+    assert m.person == "front" and json.dumps(g.staff) == before       # 開くだけでは、何も変わらない
+    b = m._person_buttons()
+    press(b["plus"])
+    assert g.staff["front"]["wage"] > 1000
+    press(b["train"])
+    assert g.staff["front"]["level"] == 1 and m.armed == ("train", "front")
+    press(b["train"])
+    assert g.staff["front"]["level"] == 2 and m.armed is None
+    press(b["fire"])
+    press(b["back"])                                                    # 解雇を 1 回押しても、もどれば取り消し
+    assert g.staff["front"] and m.person is None and m.armed is None
+    assert m._staff_note("front") == (("", const.GRAY) if g.staff["front"]["wage"] >= g.staff["front"]["ask"] else (text_ja.STAFF_NOTE_WAGE, const.PINK))
+    g.staff["front"].update(wage=900, ask=1200)
+    assert m._staff_note("front")[0] == text_ja.STAFF_NOTE_WAGE
+    press(m._staff_buttons(front)["row"])
+    for _ in range(2):
+        press(b["fire"])
+    assert g.staff["front"] is None and m.person is None
+
+    press(m._staff_buttons(const.STAFF_ROLES.index("aufguss"))["hire"])
+    assert m.masters and m.person is None                               # 熱波師は、2 人の画面をはさむ
+    g.staff["aufguss2"] = g._new_staff(1, 1000)
+    k, share = m._masters_buttons(), g.share
+    press(k["plus"])
+    assert g.share == share + 1 and m.person is None
+    press(k["open"][1])
+    assert m.person == "aufguss2"
+    press(b["back"])
+    assert m.masters and m.person is None                               # もどると、熱波師の画面
+    press(k["open"][1])
+    for _ in range(2):
+        press(b["fire"])
+    assert g.staff["aufguss2"] is None and g.staff["aufguss"] and m.masters
+    press(k["back"])
+    assert not m.masters and m.is_open
+
+
+def test_fans_belong_to_each_master():
+    """ファンは 1 人ずつ: 出番の割合でふえ、イベントのぶんは演じた人に。合計のふえ方は、共通だったころと同じ。古いセーブは 1 人目に。"""
+    g, _ = _with_loyly(level=3)
+    g.staff["aufguss2"] = g._new_staff(3, 1000)
+    g.share, g.fans = 0, 0.0                                            # 出番は 2:1
+    total = g._fans_gain()
+    g._update_fans()
+    a, b = (g.master_fans(seat) for seat in const.MASTER_SEATS)
+    assert a == pytest.approx(b * 2) and a + b == pytest.approx(total) and g.fans == pytest.approx(total)
+    show = g.start_show(seat="aufguss2")
+    show.fans = lambda: 295
+    g.action_events.clear()
+    g.finish_show(show)
+    assert g.master_fans("aufguss") == a and g.master_fans("aufguss2") == pytest.approx(b + 295)
+    assert g.star_master() and g.star_master("aufguss2") and not g.star_master("aufguss") and g.top_master() == "aufguss2"
+    assert ("fans", 1, 0, const.FANS["star"]) in g.action_events          # だれが看板になったか、席で分かる
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(json.loads(json.dumps(data)))
+    assert [back.master_fans(st) for st in const.MASTER_SEATS] == [g.master_fans(st) for st in const.MASTER_SEATS]
+    for seat in const.MASTER_SEATS:                                     # 2 人で共通だったころのセーブ
+        del data["staff"][seat]["fans"]
+    data["fans"] = 420.0
+    back = Game.from_dict(data)
+    assert (back.master_fans("aufguss"), back.master_fans("aufguss2")) == (420.0, 0.0) and back.star_master("aufguss")
+    assert Game.from_dict(dict(data, fans=-1)) is None
+    assert g.fire("aufguss2") and g.fans == a and not g.star_master()   # やめると、その人のファンだけいなくなる
+
+
+def test_the_first_receptionist_has_a_name_and_a_face(monkeypatch):
+    """はじめからいる受付（番号がない）にも、1 人の画面で名前と顔を出す。"""
+    from view import gfx, iso, uikit
+    g = Game(1)
+    assert g.staff["front"] and "nick" not in g.staff["front"]
+    m, press = _staff_menu(g)
+    press(m._staff_buttons(const.STAFF_ROLES.index("front"))["hire"])
+    faces, texts = [], []
+    monkeypatch.setattr(iso, "staff_portrait", lambda x, y, role, who: faces.append((role, who)))
+    monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
+    monkeypatch.setattr(uikit, "button", lambda *a, **k: None)
+    monkeypatch.setattr(uikit, "bar", lambda *a, **k: None)
+    monkeypatch.setattr(gfx, "line", lambda *a: None)
+    m._draw_person()
+    assert faces == [("front", 0)] and text_ja.STAFF_NAMES["front"][0] in texts
+
+
+def test_every_recorded_sound_is_in_the_app():
+    """波形で持つ音は、アプリに入る assets にあって、Pyxel がそのまま読める形（モノラル・16 ビット）。iOS で読めない名前（音声の拡張子）でない。"""
+    import wave
+    import audio
+    for name, path in audio._PCM.items():
+        assert name in audio._SE                                        # 読めないときの、合成の音もある
+        assert path.rsplit(".", 1)[-1] not in ("aac", "ac3", "aiff", "au", "flac", "m4a", "mp3", "wav")
+        with wave.open("sauna_inc/" + path) as w:
+            assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
+            assert 1.0 < w.getnframes() / w.getframerate() < 2.5

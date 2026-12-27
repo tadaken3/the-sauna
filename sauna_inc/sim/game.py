@@ -4,6 +4,7 @@ import random
 
 import const
 from sim import business as biz
+from sim import onemore
 from sim import incidents
 from sim import quotes
 from sim import titles
@@ -44,7 +45,9 @@ class Game:
         self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
-        self.event_wait = 0      # 熱波師イベントをつぎに開けるまでの月数
+        self.show_seen = False  # 「もう一杯！」の遊び方を、もう見たか
+        self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
+        self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
         self.funds = const.START_FUNDS
@@ -81,7 +84,6 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
-        self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.shikishi = []         # もらったサイン色紙（"influencer" / "tv" / 審査員のキー）。受付にならぶ
@@ -99,6 +101,7 @@ class Game:
         self.theme = loc.STAGES[location].get("theme", "standard")   # 内装のテーマ（const.THEMES）。山あいは丸太小屋から
         self.facade = "standard"  # 外観（const.FACADES）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
+        self.fan_first = True  # 得意技の順が「うちわ → タオル → ブロワー」になったあとのセーブか（from_dict で使う）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
@@ -207,12 +210,19 @@ class Game:
         """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
         return {k: v for k, v in const.UNLOCK_RATING.items() if fa.landmark(k) in (None, self.location)}
 
-    def landmark_goal(self):
+    def landmarks(self):
+        """このステージの名物。建てたあとも入る。"""
+        return [k for k in fa.BUILDABLE if fa.landmark(k) == self.location]
+
+    def landmark_goal(self, kind=None):
         """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
 
+        kind を渡すと、その名物のこと（建てたあとは built だけ。名物のタブから、いつでも見るため）。
         条件: rating ★（一度届けば、下がっても済み）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
         """
-        kind = next((k for k in fa.BUILDABLE if fa.landmark(k) == self.location), None)
+        if kind is not None and kind in self.kinds:
+            return kind, [("built", 0, 1, True)]
+        kind = kind or next(iter(self.landmarks()), None)
         if kind is None or kind in self.kinds:
             return None
         rows = []
@@ -775,6 +785,15 @@ class Game:
         a, b = const.MORALE_PERFORMANCE
         return s["level"] * (a + b * s["morale"] / 100)
 
+    def masters_clean(self):
+        """熱波師が、清掃を手伝っているか（アウフグースをする部屋がないあいだ）。"""
+        return bool(self.staff["aufguss"]) and self.loyly_room() is None
+
+    def clean_skill(self):
+        """掃除の実力。ロウリュの部屋がないあいだは、熱波師も同じだけ手伝う。"""
+        helpers = const.MASTER_SEATS if self.masters_clean() else ()
+        return self.skill("clean") + sum(self.skill(seat) for seat in helpers)
+
     def masters(self):
         """いる熱波師と、出番の割合 [(席, スタッフ, 割合)]。1 人なら 1.0、2 人なら出番の分け方どおり。"""
         first, second = (self.staff[seat] for seat in const.MASTER_SEATS)
@@ -805,7 +824,7 @@ class Game:
         return self.candidates.get("aufguss" if role in const.MASTER_SEATS else role) or []
 
     def _leave(self, role):
-        """その席の人がいなくなる。1 人目の熱波師がいなくなったら、2 人目が看板を継ぐ（ファンは残る）。"""
+        """その席の人がいなくなる。ファンもその人といなくなる。1 人目の熱波師がいなくなったら、2 人目が 1 人目になる。"""
         first, second = const.MASTER_SEATS
         self.staff[role] = None
         if role == first and self.staff[second]:
@@ -949,8 +968,38 @@ class Game:
             return 0.0
         return min(const.FANS["max"], self.fans / 100 * const.FANS["per"])
 
-    def star_master(self):
-        return bool(self.staff["aufguss"]) and self.fans >= const.FANS["star"]
+    @property
+    def fans(self):
+        """店のファン（指名客）の人数: 熱波師 1 人ずつについているファンの合計。"""
+        return float(sum(self.master_fans(seat) for seat in const.MASTER_SEATS))
+
+    @fans.setter
+    def fans(self, n):
+        """合計を決める（前のセーブ・試験・撮影用）: ぜんぶ 1 人目につける。"""
+        for seat in const.MASTER_SEATS:
+            if self.staff.get(seat):
+                self.staff[seat]["fans"] = float(n) if seat == const.MASTER_SEATS[0] else 0.0
+
+    def master_fans(self, seat="aufguss"):
+        """その熱波師についているファンの人数。"""
+        s = self.staff.get(seat)
+        return s.get("fans", 0.0) if s else 0.0
+
+    def add_fans(self, n, seat):
+        """その熱波師のファンをふやす（へらす）。節目をこえたら知らせる。"""
+        before = self.master_fans(seat)
+        after = self.staff[seat]["fans"] = max(0.0, min(const.FANS["cap"], before + n))
+        for mark in const.FANS_MILESTONES:
+            if before < mark <= after:
+                self._emit(("fans", const.MASTER_SEATS.index(seat), 0, mark))
+
+    def top_master(self):
+        """ファンのいちばん多い熱波師の席（同じなら 1 人目）。"""
+        return max(const.MASTER_SEATS, key=self.master_fans)
+
+    def star_master(self, seat=None):
+        """看板熱波師か。seat がなければ、店にいるか。"""
+        return self.master_fans(seat or self.top_master()) >= const.FANS["star"]
 
     def _fans_gain(self):
         """熱波師のファンが 1 か月にふえる数。熱波師か、アウフグースをする部屋がなければ None。"""
@@ -961,9 +1010,17 @@ class Game:
         gain = const.FANS["gain"] * self._master_trait("show")
         return gain * self.aufguss_show() * (1 + move)
 
-    def fans_limit(self):
-        """いまのやり方を続けたとき、ファンが落ち着く人数（ふえる数とへる数がつり合うところ）。"""
+    def _master_fans_gain(self, seat):
+        """そのうち、その熱波師につく数。出番の割合で分ける（「華がある」人には多め）。ふえなければ None。"""
         gain = self._fans_gain()
+        if gain is None:
+            return None
+        parts = {st: w * (const.TRAIT["show"] if s.get("trait") == "show" else 1.0) for st, s, w in self.masters()}
+        return gain * parts.get(seat, 0.0) / sum(parts.values())
+
+    def fans_limit(self, seat="aufguss"):
+        """いまのやり方を続けたとき、その熱波師のファンが落ち着く人数（ふえる数とへる数がつり合うところ）。"""
+        gain = self._master_fans_gain(seat)
         return 0 if gain is None else int(min(const.FANS["cap"], gain / const.FANS["decay"]))
 
     def fans_tips(self):
@@ -982,20 +1039,20 @@ class Game:
         return tips
 
     def _update_fans(self):
-        before = self.fans
-        gain = self._fans_gain()
-        if gain is None:
-            self.fans = 0.0
-            return
         f = const.FANS
-        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + gain)
-        limit, edge = self.fans_limit(), 0.9
-        ahead = [m for m in const.FANS_MILESTONES if m > limit]
-        if ahead and self.fans_tips() and before < limit * edge <= self.fans:  # 次の節目に届かないまま頭打ち: 一度だけ知らせる
-            self.events.append(("fans_stuck", 0, 0, limit))
-        for mark in const.FANS_MILESTONES:
-            if before < mark <= self.fans:
-                self.events.append(("fans", 0, 0, mark))
+        for i, seat in enumerate(const.MASTER_SEATS):
+            if not self.staff[seat]:
+                continue
+            before, gain = self.master_fans(seat), self._master_fans_gain(seat)
+            if gain is None:  # アウフグースをする部屋がない
+                if before:
+                    self.staff[seat]["fans"] = 0.0
+                continue
+            self.add_fans(gain - before * f["decay"], seat)
+            limit, edge = self.fans_limit(seat), 0.9
+            ahead = [m for m in const.FANS_MILESTONES if m > limit]
+            if ahead and self.fans_tips() and before < limit * edge <= self.master_fans(seat):  # 次の節目に届かないまま頭打ち: 一度だけ知らせる
+                self._emit(("fans_stuck", i, 0, limit))
 
     def rename_master(self, name):
         s = self.staff["aufguss"]
@@ -1159,11 +1216,12 @@ class Game:
         return const.ROLE_CREW * eco.monthly_wage(hourly, self.hours)
 
     def can_recruit(self, role):
-        """その役職を募集できるか（調理は、食事処が建ってから）。"""
+        """その役職を募集できるか（調理は食事処、熱波師はロウリュサウナかサウナシアターが建ってから）。"""
         if role == const.MASTER_SEATS[1]:  # 2 人目の熱波師は、1 人目がいてから
-            return bool(self.staff["aufguss"])
+            if not self.staff["aufguss"]:
+                return False
         need = const.ROLE_NEEDS.get(role)
-        return need is None or need in self.kinds
+        return need is None or any(kind in self.kinds for kind in need)
 
     def hire(self, role, index=0):
         """応募者（index 番目）を雇う。"""
@@ -1176,8 +1234,6 @@ class Game:
         if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく（あとで変えられる）
             who = cand.get("who")
             self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
-            if role == "aufguss":  # ファンは看板（1 人目）につく。2 人目を雇っても変わらない
-                self.fans = 0.0
         elif cand.get("who") is not None:  # 受付・清掃・調理: 応募のときの名前と顔のまま
             self.staff[role]["nick"] = cand["who"]
         return True
@@ -1254,12 +1310,17 @@ class Game:
             s, gain = self.staff[seat], self.master_exp_gain(seat)
             if not s or not gain or s["level"] >= const.STAFF_MAX_LEVEL:
                 continue
-            s["exp"] = s.get("exp", 0) + gain
-            if s["exp"] >= self.master_exp_need(seat):
-                paid = s["wage"] >= s["ask"]
-                self._level_up(seat)
-                if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
-                    s["wage"] = s["ask"]
+            self._add_exp(seat, gain)
+
+    def _add_exp(self, seat, gain):
+        """熱波師に経験を足す。たまりきったらレベルが上がる。"""
+        s = self.staff[seat]
+        s["exp"] = s.get("exp", 0) + gain
+        if s["exp"] >= self.master_exp_need(seat):
+            paid = s["wage"] >= s["ask"]
+            self._level_up(seat)
+            if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
+                s["wage"] = s["ask"]
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -1996,26 +2057,75 @@ class Game:
 
     # --- イベント -----------------------------------------------------
     def can_hold_event(self):
-        return (self.boost is None and self.event_wait == 0 and self.staff["aufguss"] is not None
-                and self.funds >= const.AUFGUSS_EVENT["cost"])
+        """熱波師と、アウフグースのできる部屋（ロウリュサウナかサウナシアター）が要る。"""
+        return (self.boost is None and self.staff["aufguss"] is not None and self.loyly_room() is not None
+                and self.funds >= self.event_cost())
+
+    def event_fresh(self):
+        """いま熱波師イベントを開いたときの盛り上がり（1.0 = 満額）。"""
+        return const.EVENT_FRESH[min(self.event_wait, len(const.EVENT_FRESH) - 1)]
+
+    def event_cost(self):
+        """いま熱波師イベントを開く費用。盛り上がりが小さい回は安い。"""
+        return round(const.AUFGUSS_EVENT["cost"] * self.event_fresh())
+
+    def event_arrival(self):
+        """いま熱波師イベントを開いたときの、来店の倍率。"""
+        return 1 + (const.AUFGUSS_EVENT["arrival"] - 1) * self.event_fresh()
 
     def hold_event(self):
-        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。"""
+        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。続けて開くと、効き目も費用も小さい。"""
         if not self.can_hold_event():
             return False
         ev = const.AUFGUSS_EVENT
-        self.funds -= ev["cost"]
+        self.funds -= self.event_cost()
+        arrival, fresh = self.event_arrival(), self.event_fresh()
         self.event_wait = ev["cooldown"]
-        self._start_boost("aufguss", ev["arrival"], ev["quality"])
+        self._start_boost("aufguss", arrival, ev["quality"] * fresh, fresh)
         return True
+
+    def start_show(self, practice=None, seat="aufguss"):
+        """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。seat: 担当する熱波師の席。"""
+        seats = {kind: sum(f.capacity for f in self.world.facilities if f.group == kind) for kind in ("water", "rest")}
+        fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
+        seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"
+        return onemore.Show(seed, self.skill(seat), self.skill_mix(), seats, onemore.goals_of(self.cup_best)[-1], fresh, practice is not None, seat)
+
+    def practiced(self, seat):
+        """その席の熱波師は、今月もう練習をしたか（やる気が動くのは、月の 1 回目だけ）。"""
+        return self.staff[seat].get("practiced") == self.month
+
+    def practice_morale(self, show):
+        """練習を終えたときに動く、担当した熱波師のやる気。クリアで上がり、おひらきで下がる。その人の今月の 1 回目でなければ None。"""
+        s = self.staff[show.seat]
+        if not s or self.practiced(show.seat):
+            return None
+        if show.result == "clear":
+            return min(const.PRACTICE_MORALE, 100 - s["morale"])
+        if show.result == "bust":
+            return -min(const.PRACTICE_MORALE, max(0, s["morale"] - const.PRACTICE_FLOOR))
+        return 0
+
+    def finish_show(self, show):
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、1 杯多い目標もえらべるようになる。練習は、熱波師のやる気だけ。"""
+        if show.practice:
+            change = self.practice_morale(show)
+            if change is not None:
+                self.staff[show.seat]["practiced"] = self.month
+                self.staff[show.seat]["morale"] += change
+            return
+        self.add_fans(max(0, show.fans()), show.seat)  # 演じた人のファンになる
+        self.buzz = min(const.BUZZ_MAX, self.buzz + show.buzz())
+        if show.result == "clear":
+            self.cup_best = max(self.cup_best, show.cups)
 
     def _emit(self, event):
         """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
         (self.events if self._in_step else self.action_events).append(event)
 
-    def _start_boost(self, name, arrival, quality=0.0):
+    def _start_boost(self, name, arrival, quality=0.0, fresh=1.0):
         self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
-        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0) * fresh)
         self._emit(("event", 0, 0, name))
 
     @staticmethod
@@ -2051,11 +2161,11 @@ class Game:
         """今年度のまとめ（年間レポート）。発表のときに judgments に残す。"""
         ys = self.year_stats
         rooms = {k: v for k, v in ys["rooms"].items() if k not in ("reception", "locker", "wash")}  # 通り道はのぞく
-        s = self.staff["aufguss"]
+        s = self.staff[self.top_master()]  # いちばん人気の熱波師
         return {
             "guests": ys["guests"], "sales": ys["sales"], "profit": ys["profit"], "totonou": ys["totonou"] * const.GROUP,
             "top_room": max(rooms, key=rooms.get) if rooms else None,
-            "incidents": ys["incidents"], "fans": int(self.fans) if s else 0,
+            "incidents": ys["incidents"], "fans": int(self.master_fans(self.top_master())),
             "master": [s.get("nick", 0), s.get("name", "")] if s else None,
             "title": titles.title(self), "rating": round(self.rating, 1), "rooms": len(self.rooms),
             "max_price": max(ys["max_price"], self.price),
@@ -2241,7 +2351,7 @@ class Game:
                     self._review(cu)
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
-        cleaning = (a + b * self.skill("clean")) * const.HOURS_CLEANING[self.hours]
+        cleaning = (a + b * self.clean_skill()) * const.HOURS_CLEANING[self.hours]
         if self.trait("clean") == "thorough":
             cleaning *= const.TRAIT["thorough"]
         if self.rules["patrol"]:  # 巡回にまわるぶん、掃除が遅くなる
@@ -2511,7 +2621,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "show_seen", "fan_first")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2707,6 +2817,8 @@ class Game:
                         game.aufguss = game.loyly
                     continue
                 value = data[name]
+                if name == "fans":  # 1 人ずつにつくので、スタッフを読んでから（下）
+                    continue
                 if type(value) is not type(default):
                     if not (isinstance(default, float) and type(value) is int):
                         return None
@@ -2723,6 +2835,8 @@ class Game:
         game.goal = goals.migrate(game.goal, data.get("goal_set"))  # この項目がない古いセーブは、前の並び
         if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
             return None
+        if not 0 <= game.cup_best <= onemore.GOAL_MAX:
+            game.cup_best = 0
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
         if not 0 < game.lot_width <= game.stage["width"]:
@@ -2744,14 +2858,16 @@ class Game:
         for picked in game.styles.values():  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
             if isinstance(picked, dict) and picked.get("move") == "show":
                 picked["move"] = "blower"
+            if isinstance(picked, dict) and "fan_first" not in data:  # うちわとタオル回しの順を入れかえた（7-217）。払ったぶんの効き目は、そのまま
+                picked.update({"move": {"fan": "towel", "towel": "fan"}[picked["move"]]} if picked.get("move") in ("fan", "towel") else {})
         try:
             ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
                      for k, v in game.styles.items())
         except AttributeError:
             ok = False
-        if not ok or type(game.fans) not in (int, float) or not 0 <= game.fans <= const.FANS["cap"]:
+        total = data["fans"]  # 合計。1 人ずつの人数は staff の中
+        if not ok or type(total) not in (int, float) or not 0 <= total <= const.FANS["cap"] * len(const.MASTER_SEATS):
             return None
-        game.fans = float(game.fans)
         try:
             log_ok = (type(game.incident_wait) is int and 0 <= game.incident_wait <= 12 and len(game.incident_log) <= 60
                       and all(k in incidents.INCIDENTS and r in ("a", "b", "a_lucky", "b_lucky")
@@ -2819,11 +2935,17 @@ class Game:
         game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2]  # 形がおかしい品は捨てる
         if isinstance(game.staff, dict):  # 熱波師が 1 人だけだったころのセーブには、2 人目の席がない
             game.staff.setdefault("aufguss2", None)
+            seats = [s for s in map(game.staff.get, const.MASTER_SEATS) if isinstance(s, dict)]
+            if total and not any("fans" in s for s in seats):  # ファンが 2 人で共通だったころのセーブ: ぜんぶ 1 人目につける
+                game.fans = min(total, const.FANS["cap"])
+            for s in (s for s in seats if "fans" in s):
+                n = s["fans"]
+                s["fans"] = float(n) if type(n) in (int, float) and 0 <= n <= const.FANS["cap"] else 0.0
         if set(game.staff) != set(const.STAFF_ROLES + const.MASTER_SEATS[1:]) or set(game.sales) != set(SALES_KEYS):
             return None
         if not 0 <= game.share < len(const.MASTER_SHARES):
             return None
-        if game.staff["aufguss2"] and not game.staff["aufguss"]:  # 2 人目だけがいる形はない: 看板にくり上げる
+        if game.staff["aufguss2"] and not game.staff["aufguss"]:  # 2 人目だけがいる形はない: 1 人目にくり上げる
             game._leave("aufguss")
         if not 0 <= game.aufguss < len(const.AUFGUSS_TIMES):
             return None
@@ -2831,6 +2953,8 @@ class Game:
             master = game.staff.get(seat)
             if isinstance(master, dict) and not (type(master.get("exp", 0)) is int and master.get("exp", 0) >= 0):
                 master.pop("exp", None)  # 経験の値がおかしければ、0 から
+            if isinstance(master, dict) and type(master.get("practiced", 0)) is not int:
+                master.pop("practiced")
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
