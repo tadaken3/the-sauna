@@ -498,8 +498,7 @@ class Passport:
     def _gacha(self):
         X = self.X
         self._center(X + LEFT + PAGE_W // 2, PAGE_Y + 8, t.PASS_GACHA_TITLE.format(series=self._series_name()))
-        self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 28, 0)
-        self._center(X + LEFT + PAGE_W // 2, PAGE_Y + PAGE_H - 18, t.PASS_GACHA_OTHERS, "muted", self.small)
+        self._machine(X + LEFT + PAGE_W // 2, PAGE_Y + 36, 0)
         x, y = X + RIGHT + 10, PAGE_Y + 10
         left = rule.balance(self.state, self.log)
         for i, (kind, label) in enumerate((("hats", t.PASS_GACHA_HATS), ("gold", t.PASS_GACHA_GOLD))):

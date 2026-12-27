@@ -966,7 +966,6 @@ PASS_MENU_SOON = "準備中"
 PASS_MENU_NEW = "NEW"
 PASS_MENU_DONE = "コンプリート"
 PASS_MENU_ALL = "全 {n} 枚"
-PASS_GACHA_OTHERS = "ほかの地方は準備中"
 PASS_DEV_OPEN = "開発用 新ガチャ {v}"
 PASS_NEWS_HEAD = "新しいガチャができました！"
 PASS_NEWS_BODY = ("ムシュランで取ったハットで、", "新しいステッカーを集めよう")
