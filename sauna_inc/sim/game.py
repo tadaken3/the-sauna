@@ -2003,7 +2003,9 @@ class Game:
 
     # --- イベント -----------------------------------------------------
     def can_hold_event(self):
-        return self.boost is None and self.staff["aufguss"] is not None and self.funds >= self.event_cost()
+        """熱波師と、アウフグースのできる部屋（ロウリュサウナかサウナシアター）が要る。"""
+        return (self.boost is None and self.staff["aufguss"] is not None and self.loyly_room() is not None
+                and self.funds >= self.event_cost())
 
     def event_fresh(self):
         """いま熱波師イベントを開いたときの盛り上がり（1.0 = 満額）。"""

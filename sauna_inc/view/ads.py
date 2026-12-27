@@ -52,6 +52,8 @@ class AdsMenu:
                 why = t.MSG_EVENT_BUSY.format(what=t.EVENT_BUSY[g.boost["name"]], n=math.ceil(g.boost["ticks"] / week))
             elif g.staff["aufguss"] is None:
                 why = t.MSG_EVENT_NO_STAFF
+            elif g.loyly_room() is None:
+                why = t.MSG_EVENT_NO_ROOM
             effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)
             return t.ADS_NAMES["event"], effect, g.event_cost(), why
         cost = g.ad_cost(key)
