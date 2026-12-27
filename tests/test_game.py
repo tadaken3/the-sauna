@@ -4904,3 +4904,27 @@ def test_title_buttons_stay_inside_the_frame():
                 assert x >= 5 and y >= 5 and x + bw <= w - 5 and y + bh <= const.SCREEN_H // const.UI_SCALE - 4
                 for x2, y2, w2, h2 in rects[i + 1:]:
                     assert x + bw <= x2 or x2 + w2 <= x or y + bh <= y2 or y2 + h2 <= y
+
+
+def test_practice_button_does_not_cover_the_texts_of_its_row():
+    """宣伝の「練習」ボタンは、効き目の文にも、右の費用・「もう一度で決定」にもかからない。"""
+    import pyxel
+    import text_ja
+    from view import ads
+    from view.gfx import UIFont
+    from view.layout import Layout
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    menu = ads.AdsMenu(g, Layout(256), font, lambda *a: None)
+    x, y, w, h = menu._row(0)
+    bx, by, bw, bh = menu._practice_button()
+    for wait in range(const.AUFGUSS_EVENT["cooldown"] + 1):
+        g.event_wait = wait
+        _, effect, cost, why = menu._info("event")
+        assert why is None and x + ads.NAME_W + font.text_width(effect) + 2 <= bx
+        for right in (text_ja.ADS_AGAIN, text_ja.yen(cost)):
+            assert bx + bw + 2 <= x + w - 4 - font.text_width(right)
+    for boost in text_ja.EVENT_BUSY.values():                                        # ほかの出来事のあいだの文
+        assert x + ads.NAME_W + font.text_width(text_ja.MSG_EVENT_BUSY.format(what=boost, n=4)) + 2 <= bx
