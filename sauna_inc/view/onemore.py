@@ -413,4 +413,4 @@ class OneMore:
                 self._text(self.w // 2, 136, tip, "text", True)
             if s.practice:  # 練習: もう一回か、熱波師の画面にもどるか
                 uikit.button(b["close"], t.BTN_BACK, font, "normal")
-            uikit.button(b["more"], t.ONEMORE_AGAIN if s.practice else t.ONEMORE_NEXT, font, "primary")
+            uikit.button(b["more"], *((t.ONEMORE_AGAIN, font, "practice") if s.practice else (t.ONEMORE_NEXT, font, "primary")))

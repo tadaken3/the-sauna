@@ -5819,3 +5819,33 @@ def test_fan_comes_before_the_towel_and_old_saves_keep_what_they_paid_for():
         back = Game.from_dict(data)
         assert back.style(rid)["move"] == new
         assert Game.from_dict(json.loads(json.dumps(back.to_dict()))).style(rid)["move"] == new   # 2 回目は、入れかえない
+
+
+def test_one_more_misses_hurt_more_as_it_gets_hotter():
+    """「もう一杯！」は、目標に近い一杯ほど、ずれが響く。ぴったりなら、熱くても急に出る人はいない。"""
+    from sim import onemore
+
+    def last(grade):  # 途中はぜんぶぴったりで、目標の一杯だけ grade のときの、クリアの割合
+        n = won = 0
+        for seed in range(600):
+            show = onemore.Show(seed, 3)
+            show.pour()
+            while not show.result and show.cups < show.goal - 1:
+                show.pour("perfect")
+            if not show.result:
+                show.pour(grade)
+                n, won = n + 1, won + (show.result == "clear")
+        return won / n
+    assert last("perfect") > 0.8 and 0.65 < last("good") < last("perfect") and 0.1 < last("miss") < 0.4
+
+    def burnt(cups):  # cups 杯のあとで外したとき、ふつうより余分に熱くなった、お客さん 1 人あたりの杯数
+        total = 0
+        for seed in range(300):
+            show = onemore.Show(seed, 3)
+            show.cups = cups
+            for g in show.guests:
+                g["left"] = 9
+            show.pour("miss")
+            total += sum(8 - g["left"] for g in show.guests)
+        return total / 300 / onemore.GUESTS
+    assert burnt(1) < burnt(2) < burnt(3)

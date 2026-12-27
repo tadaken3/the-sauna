@@ -17,9 +17,12 @@ CLEAR, BUST = 2.0, 0.3               # 歓声の倍率: 目標まで行った / 
 BUZZ_PER_CHEER = 1 / 250             # 歓声 1 で増える SNS の話題（ファンは 1 人）
 # 水をかけるタイミング（針を止めた所）: 急に熱くなる確率に足す数と、その一杯の歓声の上乗せ
 GRADES = {"perfect": (-1.0, 0.3), "good": (0.0, 0.0), "miss": (0.2, 0.0)}
-ZONE = (0.42, 0.2)       # 「good」の的の幅（はじめ → 目標の一杯）。まん中の PERFECT ぶんが「perfect」
+# 熱くなるほど、ずれが響く: 目標の一杯で、急に熱くなる確率に足す数（はじめは 0）と、外したときに 3 杯ぶん熱くなる確率
+HEAT = {"perfect": 0.0, "good": 0.15, "miss": 0.6}
+SCORCH = 0.5
+ZONE = (0.42, 0.18)      # 「good」の的の幅（はじめ → 目標の一杯）。まん中の PERFECT ぶんが「perfect」
 PERFECT = 0.35
-SWEEP = (80, 40)         # 針が行って帰るフレーム数（はじめ → 目標の一杯）
+SWEEP = (80, 36)         # 針が行って帰るフレーム数（はじめ → 目標の一杯）
 KINDS = ("sauner", "bather", "worker", "sauner", "family")
 
 
@@ -53,9 +56,12 @@ class Show:
     def count(self, face):
         return sum(self.face(i) == face for i in range(len(self.guests)))
 
+    def heat(self):
+        """次の一杯の熱さ 0～1（1 が目標の一杯）。熱いほど的が狭く、針が速く、ずれが響く。"""
+        return min(1.0, self.cups / max(1, self.goal - 1))
+
     def _ease(self, pair):
-        k = min(1.0, self.cups / max(1, self.goal - 1))
-        return pair[0] + (pair[1] - pair[0]) * k
+        return pair[0] + (pair[1] - pair[0]) * self.heat()
 
     def zone(self):
         """次の一杯の、的の幅（0～1）。目標に近いほど狭い。"""
@@ -74,8 +80,10 @@ class Show:
         """もう一杯。このとき出ていった人の番号を返す。"""
         if self.result:
             return []
+        heat = self.heat()
         self.cups += 1
         slip, extra = GRADES[grade]
+        slip += HEAT[grade] * heat
         n = min(self.cups, len(CHEERS) - 1)
         before, self.bonus = self.bonus, self.bonus + (CHEERS[n] - CHEERS[n - 1]) * extra
         gone = []
@@ -83,7 +91,8 @@ class Show:
             if g["left"] <= 0:
                 continue
             hot = g["left"] > 1 and self.rng.random() < SURPRISE - SURPRISE_LV * self.level + slip
-            g["left"] -= 2 if hot else 1
+            scorch = hot and grade == "miss" and self.rng.random() < SCORCH * heat
+            g["left"] -= 1 + hot + scorch
             if g["left"] <= 0:
                 gone.append(i)
         if self.count("out") >= self.lives:

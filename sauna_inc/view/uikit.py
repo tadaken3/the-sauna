@@ -48,6 +48,7 @@ STYLES = {
     "normal": ("ui2", "ui3", "ui1", "text"),
     "primary": ("accent0", "accent1", "line", "text"),
     "armed": ("accent0", "gold", "line", "gold"),
+    "practice": ("plant0", "plant1", "line", "text"),   # 熱波師の練習（「もう一杯！」の赤とまぎれない緑）
     "disabled": ("ui1", "ui1", "ui4", "muted"),
     "tab": ("ui1", "ui2", "ui4", "text"),
     "tab_on": ("ui3", "text", "ui2", "ui0"),
