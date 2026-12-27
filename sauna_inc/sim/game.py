@@ -102,6 +102,7 @@ class Game:
         self.theme = loc.STAGES[location].get("theme", "standard")   # 内装のテーマ（const.THEMES）。山あいは丸太小屋から
         self.facade = "standard"  # 外観（const.FACADES）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
+        self.fan_first = True  # 得意技の順が「うちわ → タオル → ブロワー」になったあとのセーブか（from_dict で使う）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
@@ -2589,7 +2590,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "show_seen")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "show_seen", "fan_first")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2824,6 +2825,8 @@ class Game:
         for picked in game.styles.values():  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
             if isinstance(picked, dict) and picked.get("move") == "show":
                 picked["move"] = "blower"
+            if isinstance(picked, dict) and "fan_first" not in data:  # うちわとタオル回しの順を入れかえた（7-217）。払ったぶんの効き目は、そのまま
+                picked.update({"move": {"fan": "towel", "towel": "fan"}[picked["move"]]} if picked.get("move") in ("fan", "towel") else {})
         try:
             ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
                      for k, v in game.styles.items())

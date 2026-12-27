@@ -252,9 +252,9 @@ STYLES = {
               "light": dict(cost=0, level=1, like=("skill0", "family"), gain=3),
               "heavy": dict(cost=100_000, level=1, quality=0.06, like=("skill2",), gain=4,
                             dislike=("skill0",), pain=4)},
-    "move": {"towel": dict(cost=0, fun=0.2),
+    "move": {"fan": dict(cost=0, fun=0.2),        # やさしい順: うちわ → タオル → ブロワー
              "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
-             "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
+             "towel": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
              "blower": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
                             dislike=("skill0",), pain=3, character=2)},  # ブロワーの強い熱風（前の「演舞ショー」の席）
     # 水風呂
