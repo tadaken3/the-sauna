@@ -34,7 +34,7 @@ SERIES = {  # 弾 → 地方・その地方の何番めの弾か・{ステッカ
     "kinki": {"region": "kinki", "vol": 1, "opens": "2027-01-01", "stickers": {
               "takeyu": "kyoto", "yanen": "osaka", "genki": "nara", "sannomaru": "wakayama",
               "doka": "shiga", "taisho": "hyogo", "aeru": "mie", "spatt": None}},
-    "kyushu": {"region": "kyushu", "vol": 1, "weeks": 2, "stickers": {
+    "kyushu": {"region": "kyushu", "vol": 1, "weeks": 6, "stickers": {
                "yokabee": "fukuoka", "rakugan": "saga", "sansan": "nagasaki", "asobokka": "kumamoto",
                "beppuppu": "oita", "haniwa": "miyazaki", "nishidon": "kagoshima", "shisa": "okinawa", "yururix": None}},
 }
