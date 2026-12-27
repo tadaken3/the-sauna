@@ -1116,7 +1116,7 @@ class Manage:
         s = self.game.staff[role]
         if role in c.MASTER_SEATS:
             return t.master_name(s)
-        return t.staff_name(role, s.get("nick")) or t.ROLES[role]
+        return t.staff_name(role, s.get("nick", 0))  # はじめからいる受付と、名前がなかったころの人は 0 番の人
 
     def _morale_bar(self, x, y, w, m):
         uikit.bar((x, y, w, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
@@ -1205,11 +1205,11 @@ class Manage:
         """スタッフ 1 人の画面: 顔と特徴、やる気、時給、研修と解雇。"""
         g, ox, role = self.game, self.lay.ox, self.person
         b, s = self._person_buttons(), g.staff[role]
-        who = s.get("nick")
+        who = s.get("nick", 0)
         at = (ox + 10) * c.UI_SCALE, (TOP + 3) * c.UI_SCALE
         if role in c.MASTER_SEATS:
-            isov.master_portrait(*at, who or 0)
-        elif who is not None:
+            isov.master_portrait(*at, who)
+        else:
             isov.staff_portrait(*at, role, who)
         name = self._staff_name(role)
         self._text(ox + 46, TOP + 3, name, c.YELLOW)
