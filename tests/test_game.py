@@ -5339,10 +5339,9 @@ def test_one_more_rules():
     assert [onemore.goal_of(n) for n in (0, 4, 5, 7)] == [4, 5, 6, 7]
 
 
-def test_one_more_is_only_in_the_dev_build(monkeypatch):
-    """開発用のビルドだけ、熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
+def test_one_more_follows_the_event(monkeypatch):
+    """熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
     import audio
-    import device
     from sim import onemore
     from view import main_view, onemore as screen
     from view.gfx import UIFont
@@ -5350,8 +5349,7 @@ def test_one_more_is_only_in_the_dev_build(monkeypatch):
     font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
     monkeypatch.setattr(audio, "play", lambda name: None)
     ends = []
-    for dev in (False, True):
-        monkeypatch.setattr(device, "is_dev", lambda dev=dev: dev)
+    for shown in (False, True):
         g = Game(3, "city")
         g.goal, g.funds = len(goals.GOALS), 10 ** 9
         g.unlocked = list(const.UNLOCK_RATING)
@@ -5361,12 +5359,14 @@ def test_one_more_is_only_in_the_dev_build(monkeypatch):
         g.staff["aufguss"] = {"level": 2, "wage": 1200, "morale": 80, "trait": "", "nick": 1}
         v = main_view.MainView(g, 512, font, small)
         v.overlay = None
+        if not shown:
+            v.ads.on_event = None                                      # くらべるための、ミニゲームなしの店
         v.ads.open()
         x, y, w, h = v.ads._row(0)
         for _ in range(2):
             v.tap((x + w / 2) * 2, (y + h / 2) * 2)
-        assert g.boost["name"] == "aufguss" and (v.show is not None) == dev
-        if dev:
+        assert g.boost["name"] == "aufguss" and (v.show is not None) == shown
+        if shown:
             assert v.menu_open() and v.speed == 0 and not v.ads.is_open and not v.can_pan(200, 100)
             at = lambda key: tuple(k * 2 + 6 for k in v.show._buttons()[key][:2])
             v.tap(*at("close"))
@@ -5588,3 +5588,32 @@ def test_master_helps_cleaning_until_a_loyly_room_is_built():
     assert again.masters_clean() and again.staff["aufguss"] == g.staff["aufguss"]            # いまあるセーブも、そのまま
     assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert not g.masters_clean() and g.clean_skill() == 0
+
+
+def test_guide_to_a_loyly_room_for_an_idle_master(monkeypatch):
+    """熱波師がいてロウリュの部屋がない店: 下の帯の案内から、サウナ室の改修か、建てる一覧のロウリュサウナへ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    assert font.text_width(text_ja.BAR_MASTER_ROOM) <= Layout(256).msg_area[2]
+    for stage in loc.ORDER:
+        g = Game(3, stage)
+        g.goal, g.funds = len(goals.GOALS), 10 ** 9
+        g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+        v = MainView(g, 512, font, small)
+        v.overlay, v.bar_master = None, True
+        x, y, w, h = v.lay.msg_area
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+        sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+        assert v.panel.is_open and v.panel.room_id == sauna["id"] and v.panel.pointed == ("convert", "sauna")
+        assert ("convert", "sauna") in v.panel._cards()
+        assert g.convert(sauna["id"]) and not g.masters_clean()            # 改修すれば、熱波師の仕事ができる
+        g.demolish(g.loyly_room()["id"])
+        v._open_master_room()
+        assert v.panel.pointed == ("build", "loyly") and v.panel.pointed in v.panel._cards()
+

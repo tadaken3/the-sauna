@@ -134,6 +134,9 @@ LANDMARK_ROWS = {"built": "建っている", "work": "工事中", "chapter": "�
 LANDMARK_NOW = {"chapter": "まだ", "first": "まだ", "rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
+BAR_MASTER_ROOM = "熱波師にロウリュを！"  # 熱波師はいるのに、アウフグースをする部屋がない（タップで、改修か建てる一覧へ）
+MSG_MASTER_ROOM = "ロウリュサウナができると、熱波師が熱波を送れる"
+MSG_MASTER_CLEANS = "ロウリュサウナができるまで、清掃を手伝う"
 BAR_LANDMARK = "次は名物『{name}』"
 BAR_LANDMARK_NAMES = {"smoke": "大サウナ小屋"}  # 下の帯に入りきらない名前の、短い呼び方
 BAR_LANDMARK_READY = "『{name}』を建てよう"
@@ -803,7 +806,7 @@ ADS_EFFECTS = {
     "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
     "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
-# 「もう一杯！」（熱波師イベントの試作。7-212）
+# 「もう一杯！」（熱波師イベントのミニゲーム。7-212）
 VERSION = "v{version} ({build})"  # タイトルのすみ。お問い合わせのときに伝えてもらう
 ONEMORE_GOAL = "目標 {n}杯"
 ONEMORE_CHEERS = "歓声 {n}"

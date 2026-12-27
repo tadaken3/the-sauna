@@ -2243,7 +2243,7 @@ class Game:
         return True
 
     def start_show(self, practice=None):
-        """熱波師イベントの「もう一杯！」（試作）。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。"""
+        """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。"""
         seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
         fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
         seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"

@@ -188,6 +188,7 @@ class MainView:
         self.panel.on_landmark = self.open_landmark
         self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
         self.bar_chapter = False       # 下の帯に、いま第 2 章の知らせが出ているか
+        self.bar_master = False        # 下の帯に、いま「熱波師にロウリュを」が出ているか
         self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
@@ -197,7 +198,7 @@ class MainView:
         self.ads.on_event = self._start_show
         self.ads.can_practice, self.ads.on_practice = self._can_show, self._start_practice
         audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
-        self.show = None              # 「もう一杯！」の画面（試作）
+        self.show = None              # 「もう一杯！」の画面
         if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ
             self.overlay, self.overlay_data = "chapter", "offer"
         elif game.can_pledge():  # 宣言をえらぶ前に閉じた店を開いた: もう一度きく
@@ -222,7 +223,7 @@ class MainView:
         raw = hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
-        if self.show:  # 「もう一杯！」（試作）
+        if self.show:  # 「もう一杯！」
             self.show.tap(px, py)
             if self.show.over:
                 self.game.finish_show(self.show.show)
@@ -391,6 +392,8 @@ class MainView:
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
             if self.bar_chapter:  # 第 2 章のこと: 始める画面か、いまの進みぐあい
                 self._open_chapter()
+            elif self.bar_master:
+                self._open_master_room()
             else:
                 self.goal_guide()
         elif g_wings and not self.panel.is_open and statuev.touched(self.isos[0], hx, hy):  # 中庭: 銅像
@@ -435,9 +438,8 @@ class MainView:
         return (1, 0) if len(self.isos) > 1 else (self.floor,)
 
     def _can_show(self):
-        """「もう一杯！」ができるか（試作。開発用のビルドだけ）。熱波師と、ロウリュのできるサウナが要る。"""
-        import device
-        return (device.is_dev() and self.tutorial is None and self.game.loyly_room() is not None
+        """「もう一杯！」ができるか。熱波師と、ロウリュのできるサウナが要る。"""
+        return (self.tutorial is None and self.game.loyly_room() is not None
                 and self.game.staff["aufguss"] is not None)
 
     def _start_practice(self):
@@ -446,7 +448,7 @@ class MainView:
         self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(random.random()))
 
     def _start_show(self):
-        """熱波師イベントのあとに「もう一杯！」を始める（試作。開発用のビルドだけ）。"""
+        """熱波師イベントのあとに「もう一杯！」を始める。"""
         if not self._can_show():
             return False
         self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show())
@@ -569,6 +571,21 @@ class MainView:
         self.open_build()
         if "star" in self.panel.genres():
             self.panel.set_genre("star")
+
+    def _open_master_room(self):
+        """熱波師はいるのに、アウフグースをする部屋がない: サウナ室があれば改修のカード、なければ建てる一覧のロウリュサウナへ。"""
+        g = self.game
+        self._close_panels()
+        room = next((r for r in g.rooms if g.convert_cost(r["id"]) is not None), None)
+        if room:
+            self.floor = room["floor"]
+            self.panel.open_room(room["id"])
+            self.selected = room["id"]
+            self.panel.point(("convert", room["kind"]))
+        else:
+            self.open_build()
+            self.panel.point(("build", "loyly"))
+        self.flash(t.MSG_MASTER_ROOM, 240)
 
     def goal_guide(self):
         """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
@@ -1858,6 +1875,10 @@ class MainView:
             if left:
                 name = t.BAR_LANDMARK_NAMES.get(left[0], t.FACILITIES[left[0]][0])
                 shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))
+        master = (t.BAR_MASTER_ROOM, c.YELLOW)
+        if g.masters_clean() and g.landing() >= 0:  # 月末に足りない見こみのときは、投資をすすめない
+            shown.append(master)
+        self.bar_master = False
         self.bar_chapter = False
         if self.panel.is_open:
             text = self.panel.description()
@@ -1866,7 +1887,7 @@ class MainView:
             text, col = t.BAR_PREOPEN, c.YELLOW
         else:
             item = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
-            self.bar_chapter = item is chapter
+            self.bar_chapter, self.bar_master = item is chapter, item is master
             text, col = item
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
 

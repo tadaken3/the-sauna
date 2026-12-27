@@ -23,7 +23,7 @@ class AdsMenu:
         self.armed = None
         self.can_practice = lambda: False   # 「もう一杯！」の練習ができるか / 始める（main_view が入れる）
         self.on_practice = None
-        self.on_event = None  # 熱波師イベントを開いたあと（試作の「もう一杯！」。main_view が入れる）
+        self.on_event = None  # 熱波師イベントを開いたあと（「もう一杯！」。main_view が入れる）
 
     def open(self):
         self.is_open, self.armed = True, None
