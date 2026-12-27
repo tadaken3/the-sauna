@@ -72,8 +72,8 @@ def apply(game, effects):
     game.manners = max(0.0, min(100.0, game.manners + effects.get("manners", 0)))
     game.dirt = max(0.0, min(100.0, game.dirt + effects.get("dirt", 0)))
     game.regulars = max(0.0, min(c.REGULARS_MAX, game.regulars + effects.get("regulars", 0.0)))
-    if game.staff["aufguss"]:
-        game.fans = max(0.0, min(c.FANS["cap"], game.fans + effects.get("fans", 0)))
+    if game.staff["aufguss"] and effects.get("fans"):
+        game.add_fans(effects["fans"], game.top_master())  # いちばん人気の熱波師に
     if "boost" in effects:
         name, arrival = effects["boost"]
         game.boost = None  # できごとの来店の変化は、開催中のものより優先する

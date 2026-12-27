@@ -757,22 +757,23 @@ FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
 FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
 MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
 MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を覚えた"
-MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
-CARD_MASTER_STAR = "名物 {name}"
+MSG_FANS_STUCK = "{name}のファンは{n}人で頭打ち。{tips}で伸びる"
+CARD_MASTER_STAR = "看板 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
 MASTER_HINT = "盛り上がるアウフグースでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
 CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
-MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2）"
+MSG_FANS_STAR = "{name} が看板熱波師に！指名客が来る（個性+2）"
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
 CARD_STYLE_WAITING = "熱波師Lv{n}から効く"
-MSG_FIRE_MASTER_NEXT = "解雇すると {name} が看板を継ぐ（ファンは残る）"
 MASTER_SEATS = ("1人目", "2人目")
 MASTERS_NOTE = "1日2回までの人は、やる気が回復"
-MASTERS_STAR = "名物熱波師！ ファン{n}人"
+MASTERS_STAR = "看板熱波師！ ファン{n}人"
+MASTERS_FANS = "人気"
+MASTERS_STAR_NOTE = "人気がたまると、看板熱波師に"
 MASTERS_REST = "休み中"
 MASTERS_SHARE = "出番"
 MASTERS_SOLO = "2人目をやとうと、出番を分けられて疲れない"
@@ -833,10 +834,10 @@ ONEMORE_GOALS_TITLE = "何杯に挑戦する？"
 ONEMORE_GOALS = {4: "やさしい", 5: "ふつう", 6: "むずかしい", 7: "激アツ"}
 ONEMORE_CUPS = "{n}杯"
 ONEMORE_JOY = "よろこび"            # 札のハート（ファンの人数は、部屋の 12 人とくらべて多すぎるので出さない）
-ONEMORE_STAR = "名物熱波師まで"     # 終わったあとの、ファンのゲージ
-ONEMORE_STAR_FULL = "名物熱波師！"
-ONEMORE_STAR_MORE = {"clear": "名物熱波師に、大歓声！", "close": "名物熱波師のファンがふえた", "bust": "名物熱波師のファンが少しふえた",
-                     "same": "名物熱波師のファンは、そのまま"}
+ONEMORE_STAR = "看板熱波師まで"     # 終わったあとの、ファンのゲージ
+ONEMORE_STAR_FULL = "看板熱波師！"
+ONEMORE_STAR_MORE = {"clear": "看板熱波師に、大歓声！", "close": "看板熱波師のファンがふえた", "bust": "看板熱波師のファンが少しふえた",
+                     "same": "看板熱波師のファンは、そのまま"}
 ONEMORE_LOCKED = "{n}杯クリアで", "えらべる"
 ONEMORE_GOALS_NOTE = {False: "少ないほど安全。多いほどむずかしいが、大よろこび", True: "やる気の上がり方は、何杯でも同じ"}
 ONEMORE_LIVES = "{lives}人出ていくと、おひらき"
@@ -897,7 +898,7 @@ ACHIEVEMENTS = {
     "three_hats": ("三つのハット", "ムシュランでハット3個"),
     "selected": ("今行くべき11施設", "ムシュランの11施設に選ばれる"),
     "top100": ("全国100位", "ムシュランで全国100位以内"),
-    "master": ("名物熱波師", "熱波師のファンが300人"),
+    "master": ("看板熱波師", "熱波師のファンが300人"),
     "yumeguri": ("湯めぐり", "お風呂を3種類そろえる"),
     "incidents10": ("百戦錬磨", "珍客・ハプニングに10回対応"),
     "gambler": ("勝負師", "思いきった対応が当たる"),
@@ -1133,7 +1134,7 @@ TITLES = {
     "hard_legend": ("逆境の伝説", "ハードで、ムシュランの11施設に選ばれた"),
     "legend": ("今行くべき伝説の一軒", "ムシュランの11施設に選ばれた"),
     "survivor": ("なぜか潰れない店", "高利の借金を抱えて2年目"),
-    "heat_hall": ("熱波の殿堂", "名物熱波師がいる"),
+    "heat_hall": ("熱波の殿堂", "看板熱波師がいる"),
     "cold_demon": ("水風呂の鬼", "シングルか、深い井戸水の水風呂"),
     "silent": ("黙浴の聖地", "黙浴ルール・無音・マナー70以上"),
     "lone_cabin": ("孤高の薪小屋", "6部屋以下で薪ストーブ"),

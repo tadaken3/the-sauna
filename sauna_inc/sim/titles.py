@@ -26,7 +26,7 @@ RULES = (
     ("legend", lambda g: any(r.get("selected") for r in g.judgments)),                       # 今行くべき 11 施設
     ("long_noren", lambda g: g.finale == "old"),                                            # 第 2 章を守り抜いた
     ("survivor", lambda g: g.shark > 0 and g.year >= 2),                                    # 高利の借金を抱えて 2 年目
-    ("heat_hall", lambda g: g.star_master()),                                               # 名物熱波師
+    ("heat_hall", lambda g: g.star_master()),                                               # 看板熱波師
     ("cold_demon", lambda g: "single" in g.kinds or {("depth", "deep"), ("source", "well")} <= _picked(g)),
     ("silent", lambda g: g.rules["silent"] and ("sound", "silent") in _picked(g) and g.manners >= 70),
     ("lone_cabin", lambda g: len(g.rooms) <= 6 and any(r["stove"] == "wood" for r in g.rooms)),

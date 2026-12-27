@@ -356,8 +356,8 @@ class OneMore:
                         pyxel.rect(x + i * 18 + k * 2, y + j * 2, 2, 2, C["text" if (j, k) == (1, 1) else "pink"])
 
     def _draw_star(self, x, y, up):
-        """ファンのゲージ: 「名物熱波師」になる人数まで 10 マス。空きは枠だけで、今回ふえたぶんは緑（up: 0～1）。もうなっていれば、言葉で。"""
-        s, star, before = self.show, c.FANS["star"], self.game.fans
+        """ファンのゲージ: 「看板熱波師」になる人数まで 10 マス。空きは枠だけで、今回ふえたぶんは緑（up: 0～1）。もうなっていれば、言葉で。"""
+        s, star, before = self.show, c.FANS["star"], self.game.master_fans(self.show.seat)
         now = min(c.FANS["cap"], before + s.fans() * up)
         joy = onemore.hearts(s.goal) if s.result == "clear" else 0
         if before >= star:

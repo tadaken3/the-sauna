@@ -78,7 +78,7 @@ def button(rect, label, font, style="normal", sub=None, icon_name=None):
 
 
 def star_gauge(x, y, before, now):
-    """「名物熱波師」になる人数までの 10 マス（x, y は実際の画面の座標。幅 128）。空きは枠だけ、before から now までにふえたぶんは緑。"""
+    """「看板熱波師」になる人数までの 10 マス（x, y は実際の画面の座標。幅 128）。空きは枠だけ、before から now までにふえたぶんは緑。"""
     for i in range(10):
         pyxel.rectb(x + i * 13, y, 11, 12, C["muted"])
         for fans, col in ((now, "lime"), (before, "gold")):

@@ -880,7 +880,7 @@ def test_old_show_move_becomes_blower():
 
 
 def test_second_master_shares_the_shows():
-    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。1 人目がいなくなると 2 人目が看板を継ぐ。"""
+    """熱波師は 2 人まで。出番の分け方で、腕・経験が分かれる。2 人なら疲れない。ファンは 1 人ずつにつき、やめると、その人のファンもいなくなる。"""
     g = rich()
     fac = g.world.by_id[add(g, "loyly")]
     g.candidates["aufguss"] = [{"level": 1, "ask": 1000, "trait": "learner", "who": 3}]
@@ -921,8 +921,11 @@ def test_second_master_shares_the_shows():
     assert Game.from_dict(dict(data, share=7)) is None
     assert g.train("aufguss2") and g.staff["aufguss2"]["level"] == 3
     assert all(c["who"] not in (0, 3) for _ in range(20) for c in g._applicants("aufguss", (1, 1, 1), 2))  # 店にいる人は応募してこない
-    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が看板を継いで、ファンは残る
+    second = g.master_fans("aufguss2")
+    assert 0 < second < g.fans
+    assert g.fire("aufguss")                                            # 1 人目を解雇: 2 人目が 1 人目に。ファンは、自分のぶんだけ
     assert g.staff["aufguss"]["nick"] == 3 and g.staff["aufguss2"] is None
+    assert g.fans == second
     g._update_fans()
     assert g.fans > 0 and eco.monthly_costs(g)["wages"] < before
 
@@ -2606,7 +2609,7 @@ def test_master_fans_grow_and_bring_guests():
         g._update_fans()
     assert g.fans > const.FANS["star"] and g.star_master()
     assert g.fans_bonus() > 0 and g.arrival_rate() > base
-    assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.events)
+    assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.action_events)
     g.rename_master("ゆげ太郎")
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.fans == g.fans and back.staff["aufguss"]["name"] == "ゆげ太郎"
@@ -3515,9 +3518,9 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
     assert 0 < low < const.FANS["star"]                                     # Lv1・タオルのままでは名物に届かない
     g.fans, seen = 0.0, 0
     for _ in range(60):
-        g.events.clear()
+        g.action_events.clear()
         g._update_fans()
-        seen += sum(e[0] == "fans_stuck" for e in g.events)
+        seen += sum(e[0] == "fans_stuck" for e in g.action_events)
     assert seen == 1 and abs(g.fans - low) <= 1                            # 落ち着く人数は、見こみどおり
     g.staff["aufguss"]["level"] = 3
     assert g.fans_tips() == ["move"] and g.fans_limit() > const.FANS["star"]
@@ -5957,10 +5960,10 @@ def test_the_masters_screen_shows_how_popular_they_are(monkeypatch):
     monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
     monkeypatch.setattr(uikit, "star_gauge", lambda *a: gauges.append(a[2:]))
     g.fans = 120.0
-    m._draw_fans()
-    assert gauges == [(120.0, 120.0)] and text_ja.ONEMORE_STAR in texts
+    m._draw_fans("aufguss", 0, 0)
+    assert gauges == [(120.0, 120.0)] and text_ja.MASTERS_FANS in texts
     g.fans = 420.0
-    m._draw_fans()
+    m._draw_fans("aufguss", 0, 0)
     assert len(gauges) == 1 and text_ja.MASTERS_STAR.format(n=420) in texts
 
 
@@ -6009,3 +6012,31 @@ def test_staff_list_opens_one_person_to_change_things():
     assert g.staff["aufguss2"] is None and g.staff["aufguss"] and m.masters
     press(k["back"])
     assert not m.masters and m.is_open
+
+
+def test_fans_belong_to_each_master():
+    """ファンは 1 人ずつ: 出番の割合でふえ、イベントのぶんは演じた人に。合計のふえ方は、共通だったころと同じ。古いセーブは 1 人目に。"""
+    g, _ = _with_loyly(level=3)
+    g.staff["aufguss2"] = g._new_staff(3, 1000)
+    g.share, g.fans = 0, 0.0                                            # 出番は 2:1
+    total = g._fans_gain()
+    g._update_fans()
+    a, b = (g.master_fans(seat) for seat in const.MASTER_SEATS)
+    assert a == pytest.approx(b * 2) and a + b == pytest.approx(total) and g.fans == pytest.approx(total)
+    show = g.start_show(seat="aufguss2")
+    show.fans = lambda: 295
+    g.action_events.clear()
+    g.finish_show(show)
+    assert g.master_fans("aufguss") == a and g.master_fans("aufguss2") == pytest.approx(b + 295)
+    assert g.star_master() and g.star_master("aufguss2") and not g.star_master("aufguss") and g.top_master() == "aufguss2"
+    assert ("fans", 1, 0, const.FANS["star"]) in g.action_events          # だれが看板になったか、席で分かる
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(json.loads(json.dumps(data)))
+    assert [back.master_fans(st) for st in const.MASTER_SEATS] == [g.master_fans(st) for st in const.MASTER_SEATS]
+    for seat in const.MASTER_SEATS:                                     # 2 人で共通だったころのセーブ
+        del data["staff"][seat]["fans"]
+    data["fans"] = 420.0
+    back = Game.from_dict(data)
+    assert (back.master_fans("aufguss"), back.master_fans("aufguss2")) == (420.0, 0.0) and back.star_master("aufguss")
+    assert Game.from_dict(dict(data, fans=-1)) is None
+    assert g.fire("aufguss2") and g.fans == a and not g.star_master()   # やめると、その人のファンだけいなくなる
