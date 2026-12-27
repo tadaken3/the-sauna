@@ -1,4 +1,4 @@
-"""効果音と BGM。コードで定義する。音声ファイルは、水をかける音だけ（_PCM。読めなければ、コードの音で鳴らす）。
+"""効果音と BGM。コードで定義する。音声ファイルは、水をかける音と拍手だけ（_PCM。読めなければ、コードの音で鳴らす）。
 
 チャンネル: 0・1 = BGM / 2 = 操作音 / 3 = できごとの音
 """
@@ -22,11 +22,12 @@ _SE = {
     "pour": (12, 2, "c2f2c3g3d4a4" + "b4b4a4b4" * 4 + "a4g4a4f4" * 3 + "g4e4f4d4" * 2 + "e4c4d4b3", "n",
              "6777667556556555445445434334333223223112112111", "n" * 45 + "f", 4),
     "release": (13, 3, "c3e3g3b3c4e4g4c4e4g4", "t", "4455666777", "nnnnnnnnnf", 8),  # 外気浴へ
+    "clap": (14, 3, "c4re4c4rd4e4r" * 5, "n", "50463054" * 4 + "30201010", "f", 5),   # クリアの拍手
     "over": (10, 3, "e2d2c2a1", "t", "5554", "nnnf", 24),
 }
-# 波形で持つ音: Pyxel の雑音は 2,000Hz あたりまでで、蒸気の「サーッ」が出ない（tools/make_pour_sound.py で作る）
+# 波形で持つ音: Pyxel の雑音は 2,000Hz あたりまでで、蒸気の「サーッ」が出ない（tools/make_pour_sound.py・make_clap_sound.py で作る）
 # 中身は WAV。名前を .wav にすると、iOS の Capacitor が HTTP の 200 を付けずに返し、Pyxel が読めない
-_PCM = {"pour": "assets/pour.bin"}
+_PCM = {"pour": "assets/pour.bin", "clap": "assets/clap.bin"}
 _BGM_MELODY, _BGM_BASS = 20, 21
 _MELODY = "e3rg3ra3rg3r" "e3rd3rc3rrr" "d3re3rg3re3r" "d3rc3rd3rrr"
 _BASS = "c2rrrg1rrr" "a1rrre1rrr" "f1rrrc2rrr" "g1rrrg1rrr"

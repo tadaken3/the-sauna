@@ -5084,6 +5084,44 @@ def test_practice_can_be_repeated_or_left(monkeypatch):
     assert v.show is None
 
 
+def test_one_more_ends_with_applause_or_a_shock(monkeypatch):
+    """クリアは、部屋で拍手 → 外気浴。拍手はタップでとばせる。自分で締めても、少し拍手。おひらきは拍手なし。"""
+    import audio
+    import pyxel
+    from view.layout import Layout
+    from view.onemore import CLAP, OneMore
+    played = []
+    monkeypatch.setattr(audio, "play", played.append)
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"], g.show_seen = g._new_staff(1, 1000), True
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+
+    def ended(result):
+        v = OneMore(g, Layout(256), font, 512, g.start_show())
+        v.show.result, played[:] = result, []
+        while v.phase not in ("clap", "end"):
+            v.update()
+        return v
+    v = ended("clear")
+    assert v.phase == "clap" and v._clapping() and "clap" in played and "release" not in played
+    for _ in range(CLAP):
+        v.update()
+    assert v.phase == "end" and not v._clapping() and played[-1] == "release" and not v.over
+    v = ended("clear")
+    v.tap(100, 60)
+    assert v.phase == "clap"                                            # 出てすぐの連打では、とばさない
+    v.f += 13
+    v.tap(*(k + 4 for k in v._buttons()["more"][:2]))
+    assert v.phase == "end" and not v.over                              # 「つぎへ」の場所を押しても、結果は見られる
+    v = ended("bust")
+    assert v.phase == "end" and not v._clapping() and "clap" not in played and "rank_down" in played
+    v = ended("close")
+    assert v._clapping()
+    v.f += CLAP
+    assert not v._clapping()
+
+
 def test_one_more_guests_wear_the_shop_goods():
     """「もう一杯！」のお客さんも、店のハットとタオルを身につける。売れていなければ、だれも身につけない。"""
     import pyxel
