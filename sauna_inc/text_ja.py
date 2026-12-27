@@ -116,16 +116,19 @@ ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）
 MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
 # 名物設備の目標の画面（view/landmark.py）
 LANDMARK_TITLE = "目標: 名物『{name}』"
+LANDMARK_TITLE_BUILT = "名物『{name}』"
 LANDMARK_NOTES = {
     "theater": ("30人はいれる大きなサウナ", "天井から水が落ちて、いつも盛り上がる", "店の話題と、審査の『個性』も上がる"),
     "grand_bath": ("20人はいれる、富士山の大浴場", "湯ぶねが3つ。お風呂3種類ぶん", "店の話題と、審査の『個性』も上がる"),
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
-LANDMARK_ROWS = {"rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
+LANDMARK_ROWS = {"built": "建っている", "rating": "口コミ ★{v}", "extend": "増築を最後まで", "funds": "資金 {v}"}
 LANDMARK_NOW = {"rating": "いま ★{v}", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
+BAR_MASTER_ROOM = "熱波師にロウリュを！"  # 熱波師はいるのに、アウフグースをする部屋がない（タップで、改修か建てる一覧へ）
+MSG_MASTER_ROOM = "ロウリュサウナができると、熱波師が熱波を送れる"
 BAR_LANDMARK = "次は名物『{name}』"
 BAR_LANDMARK_READY = "『{name}』を建てよう"
 MSG_LANDMARK_FIXED = "名物設備は動かせない"
@@ -250,7 +253,6 @@ PL_THIS_MONTH = "今月 {v}"
 ROLES = {"aufguss": "熱波師", "front": "受付", "clean": "清掃", "cook": "調理"}
 STAFF_LEVEL = "Lv{level}"
 STAFF_MORALE = "やる気"
-STAFF_ASK = "希望¥{v:,}"
 STAFF_VACANT = "（空き）"
 STAFF_CANDIDATE = "Lv{level} 時給¥{ask:,}"
 STAFF_APPLICANTS = "応募 {n}人"
@@ -261,6 +263,20 @@ BTN_JOBS_AD_RUNNING = "求人広告は来月また出せる"
 MSG_JOBS_AD = "求人広告を出した！ 応募者が入れかわった"
 STAFF_NO_TRAIT = "ふつう"
 BTN_CHOOSE = "えらぶ"
+BTN_OPEN = "ひらく"                 # スタッフの一覧 → 1 人の画面
+STAFF_NOTE_WAGE = "時給が希望より安い"   # 一覧の右のひと言（手を打ったほうがよいとき）
+STAFF_NOTE_MORALE = "やめてしまいそう"
+STAFF_NOTE_TWO = "2人で交代"
+STAFF_TITLE = "{role} Lv{level}"       # 1 人の画面
+STAFF_WAGE = "時給"
+STAFF_ASK_OK = "希望¥{v:,}（満足）"
+STAFF_ASK_LOW = "希望¥{v:,}（不満）"
+STAFF_FEEL_CHEAP = "時給が安くて、下がる"
+STAFF_FEEL_REST = "休めていて、回復中"
+STAFF_TRAIN_NEXT = "Lv{level}に上がる"
+STAFF_TRAIN_MONTHS = "待てばあと{n}か月でLv{level}"
+STAFF_TRAINED = "腕は最高"
+BTN_TRAIN_COST = "研修 {cost}"
 # 応募者の特徴: 名前 / 効き目（const.STAFF_TRAITS・TRAIT）
 TRAITS = {
     "power": ("豪快", "ロウリュの効き目が20%増し"),
@@ -455,10 +471,12 @@ INCIDENTS = {
                "b_lucky": "「こんな日こそサウナ」の常連で満員。常連+、話題+"}),
 }
 INCIDENT_NEXT = "つづける"
-MSG_EVENT_CONFIRM = "熱波師イベント 100万円 もう一度タップで決定"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
-MSG_EVENT_WAIT = "あと{n}か月は開催できない"
-MSG_EVENT_BUSY = "いまはイベント中"
+MSG_EVENT_NO_ROOM = "ロウリュサウナが要る"
+# 熱波師イベントを開けないわけ: いま客足を動かしている、ほかのできごと（EVENTS と同じキー）
+EVENT_BUSY = {"cold_wave": "寒波", "tv": "テレビの反響", "snow": "大雪", "rival": "ライバルの催し", "nuru": "ぬるいサウナ",
+              "warm_water": "ぬるい水風呂", "viral": "SNSの行列", "storm": "台風"}
+MSG_EVENT_BUSY = "{what}中 あと{n}週"
 MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "人気 {old}位 → {new}位！"
 MSG_RANK_DOWN = "人気 {old}位 → {new}位…"
@@ -634,7 +652,7 @@ STYLE_NAMES = {
     "chair": {"totonoi": "ととのいイス", "infinity": "インフィニティ", "lounger": "寝ころび"},
     "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
     "ladle": {"normal": "ふつう", "light": "少なめ", "heavy": "多め"},
-    "move": {"towel": "タオル回し", "calm": "静かなあおぎ", "fan": "大うちわ", "blower": "ブロワー"},
+    "move": {"fan": "うちわ", "calm": "静かなあおぎ", "towel": "タオル回し", "blower": "ブロワー"},
 }
 STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
     "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
@@ -652,8 +670,8 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "depth:normal": "ふつうの深さ", "view:none": "景色なし",
     "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
-    "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
-    "fan": "大うちわの熱風。サウナーが喜ぶ。個性+1（Lv2～）",
+    "fan": "定番のうちわ。だれでもあおげる", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
+    "towel": "タオル回しの熱風。サウナーが喜ぶ。個性+1（Lv2～）",
     "blower": "ブロワーの強い熱風。ガチ勢は大喜び、ビギナーはつらい。個性+2（Lv3～）",
 }
 # 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない。パネルで呼び名を変えられる）
@@ -696,30 +714,27 @@ FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
 FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
 MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
 MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を覚えた"
-MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
-CARD_MASTER_STAR = "名物 {name}"
+MSG_FANS_STUCK = "{name}のファンは{n}人で頭打ち。{tips}で伸びる"
+CARD_MASTER_STAR = "看板 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
 MASTER_HINT = "盛り上がるアウフグースでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
 CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
-MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2）"
+MSG_FANS_STAR = "{name} が看板熱波師に！指名客が来る（個性+2）"
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
 CARD_STYLE_WAITING = "熱波師Lv{n}から効く"
-MSG_FIRE_MASTER_NEXT = "解雇すると {name} が看板を継ぐ（ファンは残る）"
-BTN_MASTERS = "熱波師 >"
-BTN_MASTERS_2 = "熱波師2人"
 MASTER_SEATS = ("1人目", "2人目")
-MASTERS_TITLE = "熱波師（2人まで）"
-MASTERS_NOTE = "2人なら疲れない。出番が1日2回までの人は、やる気が回復"
+MASTERS_NOTE = "1日2回までの人は、やる気が回復"
+MASTERS_STAR = "看板熱波師！ ファン{n}人"
+MASTERS_FANS = "人気"
+MASTERS_STAR_NOTE = "人気がたまると、看板熱波師に"
 MASTERS_REST = "休み中"
 MASTERS_SHARE = "出番"
-MASTERS_SOLO = "2人目をやとうと、出番を分けられる"
-MASTER_SHARES = ("1人目が多め", "半々", "2人目が多め")
-MASTERS_SHOWS = "{a}回・{b}回"
-MASTERS_NEXT = "{i}人目 あと{n}か月"
+MASTERS_SOLO = "2人目をやとうと、出番を分けられて疲れない"
+MASTERS_SHOWS = "{name} {n}回"
 MSG_FIRE_MASTER = "解雇するとファン{n}人がいなくなる（技は部屋に残る）"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 
@@ -749,13 +764,68 @@ ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
-    "event": "1か月、来店とサウナの質が上がる",
+    "event": "1か月、来店{v:.1f}倍。ミニゲームでファン増",
+    "event_soon": "1か月、来店{v:.1f}倍（{n}か月後なら1.5倍）",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
     "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
     "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
+# 「もう一杯！」（熱波師イベントのミニゲーム。7-212）
+ONEMORE_AGAIN = "もう一回練習"     # 練習が終わったとき（となりは「もどる」）。「もう一杯！」とまぎれないように
+ONEMORE_HELP_TITLE = "「もう一杯！」の遊び方"   # はじめて遊ぶときと、「？」を押したとき
+ONEMORE_HELP = ("石に水を{n}杯かけきったら、クリア！",
+                "動く針を、まん中でタップすると水をかける",
+                "赤い顔のお客さんは、次の一杯で出ていく",
+                "{lives}人出ていくと失敗。水風呂やイスの席でふえる",
+                "熱くなるほど、外すと一気に出ていく。やめるのも手")
+ONEMORE_HELP_MODES = {False: "本番: 歓声のぶんファンがふえる。クリアで2倍",   # いま遊んでいるほうを明るく出す
+                      True: "練習: 無料。クリアでやる気が上がり、失敗で下がる"}
+ONEMORE_HELP_START = "はじめる"
+ONEMORE_HELP_BACK = "つづける"
+ONEMORE_HELP_BUTTON = "？"
+ONEMORE_GOAL = "目標 {n}杯"
+ONEMORE_GOALS_TITLE = "何杯に挑戦する？"
+ONEMORE_GOALS = {4: "やさしい", 5: "ふつう", 6: "むずかしい", 7: "激アツ"}
+ONEMORE_CUPS = "{n}杯"
+ONEMORE_JOY = "よろこび"            # 札のハート（ファンの人数は、部屋の 12 人とくらべて多すぎるので出さない）
+ONEMORE_STAR = "看板熱波師まで"     # 終わったあとの、ファンのゲージ
+ONEMORE_STAR_FULL = "看板熱波師！"
+ONEMORE_STAR_MORE = {"clear": "看板熱波師に、大歓声！", "close": "看板熱波師のファンがふえた", "bust": "看板熱波師のファンが少しふえた",
+                     "same": "看板熱波師のファンは、そのまま"}
+ONEMORE_LOCKED = "{n}杯クリアで", "えらべる"
+ONEMORE_GOALS_NOTE = {False: "少ないほど安全。多いほどむずかしいが、大よろこび", True: "やる気の上がり方は、何杯でも同じ"}
+ONEMORE_LIVES = "{lives}人出ていくと、おひらき"
+ONEMORE_ROOMY = {"water": "水風呂があと{n}席で、{lives}人にふえる", "rest": "ととのいイスがあと{n}席で、{lives}人にふえる"}
+ONEMORE_NEW_GOAL = "次は、{n}杯にも挑戦できる！"
+ONEMORE_CHEERS = "歓声 {n}"
+ONEMORE_OUT = "退室"
+ONEMORE_POUR = "{n}杯目！ ジュワーッ"
+ONEMORE_AIM = "まん中で、タップ！"
+ONEMORE_GRADE = {"perfect": "ぴったり！", "good": "いい感じ", "miss": "かけすぎた！"}
+ONEMORE_CALM = "みんな、まだまだいける"
+ONEMORE_SWEAT = "汗の人が{n}人。そろそろ熱い"
+ONEMORE_RED = "赤い顔が{n}人。次の一杯で出る"
+ONEMORE_LEFT = "クリアまで、あと{n}杯"
+ONEMORE_LAST = "この一杯でクリア。歓声が2倍に"
+ONEMORE_CLOSE = "ここでやめる"
+ONEMORE_MORE = "もう一杯！"
+ONEMORE_NEXT = "つぎへ"
+ONEMORE_RESULT = {"clear": "クリア！", "close": "いい汗だった", "bust": "おひらき…"}
+ONEMORE_END = {  # (下の文, 次へのヒント)
+    "clear": ("夜風がしみる。みんな、ととのった", ""),
+    "close": ("拍手で終わった", "目標まで行くと、歓声が2倍になる"),
+    "bust": ("粘りすぎた。水風呂に行列ができた", "熱波師の腕・ガチ勢・広い水風呂で粘れる"),
+}
+ONEMORE_PRACTICE = "練習"
+ONEMORE_PICK = {"event": "イベントは、だれが担当する？", "practice": "だれが練習する？"}  # 熱波師が 2 人いるとき
+ONEMORE_PICK_MORALE = "やる気 {n}"
+ONEMORE_PICK_DONE = "今月は練習ずみ"
+ONEMORE_MORALE = "熱波師のやる気 {n:+d}"
+ONEMORE_MORALE_SAME = "熱波師のやる気は、そのまま"
+ONEMORE_MORALE_DONE = "やる気が動くのは、月の1回目だけ"
+ONEMORE_PRACTICE_TIP = {"clear": "", "close": "目標まで行くと、やる気が上がる", "bust": "今月の1回目だけ、やる気に響く"}
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"
 ADS_AGAIN = "もう一度で決定"
@@ -784,7 +854,7 @@ ACHIEVEMENTS = {
     "three_hats": ("三つのハット", "ムシュランでハット3個"),
     "selected": ("今行くべき11施設", "ムシュランの11施設に選ばれる"),
     "top100": ("全国100位", "ムシュランで全国100位以内"),
-    "master": ("名物熱波師", "熱波師のファンが300人"),
+    "master": ("看板熱波師", "熱波師のファンが300人"),
     "yumeguri": ("湯めぐり", "お風呂を3種類そろえる"),
     "incidents10": ("百戦錬磨", "珍客・ハプニングに10回対応"),
     "gambler": ("勝負師", "思いきった対応が当たる"),
@@ -1010,7 +1080,7 @@ SHARE_LINE = "{stage} {year}年目  {result}"
 TITLES = {
     "legend": ("今行くべき伝説の一軒", "ムシュランの11施設に選ばれた"),
     "survivor": ("なぜか潰れない店", "高利の借金を抱えて2年目"),
-    "heat_hall": ("熱波の殿堂", "名物熱波師がいる"),
+    "heat_hall": ("熱波の殿堂", "看板熱波師がいる"),
     "cold_demon": ("水風呂の鬼", "シングルか、深い井戸水の水風呂"),
     "silent": ("黙浴の聖地", "黙浴ルール・無音・マナー70以上"),
     "lone_cabin": ("孤高の薪小屋", "6部屋以下で薪ストーブ"),
@@ -1046,8 +1116,9 @@ SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
 MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
-STAFF_TURNOVER = "応募者は毎月入れかわる"
-STAFF_NEEDS = {"restaurant": "食事処を建てると募集できる"}
+STAFF_CLEANING = "清掃中"  # ロウリュの部屋がないあいだの熱波師
+STAFF_NEEDS = {"cook": "食事処を建てると募集できる", "aufguss": "ロウリュサウナを建てると募集できる",
+               "aufguss2": "ロウリュサウナを建てると募集できる"}
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"
@@ -1229,6 +1300,9 @@ RIVAL_NEWS = {
 RIVALS_TITLE = "ライバルとの比べ合い"
 RIVALS_YOU = "あなた"
 RIVALS_NOTE = "緑=勝ち　ピンク=負け"
+OTHER_SETTINGS = "設定"
+OTHER_SHOP = "この店"
+OTHER_HELP = "遊び方・お問い合わせ"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 OTHER_AWAKE = "画面を消さない"  # 端末の自動スリープを止める
@@ -1237,6 +1311,12 @@ BTN_TO_TITLE = "タイトルにもどる"
 BTN_CONTACT = "LINEでお問い合わせ"  # LINE を開く（経営 → その他）
 MSG_CONTACT = "LINEをひらく"
 MSG_CONTACT_FAILED = "LINEをひらけなかった"
+BTN_CONTACT_SHORT = "お問い合わせ"     # Instagram のボタンとならぶとき
+BTN_INSTAGRAM = "公式Instagram"
+BTN_INSTAGRAM_TITLE = "Instagram"      # タイトルの小さいボタン
+MSG_INSTAGRAM = "Instagramをひらく"
+MSG_INSTAGRAM_FAILED = "Instagramをひらけなかった"
+VERSION = "v{version} ({build})"  # タイトルのすみ。お問い合わせのときに伝えてもらう
 OTHER_NOTE = "あそんでいる間、自動でセーブする。"
 RESUME = "タップでつづける"
 

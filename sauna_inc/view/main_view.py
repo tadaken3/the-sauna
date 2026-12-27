@@ -15,6 +15,7 @@ from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
 from view import landmark
+from view import onemore
 from view import share as sharev
 from view.ads import AdsMenu
 from view.scorecard import Scorecard
@@ -29,7 +30,8 @@ from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
-                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_BUSY)
+                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_NO_ROOM,
+                   *(t.MSG_EVENT_BUSY.format(what=what, n=n) for what in t.EVENT_BUSY.values() for n in range(1, 5)))
 _GOOD_ENDINGS = ("完成！", "完了！", "広げた！", "できた！")
 # 知らせの重さ: (わくの色, 字の色)。good 成功・完成 / info ふつう / warn 注意 / bad 危険・失敗
 TOAST_KINDS = {"good": ("lime", c.LIME), "info": ("ui3", c.WHITE), "warn": ("gold", c.YELLOW), "bad": ("red", c.PINK)}
@@ -182,17 +184,24 @@ class MainView:
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
         self.panel.on_landmark = self.open_landmark
+        self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
+        self.extend_sign = None        # 増築の札の、画面の範囲。描いたときに控える
+        self.bar_master = False        # 下の帯に、いま「熱波師にロウリュを」が出ているか
         self.landmark_back = False     # 名物設備の画面を、建てる一覧から開いたか
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
+        self.ads.on_event = self._start_show
+        self.manage.can_practice, self.manage.on_practice = self._can_show, self._start_practice
+        audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
+        self.show = None              # 「もう一杯！」の画面
 
     @property
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open or self.photo):
+                or self.ads.is_open or self.photo or self.show):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -204,9 +213,20 @@ class MainView:
     def tap(self, px, py):
         """タップを処理する（実際の画面の座標）。最初からやり直すときだけ "restart" を返す。"""
         lay = self.lay
-        hx, hy = px, py
+        raw = hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
+        if self.show:  # 「もう一杯！」
+            self.show.tap(px, py)
+            if self.show.over:
+                self.game.finish_show(self.show.show)
+                if self.show.show.result == "clear" and not self.show.show.practice:
+                    self.celebrate(60)
+                again, seat = self.show.again, self.show.show.seat
+                self.show = None
+                if again:  # 練習を、同じ人でもう一回
+                    self._start_practice(seat)
+            return None
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
             b = self._photo_buttons()
             if hit(b["back"], px, py):
@@ -276,6 +296,9 @@ class MainView:
                 self.manage.replay_tutorial = False
                 self.manage.close()
                 self.start_tutorial(1, replay=True)
+            if self.manage.instagram_result is not None:  # 経営 → その他 →「公式Instagram」
+                self.flash(t.MSG_INSTAGRAM if self.manage.instagram_result else t.MSG_INSTAGRAM_FAILED)
+                self.manage.instagram_result = None
             if self.manage.contact_result is not None:  # 経営 → その他 →「お問い合わせ」
                 self.flash(t.MSG_CONTACT if self.manage.contact_result else t.MSG_CONTACT_FAILED)
                 self.manage.contact_result = None
@@ -308,7 +331,9 @@ class MainView:
             return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
-        if hit(lay.btn_speed, px, py):
+        if self.extend_sign and self.tutorial is None and hit(self.extend_sign, *raw):  # 札は絵の上に出ているので、札が先
+            self._tap_extend()
+        elif hit(lay.btn_speed, px, py):
             if self.game.preopen:  # 開店前: このボタンで開店する
                 self.game.open_shop()
                 self.flash(t.MSG_OPENED)
@@ -332,7 +357,7 @@ class MainView:
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
-            self.goal_guide()
+            (self._open_master_room if self.bar_master else self.goal_guide)()
         elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
             pass  # 体をタップした客をえらぶ（部屋の中の人も）。部屋へは、客のカードの「…をひらく」から
         elif (not self.panel.is_open and not self.guests_hidden and not self._room_under(hx, hy)
@@ -352,6 +377,23 @@ class MainView:
             return False
         self.focus.select(cu)
         self.selected = None
+        return True
+
+    def _can_show(self):
+        """「もう一杯！」ができるか。熱波師と、ロウリュのできるサウナが要る。"""
+        return (self.tutorial is None and self.game.loyly_room() is not None
+                and self.game.staff["aufguss"] is not None)
+
+    def _start_practice(self, seat="aufguss"):
+        """練習: 無料で何度でも。ファンや話題は増えず、1 人につき月に 1 回だけ、熱波師のやる気が動く。"""
+        import random
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(random.random(), seat))
+
+    def _start_show(self, seat="aufguss"):
+        """熱波師イベントのあとに「もう一杯！」を始める。"""
+        if not self._can_show():
+            return False
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(seat=seat))
         return True
 
     def _on_extension(self, hx, hy):
@@ -383,19 +425,6 @@ class MainView:
         self.flash(prompt, CONFIRM_FRAMES)
         return False
 
-    def _tap_event(self):
-        g = self.game
-        if g.boost is not None:
-            self.flash(t.MSG_EVENT_BUSY)
-        elif g.staff["aufguss"] is None:
-            self.flash(t.MSG_EVENT_NO_STAFF)
-        elif g.event_wait:
-            self.flash(t.MSG_EVENT_WAIT.format(n=g.event_wait))
-        elif g.funds < c.AUFGUSS_EVENT["cost"]:
-            self.flash(t.MSG_NO_FUNDS)
-        elif self._confirmed("event", t.MSG_EVENT_CONFIRM):
-            g.hold_event()
-
     def _tap_floor(self):
         g = self.game
         if g.has_2f:
@@ -410,7 +439,7 @@ class MainView:
 
     def menu_open(self):
         """画面をおおうメニュー（経営・店の評価・宣伝）を開いているか。開いている間は時間が止まる。"""
-        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open
+        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open or self.show is not None
 
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
@@ -422,9 +451,9 @@ class MainView:
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side, tapped)
 
-    def open_landmark(self, back=False):
-        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。"""
-        goal = self.game.landmark_goal()
+    def open_landmark(self, back=False, kind=None):
+        """名物設備の目標の画面を出す。出せないとき（研修中・もう建てた）は False。back: 閉じたら建てる一覧にもどる。kind: どの名物か（なければ、まだ建てていないもの）。"""
+        goal = self.game.landmark_goal(kind)
         if goal is None or self.tutorial is not None:
             return False
         landmark.picture(goal[0], self.small)
@@ -437,6 +466,21 @@ class MainView:
         self.open_build()
         if "star" in self.panel.genres():
             self.panel.set_genre("star")
+
+    def _open_master_room(self):
+        """熱波師はいるのに、アウフグースをする部屋がない: サウナ室があれば改修のカード、なければ建てる一覧のロウリュサウナへ。"""
+        g = self.game
+        self._close_panels()
+        room = next((r for r in g.rooms if g.convert_cost(r["id"]) is not None), None)
+        if room:
+            self.floor = room["floor"]
+            self.panel.open_room(room["id"])
+            self.selected = room["id"]
+            self.panel.point(("convert", room["kind"]))
+        else:
+            self.open_build()
+            self.panel.point(("build", "loyly"))
+        self.flash(t.MSG_MASTER_ROOM, 240)
 
     def goal_guide(self):
         """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
@@ -561,7 +605,7 @@ class MainView:
                 audio.play("error")
                 self._show_overlay("quit", {"role": amount, "rival": None})
             elif kind == "fans":
-                name = t.master_name(self.game.staff["aufguss"])
+                name = t.master_name(self.game.staff[c.MASTER_SEATS[x]])  # x: 何人目か
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
                 self.flash(fmt.format(name=name, n=amount), 150, "good")
             elif kind == "master_up":  # 熱波師のレベルが上がった（出番の経験か、研修）。覚えた流儀と技も
@@ -572,7 +616,7 @@ class MainView:
                     self.flash(fmt.format(name=t.master_name(s), n=amount, learned=learned), 180, "good")
             elif kind == "fans_stuck":
                 tips = "・".join(t.FANS_TIPS[k] for k in self.game.fans_tips())
-                self.flash(t.MSG_FANS_STUCK.format(n=amount, tips=tips), 180)
+                self.flash(t.MSG_FANS_STUCK.format(name=t.master_name(self.game.staff[c.MASTER_SEATS[x]]), n=amount, tips=tips), 180)
             elif kind == "debt":
                 self._show_overlay("debt", amount)
             elif kind == "incident":
@@ -728,6 +772,9 @@ class MainView:
         self.panel.prefer_top = sy > top + h / 2
 
     def draw(self):
+        if self.show:
+            self.show.update()
+            return self.show.draw()
         self._sync_panel_side()
         if self.tutorial is not None:
             self.tutorial.update(self)
@@ -774,10 +821,17 @@ class MainView:
             sx, sy = self.to_screen(x, y)
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
-                sx = max(half, min(self.screen_w - half, sx))
+                right = self.screen_w
+                if self.zoom_buttons and self.tutorial is None:  # 右はしのボタンの下に、もぐらないように
+                    right = min(self._passport_button()[0], self._zoom_buttons()["in"][0]) * c.UI_SCALE - 4
+                sx = max(half, min(right - half, sx))
                 sy = max(c.HUD_H * c.UI_SCALE + 10, min(c.BAR_Y * c.UI_SCALE - 10, sy))
             placed.append([fn, round(sx), round(sy), args])
+        self.extend_sign = None
         for fn, sx, sy, args in _arrange_labels(placed):
+            if fn is isov._draw_extension_sign:  # 札そのものを押しても増築できるように、出した場所を控える
+                x, y, w, h = _label_rect(fn, sx, sy, args)
+                self.extend_sign = (x - 4, y - 8, w + 8, h + 16)  # 指で押せるように、少し広く
             fn(sx, sy, *args)
         self._draw_zoom_buttons()
         self._draw_banner()
@@ -831,7 +885,7 @@ class MainView:
 
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
-        if self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
+        if self.show or self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
             return
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
         last = self.pinch_last
@@ -898,6 +952,8 @@ class MainView:
 
     def can_pan(self, sx, sy):
         """そこからなぞれるか。研修のあいだは、建てる枠と建てる一覧だけ（画面は動かさない）。"""
+        if self.show:
+            return False
         ok = self._can_drag(sx, sy)
         if ok and self.tutorial is not None and not self.tutorial.allows_drag(self.drag_mode):
             return False
@@ -1625,13 +1681,18 @@ class MainView:
             if left:
                 name = t.FACILITIES[left[0]][0]
                 shown.append(((t.BAR_LANDMARK_READY if all(r[3] for r in left[1]) else t.BAR_LANDMARK).format(name=name), c.YELLOW))
+        master = (t.BAR_MASTER_ROOM, c.YELLOW)
+        if g.masters_clean() and g.landing() >= 0:  # 月末に足りない見こみのときは、投資をすすめない
+            shown.append(master)
+        self.bar_master = False
         if self.panel.is_open:
             text = self.panel.description()
             col = c.PINK if self.panel.shortage() else c.WHITE  # 買うと月末に足りなくなる
         elif g.preopen:
             text, col = t.BAR_PREOPEN, c.YELLOW
         else:
-            text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
+            text, col = item = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
+            self.bar_master = item is master
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
 
     def _draw_debt_badge(self):

@@ -151,6 +151,8 @@ AUFGUSS_BONUS = (0.0, 0.07, 0.14, 0.20)  # 熱波師 Lv3 以上のときのサ�
 AUFGUSS_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
 AUFGUSS_EXP = (0, 6, 12, 18)          # 熱波師の経験: 回数ごとに、1 か月でたまる量（2 人いれば、出番の割合で分ける）
 AUFGUSS_EXP_NEED = 36                 # 次のレベルまでに要る経験 = これ × いまのレベル
+PRACTICE_MORALE = 5                   # 「もう一杯！」の練習で動く、担当した熱波師のやる気: クリアで +、おひらきで −。1 人につき月の 1 回目だけ（7-216）
+PRACTICE_FLOOR = 50                   # 練習の失敗だけでは、やる気はここより下がらない（引き抜かれない）
 AUFGUSS_TIRED = (0, 0, 0, 2)          # 1 人で回すと、回数が多いときに疲れる: 毎月、やる気が下がる量（2 人なら疲れない）
 MASTER_SEATS = ("aufguss", "aufguss2")  # 熱波師は 2 人まで（1 人目が看板。2 人目は staff["aufguss2"]）
 MASTER_SHARES = ((4, 2), (3, 3), (2, 4))  # 出番の分け方（6 つに分けたうちの、1 人目と 2 人目のぶん）
@@ -182,7 +184,7 @@ TRAIT = dict(
 )
 # 熱波師の応募者は名前のある人（text_ja.MASTER_NAMES と同じ順）。人ごとに特徴が決まっている
 MASTER_TRAITS = ("power", "show", "show", "learner", "steady", "power", "show", "steady", "learner")
-ROLE_NEEDS = {"cook": "restaurant"}  # その施設が建ってから募集できる役職（調理は食事処）
+ROLE_NEEDS = {"cook": ("restaurant",), "aufguss": ("loyly", "theater"), "aufguss2": ("loyly", "theater")}  # どれかが建ってから募集できる役職
 STAFF_FACES = 8             # 受付・清掃・調理の応募者の名前と顔の数（text_ja.STAFF_NAMES と同じ数）
 CANDIDATES_MAX = 2          # 1 つの役職に同時に来る応募者の数
 CANDIDATE_SECOND = 0.6      # 応募が来た月に、2 人目も来る確率
@@ -250,9 +252,9 @@ STYLES = {
               "light": dict(cost=0, level=1, like=("skill0", "family"), gain=3),
               "heavy": dict(cost=100_000, level=1, quality=0.06, like=("skill2",), gain=4,
                             dislike=("skill0",), pain=4)},
-    "move": {"towel": dict(cost=0, fun=0.2),
+    "move": {"fan": dict(cost=0, fun=0.2),        # やさしい順: うちわ → タオル → ブロワー
              "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
-             "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
+             "towel": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
              "blower": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
                             dislike=("skill0",), pain=3, character=2)},  # ブロワーの強い熱風（前の「演舞ショー」の席）
     # 水風呂
@@ -320,7 +322,7 @@ SHIKISHI_PLACE = 0.1  # 1 枚ごとの雰囲気
 DECOR_MAX = 4.0
 
 # 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。
-# 100 人で来店 +per、上限 max。star 人をこえると「名物熱波師」（審査の革新 +2）。熱波師がやめるとファンもいなくなる
+# 100 人で来店 +per、上限 max。star 人をこえると「看板熱波師」（審査の革新 +2）。熱波師がやめるとファンもいなくなる
 FANS = dict(gain=60, decay=0.15, per=0.01, max=0.12, star=300, cap=2000)
 FANS_MILESTONES = (100, 300, 1000)
 
@@ -383,7 +385,8 @@ ADS = {
 TV_CM_SEEN_BUZZ = 0.1   # テレビ CM が、サウナ室のテレビ（こだわりの「テレビ」）に映った月に増える SNS の話題
 TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
 ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
-AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント。効き目は cooldown か月あけたときの満額
+EVENT_FRESH = (1.0, 0.7, 0.4)   # 満額になるまであと 0・1・2 か月で開いたときの盛り上がり（7-216）。費用も同じ割合。毎月開けるが、続けると小さい
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
 BREAKDOWN = dict(chance=0.04, share=0.02, low=300_000, high=3_000_000)  # 設備故障の修理費
@@ -580,4 +583,5 @@ REPAIR_TICKS = 300            # 故障して使えない長さ
 
 # お問い合わせ（経営 → その他）: LINE 公式アカウントの友だち追加のアドレス（https://lin.ee/… の形）。
 # 空のあいだは、ボタンを出さない
+INSTAGRAM_URL = "https://www.instagram.com/the_sauna_game"
 CONTACT_LINE_URL = "https://lin.ee/5MsSO1C"   # the-sauna.app の Contact と同じ

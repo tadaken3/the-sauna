@@ -54,6 +54,7 @@ class Panel:
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
         self.pointed = None   # 目標の案内でさしているカード（黄色い枠が点滅する）
         self.on_sameshi = None  # 食事処の「サ飯」をえらんだとき（メイン画面が入れる）
+        self.on_floor = None     # 建てる階が変わったとき（メイン画面が入れる）
         self.on_landmark = None  # まだ建てられない名物設備をえらんだとき（メイン画面が入れる）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
@@ -284,13 +285,9 @@ class Panel:
         """いま出すタブ（カードが 1 枚もないジャンルは出さない）。"""
         cards = self._all_builds()
         have = {self._genre_of(card) for card in cards}
-        if any(self._is_landmark(card) for card in cards):
+        if self.game.landmarks():  # 名物はいつでも見られる（建てたものも）
             have.add("star")
         return [key for key, _ in GENRES if key == "all" or key in have]
-
-    @staticmethod
-    def _is_landmark(card):
-        return card[0] == "build" and fa.landmark(card[1]) is not None
 
     def _tab_rects(self):
         x, y, w, _ = self.rect()
@@ -341,10 +338,11 @@ class Panel:
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
+            if self.genre == "star":  # 名物: いまの階に関係なく、このステージのもの
+                return [("build", kind) for kind in self.game.landmarks()]
             cards = self._all_builds()
             if self.genre != "all":  # ジャンルのタブでしぼる
-                cards = [card for card in cards if (self._is_landmark(card) if self.genre == "star"
-                                                    else self._genre_of(card) == self.genre)]
+                cards = [card for card in cards if self._genre_of(card) == self.genre]
             return cards
         room = self.game.room(self.room_id)
         kind = room["kind"]
@@ -654,9 +652,17 @@ class Panel:
                 self.flash(t.MSG_NO_SPACE)
             return
         if action == "build":  # 建てるものをえらんだら、枠を出して大きさを決める
-            goal = game.landmark_goal() if fa.landmark(kind) else None
-            if goal and not all(row[3] for row in goal[1]) and self.on_landmark and self.on_landmark(True):
-                return  # 名物設備: 何が足りないかを、完成した絵といっしょに見せる
+            if fa.landmark(kind):
+                built = kind in game.kinds
+                ready = not built and all(row[3] for row in game.landmark_goal(kind)[1])
+                if not ready and self.on_landmark and self.on_landmark(True, kind):
+                    return  # 名物設備: 何が足りないかを、完成した絵といっしょに見せる（建てたものは、絵だけ）
+                if built:
+                    return
+                if self.empty[0] != 0:  # 2 階で見ていた: 建てる 1 階へ移る
+                    self.empty = (0, None, None)
+                    if self.on_floor:
+                        self.on_floor(0)
             if not game.is_unlocked(kind):
                 return self.flash(t.MSG_LOCKED.format(v=c.UNLOCK_RATING[kind]))
             if game.build_cost(kind) > game.funds:
@@ -895,9 +901,10 @@ class Panel:
                 self._draw_look_card((rx, ry, rw, rh), action, kind)
                 self._draw_pointer((rx, ry, rw, rh), (action, kind))
                 continue
-            locked = not g.is_unlocked(kind)
+            built = bool(fa.landmark(kind)) and kind in g.kinds
+            locked = not built and not g.is_unlocked(kind)
             cost = g.build_cost(kind)
-            style = "disabled" if locked or cost > g.funds else "normal"
+            style = "normal" if built else "disabled" if locked or cost > g.funds else "normal"
             uikit.button((rx, ry, rw, rh), "", self.font.font, style)
             uikit.icon(uikit.facility_icon(kind), (rx + 3) * c.UI_SCALE, (ry + 3) * c.UI_SCALE)
             name = t.FACILITIES[kind][0]
@@ -907,7 +914,9 @@ class Panel:
                 if locked:
                     price = t.yen_short(cost)
                     self._text(rx + rw - 4 - self.font.text_width(price), ry + 2, price, c.YELLOW)
-            if locked:
+            if built:
+                self._text(rx + 3, ry + 25, t.LANDMARK_ROWS["built"], c.LIME)
+            elif locked:
                 self._text(rx + 3, ry + 25, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), c.GRAY)
             else:
                 self._text(rx + 3, ry + 25, t.yen_short(cost), c.YELLOW if cost <= g.funds else c.PINK)
@@ -1060,11 +1069,11 @@ class Panel:
         elif action == "master":
             s = game.staff["aufguss"]
             if s:
-                fans = t.CARD_MASTER_FANS.format(n=int(game.fans), limit=game.fans_limit())
+                fans = t.CARD_MASTER_FANS.format(n=int(game.master_fans()), limit=game.fans_limit())
                 tips = "・".join(t.FANS_TIPS_SHORT[k] for k in game.fans_tips())  # まだ打てる手があれば、それを先に見せる
                 last = t.CARD_MASTER_GROW.format(tips=tips) if tips else (
                     t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}")
-                lines = [(t.CARD_MASTER_STAR if game.star_master() else t.CARD_MASTER).format(name=t.master_name(s)),
+                lines = [(t.CARD_MASTER_STAR if game.star_master("aufguss") else t.CARD_MASTER).format(name=t.master_name(s)),
                          fans, last]
             else:
                 lines = [t.CARD_MASTER_NONE, t.CARD_MASTER_HIRE, ""]

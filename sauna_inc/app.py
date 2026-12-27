@@ -210,15 +210,15 @@ class App:
 
         if isinstance(scene, Title):
             choice = scene.tap(ux, uy) if tapped else None
-            if choice == "licenses":
-                self.scene = Licenses(self.ui_w, self.font, self.small)
-            elif choice == "memories":
+            if choice == "memories":
                 live = [g.store_id for g in map(self._saved_game, range(plat.SLOTS)) if g is not None]
                 self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive, live)
             elif choice == "achievements":
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
             elif choice == "passport":
                 self._show_passport()
+            elif choice == "instagram":
+                plat.open_url(const.INSTAGRAM_URL)
             elif choice == "continue":  # さいごに遊んだ枠のつづき
                 self._use_slot(self.slot)
                 self._play(self._saved_game())
