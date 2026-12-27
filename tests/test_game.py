@@ -4538,6 +4538,52 @@ def test_passport_series_opens_weeks_after_the_first_day(monkeypatch):
         assert pp.clean({"since": bad})["since"] == ""
 
 
+def test_passport_menu_picks_a_machine():
+    """台をえらぶ画面: 開いている台だけえらべる。えらんだ台は、ステッカーのページにも効く。"""
+    import pyxel
+    import text_ja
+    from sim import passport as pp
+    from view import passport as view
+    from view.gfx import UIFont
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    assert len(pp.SERIES) <= view.MENU_SLOTS
+    for width in (512, 640):
+        def book(today, since="2026-12-23"):
+            state = pp.new()
+            state["since"] = since
+            p = view.Passport(width, font, small, state, {}, today=today)
+            p.page = "gacha"
+            return p
+
+        def tap(p, rect):
+            return p.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        p = book("2026-12-31")
+        assert not p._has_menu()                                      # 1 台だけなら、えらぶボタンは出ない
+        tap(p, p._menu_button())
+        assert not p.menu
+        p = book("2027-01-01")
+        tap(p, p._menu_button())
+        assert p.menu
+        tap(p, p._cell(2))                                            # まだの台は、押しても何も起きない
+        assert p.menu and p.series == "kanto"
+        tap(p, p._cell(1))
+        assert not p.menu and p.series == "kinki" and p.result is None
+        tap(p, p._buttons()["visa"])
+        assert p.page == "visa" and p.series == "kinki"
+        tap(p, p._menu_button())
+        tap(p, p._buttons()["id"])                                    # ほかのページへ行くと、えらぶ画面は閉じる
+        assert not p.menu and p.page == "id"
+        p = book("9999-12-31")
+        tap(p, p._menu_button())
+        for i, series in enumerate(pp.SERIES):
+            assert small.text_width(p._series_name(series)) <= p._cell(i)[2] * 2
+            assert series == "kanto" or text_ja.PASS_REGIONS[pp.SERIES[series]["region"]] in p._series_name(series)
+        cells = [p._cell(i) for i in range(view.MENU_SLOTS)]          # 枠は重ならず、下のボタンにもかからない
+        assert all(a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+                   for n, a in enumerate(cells) for b in cells[n + 1:])
+        assert all(c[1] + c[3] <= (view.PAGE_Y + view.PAGE_H) // 2 for c in cells)
+
+
 def test_passport_help_matches_the_rules():
     """「ハットのもらい方」の文と、実際の数え方が合っている（5 回目まで。6 回目からは増えない）。"""
     import const

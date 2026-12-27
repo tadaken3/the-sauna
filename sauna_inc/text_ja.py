@@ -889,6 +889,13 @@ PASS_HELP_TERM = ("もらえるのは、1つの店につき5年目の発表ま�
                   "新しい店を始めると、また5年ぶんもらえる。")
 PASS_HELP_LEFT = "いまの店は、あと {n} 回"
 PASS_HELP_OVER = "いまの店は、5回ともおわり"
+PASS_MENU = "えらぶ"                                # 台をえらぶ画面（弾が 2 つ以上あるとき）
+PASS_MENU_TITLE = {"gacha": "ガチャをえらぶ", "visa": "ページをえらぶ"}
+PASS_MENU_HIDDEN = "???"
+PASS_MENU_SOON = "準備中"
+PASS_MENU_NEW = "NEW"
+PASS_MENU_DONE = "コンプリート"
+PASS_MENU_ALL = "全 {n} 枚"
 PASS_GACHA_OTHERS = "ほかの地方は準備中"
 PASS_DEV_OPEN = "開発用 新ガチャ {v}"
 PASS_NEWS_HEAD = "新しいガチャができました！"
