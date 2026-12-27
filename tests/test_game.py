@@ -5784,3 +5784,20 @@ def test_practice_can_be_repeated_or_left(monkeypatch):
     assert v.show is not None and not v.show.over
     finish("more")
     assert v.show is None
+
+
+def test_one_more_guests_wear_the_shop_goods():
+    """「もう一杯！」のお客さんも、店のハットとタオルを身につける。売れていなければ、だれも身につけない。"""
+    import pyxel
+    from view import iso as isov
+    from view.layout import Layout
+    from view.onemore import OneMore
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+    assert not any(OneMore(g, Layout(256), font, 512, g.start_show()).own)
+    g.goods_total["hat"] = g.goods_total["towel"] = 10 ** 6
+    own = OneMore(g, Layout(256), font, 512, g.start_show()).own
+    assert any("hat" in o for o in own) and any("towel" in o for o in own) and not any("tshirt" in o for o in own)
+    assert all(o.get("hat", isov.brand_colors(g)[1]) == isov.brand_colors(g)[1] for o in own)

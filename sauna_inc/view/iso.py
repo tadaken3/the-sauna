@@ -2746,13 +2746,20 @@ def brand_colors(game):
     return C[bg], C[fg]
 
 
-def customer_goods(game, cu):
-    """そのお客さんが身につけている店のグッズ（person の own）。売れた数が多いほど、身につけて来る人がふえる。"""
+def goods_worn(game, look):
+    """見た目が look のお客さんが、身につけて来た店のグッズ（person の own）。売れた数が多いほど、身につけて来る人がふえる。"""
     bg, fg = brand_colors(game)
     own = {}
     for k, (item, value) in enumerate((("hat", fg), ("tshirt", (bg, fg)), ("towel", fg))):
-        if ((cu.look >> (2 + 3 * k)) * 37 + k * 11) % 100 < game.goods_owners(item) * 100:
+        if ((look >> (2 + 3 * k)) * 37 + k * 11) % 100 < game.goods_owners(item) * 100:
             own[item] = value
+    return own
+
+
+def customer_goods(game, cu):
+    """そのお客さんが身につけている店のグッズ（person の own）。"""
+    bg, fg = brand_colors(game)
+    own = goods_worn(game, cu.look)
     bought = getattr(cu, "bought", None)  # いま買った人は、帰りにそれを身につける
     if bought in ("hat", "tshirt", "towel"):
         own[bought] = {"hat": fg, "tshirt": (bg, fg), "towel": fg}[bought]
