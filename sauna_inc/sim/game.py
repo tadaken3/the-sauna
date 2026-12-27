@@ -45,6 +45,7 @@ class Game:
         self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
+        self.show_seen = False  # 「もう一杯！」の遊び方を、もう見たか
         self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
         self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
         self.tick = 0            # 今月に入ってからのティック数
@@ -2588,7 +2589,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "show_seen")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod

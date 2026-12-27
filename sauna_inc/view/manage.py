@@ -14,6 +14,7 @@ from view import iso as isov
 from view import naming
 from view import uikit
 from view.layout import hit
+from view.master_pick import MasterPick
 from view.palette import C
 
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
@@ -50,6 +51,9 @@ class Manage:
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.masters = False          # 熱波師 2 人の画面（スタッフのタブ）
+        self.picking = MasterPick(game, lay, font)  # 「もう一杯！」の練習をする人をえらぶ
+        self.can_practice = lambda: False           # 練習ができるか / 始める（main_view が入れる。seat を渡す）
+        self.on_practice = None
         self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
         self.goods_view = None        # 大きな見本を出しているグッズ（見本をタップで開く。どこかをタップで閉じる）
@@ -61,6 +65,7 @@ class Manage:
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
         self.masters = False
+        self.picking.close()
         self.guests, self.goods_view = False, None
 
     def open_sameshi(self):
@@ -104,7 +109,7 @@ class Manage:
     def _masters_buttons(self):
         """熱波師 2 人の画面: もどる と、出番の分け方の [−] [＋]。人の行は _staff_buttons(1)・(2)。"""
         x, y = self.lay.ox, TOP + 3 * STAFF_ROW_H
-        return {"back": (x + 206, TOP + 1, 48, 15), "minus": (x + 60, y + 4, 16, 18), "plus": (x + 162, y + 4, 16, 18)}
+        return {"back": (x + 206, TOP + 1, 48, 15), "practice": (x + 154, TOP + 1, 48, 15), "minus": (x + 60, y + 4, 16, 18), "plus": (x + 162, y + 4, 16, 18)}
 
     def _pick_buttons(self):
         """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
@@ -126,6 +131,8 @@ class Manage:
         if self.goods_view:  # グッズの大きな見本: どこをタップしても閉じる
             self.goods_view = None
             return
+        if self.picking.what:
+            return self.picking.tap(px, py)
         if hit(self._close_rect(), px, py):
             return self.close()
         for i in range(len(t.TABS)):
@@ -757,6 +764,9 @@ class Manage:
             if hit(b["back"], px, py) or not game.staff["aufguss"]:
                 self.masters, self.armed = False, None
                 return
+            if self.can_practice() and hit(b["practice"], px, py):
+                self.armed = None
+                return self.picking.ask("practice", self.on_practice)
             if game.staff["aufguss2"]:
                 if hit(b["minus"], px, py):
                     game.change_share(-1)
@@ -853,6 +863,8 @@ class Manage:
                 pyxel.circ(x + w - 3, y + 4, 2, c.YELLOW)
         x, y, w, h = self._close_rect()
         uikit.button((x, y + 1, w, h - 1), t.TAB_CLOSE, self.font.font, "primary")
+        if self.picking.what:
+            self.picking.draw()
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
             mx, my = ox + (c.CORE_W - tw) // 2, 1  # 上の帯に出す（ボタンや数字にかぶらない）
@@ -1124,6 +1136,8 @@ class Manage:
         self._text(ox + 6, TOP + 3, t.MASTERS_TITLE, c.WHITE)
         self._text(ox + 6, TOP + 14, t.MASTERS_NOTE, c.GRAY)
         self._button(b["back"], t.BTN_BACK)
+        if self.can_practice():
+            self._button(b["practice"], t.ONEMORE_PRACTICE)
         y = TOP + 3 * STAFF_ROW_H
         pyxel.line(ox + 4, y - 1, ox + c.CORE_W - 5, y - 1, c.NAVY)
         two = bool(g.staff["aufguss2"])

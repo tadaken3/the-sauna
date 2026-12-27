@@ -193,7 +193,7 @@ class MainView:
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
         self.ads.on_event = self._start_show
-        self.ads.can_practice, self.ads.on_practice = self._can_show, self._start_practice
+        self.manage.can_practice, self.manage.on_practice = self._can_show, self._start_practice
         audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
         self.show = None              # 「もう一杯！」の画面
 

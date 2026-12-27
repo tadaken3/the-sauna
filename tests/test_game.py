@@ -4768,10 +4768,20 @@ def test_one_more_follows_the_event(monkeypatch):
         if shown:
             assert v.menu_open() and v.speed == 0 and not v.ads.is_open and not v.can_pan(200, 100)
             at = lambda key: tuple(k * 2 + 6 for k in v.show._buttons()[key][:2])
+            assert v.show.help and v.show.show.cups == 0                # はじめては、遊び方を読んでから始まる
+            v.show.update()
+            v.tap(*at("close"))
+            assert v.show.help
+            v.tap(*at("more"))
+            assert not v.show.help and v.show.show.cups == 1 and g.show_seen
             v.tap(*at("close"))
             assert v.show.show.result is None                          # 注いでいるあいだは、押せない
             for _ in range(screen.POUR + 8):
                 v.show.update()
+            v.tap(*at("help"))                                         # 「？」で読みなおしても、進まない
+            assert v.show.help and v.show.phase == "choose"
+            v.tap(*at("more"))
+            assert not v.show.help and v.show.show.cups == 1 and v.show.phase == "choose"
             v.tap(*at("close"))
             for _ in range(30):
                 v.show.update()
@@ -4784,6 +4794,7 @@ def test_one_more_follows_the_event(monkeypatch):
     g.finish_show(show)
     assert g.cup_best == 4 and g.start_show().goal == 5 and g.fans == ends[1][0] + show.cheers()
     data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).show_seen and not Game(3).show_seen
     assert Game.from_dict(data).cup_best == 4 and Game.from_dict(dict(data, cup_best=99)).cup_best == 0
     del data["cup_best"]
     assert Game.from_dict(data).cup_best == 0
@@ -4820,6 +4831,7 @@ def test_two_masters_choose_who_does_the_event_and_the_practice(monkeypatch):
     """熱波師が 2 人いれば、イベントと練習の担当をえらべる。腕とやる気は、えらんだ人のもの。もどれば、お金はかからない。"""
     import audio
     import pyxel
+    from text_ja import TABS as _tabs
     from view.gfx import UIFont
     from view.main_view import MainView
     font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
@@ -4832,10 +4844,14 @@ def test_two_masters_choose_who_does_the_event_and_the_practice(monkeypatch):
     v = MainView(g, 512, font, small)
     v.overlay = None
     press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
-    v.ads.open()
-    press(v.ads._practice_button())
-    assert v.ads.picking == "practice" and v.show is None
-    press(v.ads._pick_cards()[1])
+    v.manage.open()
+    v.manage.tab, v.manage.masters = _tabs.index("スタッフ"), True
+    press(v.manage._masters_buttons()["practice"])
+    assert v.manage.picking.what == "practice" and v.show is None
+    press(v.manage.picking.back_button())
+    assert v.manage.picking.what is None and v.manage.is_open and v.manage.masters
+    press(v.manage._masters_buttons()["practice"])
+    press(v.manage.picking.cards()[1])
     show = v.show.show
     assert show.practice and show.seat == "aufguss2" and show.level == g.skill("aufguss2")
     show.result = "clear"
@@ -4843,13 +4859,15 @@ def test_two_masters_choose_who_does_the_event_and_the_practice(monkeypatch):
     assert g.staff["aufguss2"]["morale"] == 80 + const.PRACTICE_MORALE and g.staff["aufguss"]["morale"] == 80
     assert g.practiced("aufguss2") and not g.practiced("aufguss")                       # 月 1 回は、人ごとに数える
     v.show, funds = None, g.funds
+    assert v.manage.is_open and v.manage.masters                                        # 終わると、熱波師の画面にもどる
+    v.manage.close()
     v.ads.open()
     press(v.ads._row(0)), press(v.ads._row(0))
-    assert v.ads.picking == "event" and g.funds == funds and g.boost is None
+    assert v.ads.picking.what == "event" and g.funds == funds and g.boost is None
     press(v.ads._close_button())
-    assert v.ads.is_open and v.ads.picking is None and g.funds == funds
+    assert v.ads.is_open and v.ads.picking.what is None and g.funds == funds
     press(v.ads._row(0)), press(v.ads._row(0))
-    press(v.ads._pick_cards()[0])
+    press(v.ads.picking.cards()[0])
     assert g.boost["name"] == "aufguss" and v.show.show.seat == "aufguss" and not v.show.show.practice and not v.ads.is_open
 
 
@@ -4906,25 +4924,45 @@ def test_title_buttons_stay_inside_the_frame():
                     assert x + bw <= x2 or x2 + w2 <= x or y + bh <= y2 or y2 + h2 <= y
 
 
-def test_practice_button_does_not_cover_the_texts_of_its_row():
-    """宣伝の「練習」ボタンは、効き目の文にも、右の費用・「もう一度で決定」にもかからない。"""
+def test_event_row_texts_fit_and_practice_is_on_the_masters_screen(monkeypatch):
+    """宣伝の熱波師イベントの行は、説明と右の文が重ならない。練習は熱波師の画面で、ロウリュの部屋があるときだけ。"""
+    import audio
     import pyxel
     import text_ja
     from view import ads
     from view.gfx import UIFont
     from view.layout import Layout
-    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
     g = rich()
-    add(g, "loyly")
+    room = add(g, "loyly")
     g.staff["aufguss"] = g._new_staff(1, 1000)
     menu = ads.AdsMenu(g, Layout(256), font, lambda *a: None)
     x, y, w, h = menu._row(0)
-    bx, by, bw, bh = menu._practice_button()
     for wait in range(const.AUFGUSS_EVENT["cooldown"] + 1):
         g.event_wait = wait
         _, effect, cost, why = menu._info("event")
-        assert why is None and x + ads.NAME_W + font.text_width(effect) + 2 <= bx
         for right in (text_ja.ADS_AGAIN, text_ja.yen(cost)):
-            assert bx + bw + 2 <= x + w - 4 - font.text_width(right)
-    for boost in text_ja.EVENT_BUSY.values():                                        # ほかの出来事のあいだの文
-        assert x + ads.NAME_W + font.text_width(text_ja.MSG_EVENT_BUSY.format(what=boost, n=4)) + 2 <= bx
+            assert why is None and x + ads.NAME_W + font.text_width(effect) + 4 <= x + w - 4 - font.text_width(right)
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.manage.open()
+    v.manage.tab, v.manage.masters = text_ja.TABS.index("スタッフ"), True
+    bx, by, bw, bh = v.manage._masters_buttons()["practice"]
+    g.demolish(room)
+    v.tap(bx * 2 + 8, by * 2 + 8)
+    assert v.show is None
+    add(g, "loyly")
+    v.tap(bx * 2 + 8, by * 2 + 8)                                                    # 1 人なら、聞かずに始まる
+    assert v.show.show.practice and v.show.show.seat == "aufguss"
+
+
+def test_one_more_help_fits_in_its_panel():
+    """「もう一杯！」の遊び方の文が、札（344px）からはみ出さない。"""
+    import pyxel
+    import text_ja
+    font = pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")
+    for line in text_ja.ONEMORE_HELP:
+        assert font.text_width(line.format(n=7, lives=6)) <= 344 - 40 - 10
+    assert all(font.text_width(line) <= 324 for line in text_ja.ONEMORE_HELP_MODES.values())
