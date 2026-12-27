@@ -5539,3 +5539,25 @@ def test_practice_is_free_and_gives_a_little_exp_once_a_month():
     g.staff["aufguss"]["level"] = const.STAFF_MAX_LEVEL
     practice("clear")
     assert g.master_exp() == 0 and const.PRACTICE_EXP[1] < const.AUFGUSS_EXP[1]        # 毎月のアウフグースより少ない
+
+
+def test_ads_menu_says_what_blocks_the_aufguss_event():
+    """熱波師イベントを開けないとき、いま何が起きていて、あと何週かを出す（「イベント中」だけでは、開いた覚えがなくて迷う）。"""
+    import pyxel
+    import text_ja
+    from view.ads import AdsMenu
+    from view.gfx import UIFont
+    from view.layout import Layout
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    g.hire("aufguss")
+    menu = AdsMenu(g, Layout(256), font, lambda *a: None)
+    assert set(text_ja.EVENT_BUSY) == set(Game._BOOSTS) - {"aufguss"}
+    for name, what in text_ja.EVENT_BUSY.items():
+        g.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": 1.0, "quality": 0.0}
+        why = menu._info("event")[3]
+        assert why == f"{what}中 あと4週" and font.text_width(why) <= 88      # 「練習」のボタンの手前まで
+    g.boost["ticks"] = 1
+    assert menu._info("event")[3].endswith("あと1週")
+    g.boost = None
+    assert menu._info("event")[3] is None

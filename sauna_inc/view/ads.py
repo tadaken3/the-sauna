@@ -3,6 +3,8 @@
 行をタップすると選び、もう一度タップで決める。効き目（来店がおよそ何 % ふえるか）はステージの集客の経路で変わる。
 """
 
+import math
+
 import const as c
 import text_ja as t
 from view import gfx as ui
@@ -54,7 +56,8 @@ class AdsMenu:
             if g.boost is not None and g.boost["name"] == "aufguss":
                 why = t.ADS_RUNNING
             elif g.boost is not None:
-                why = t.MSG_EVENT_BUSY
+                week = c.TICKS_PER_MONTH / 4
+                why = t.MSG_EVENT_BUSY.format(what=t.EVENT_BUSY[g.boost["name"]], n=math.ceil(g.boost["ticks"] / week))
             elif g.staff["aufguss"] is None:
                 why = t.MSG_EVENT_NO_STAFF
             effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)

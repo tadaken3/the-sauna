@@ -32,7 +32,8 @@ from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
-                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_BUSY)
+                   t.MSG_EVENT_NO_STAFF,
+                   *(t.MSG_EVENT_BUSY.format(what=what, n=n) for what in t.EVENT_BUSY.values() for n in range(1, 5)))
 _GOOD_ENDINGS = ("完成！", "完了！", "広げた！", "できた！")
 # 知らせの重さ: (わくの色, 字の色)。good 成功・完成 / info ふつう / warn 注意 / bad 危険・失敗
 TOAST_KINDS = {"good": ("lime", c.LIME), "info": ("ui3", c.WHITE), "warn": ("gold", c.YELLOW), "bad": ("red", c.PINK)}
