@@ -77,6 +77,15 @@ def button(rect, label, font, style="normal", sub=None, icon_name=None):
         pyxel.text(tx, top + i * lh, s, C[col], font)
 
 
+def star_gauge(x, y, before, now):
+    """「名物熱波師」になる人数までの 10 マス（x, y は実際の画面の座標。幅 128）。空きは枠だけ、before から now までにふえたぶんは緑。"""
+    for i in range(10):
+        pyxel.rectb(x + i * 13, y, 11, 12, C["muted"])
+        for fans, col in ((now, "lime"), (before, "gold")):
+            fill = round(9 * max(0.0, min(1.0, fans / c.FANS["star"] * 10 - i)))
+            pyxel.rect(x + i * 13 + 1, y + 1, fill, 10, C[col])
+
+
 def bar(rect, value, col="lime", bg="ui1"):
     """0〜1 の棒。"""
     X, Y, W, H = _hd(rect)

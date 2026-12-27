@@ -368,11 +368,7 @@ class OneMore:
         full = now >= star
         self._text(x, y, t.ONEMORE_STAR_FULL if full else t.ONEMORE_STAR, "gold" if full else "text")
         x += 92
-        for i in range(10):
-            fill = [round(9 * max(0.0, min(1.0, fans / star * 10 - i))) for fans in (now, before)]
-            pyxel.rectb(x + i * 13, y, 11, 12, C["muted"])
-            pyxel.rect(x + i * 13 + 1, y + 1, fill[0], 10, C["lime"])
-            pyxel.rect(x + i * 13 + 1, y + 1, fill[1], 10, C["gold"])
+        uikit.star_gauge(x, y, before, now)
         self._hearts(x + 138, y, math.ceil(joy * up))
 
     def _draw_goals(self):
