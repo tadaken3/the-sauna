@@ -1265,7 +1265,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
                                   "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1274,7 +1274,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
                                   "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
-                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": []}}
+                                  "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -4481,7 +4481,7 @@ def test_passport_draw_spends_a_hat_and_keeps_the_sticker():
     assert pp.balance(state, log) == {"hats": 0, "gold": 0}
     before = json.dumps(state)
     assert pp.draw(state, log, "kanto", "hats", rng) is None          # ハットがない
-    assert pp.draw(state, _passport_log(9), "north", "hats", rng) is None  # まだ出ていない弾
+    assert pp.draw(state, _passport_log(9), "none", "hats", rng) is None  # 知らない弾
     assert json.dumps(state) == before
 
 
@@ -4515,11 +4515,11 @@ def test_passport_swap_and_complete():
 
 def test_passport_clean_drops_broken_values():
     from sim import passport as pp
-    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"]}
+    good = {"spent": {"hats": 5, "gold": 1}, "got": {"ozeki": 4, "sora": 1}, "swapped": 1, "opened": ["kinki"], "since": "2026-12-23"}
     assert pp.clean(json.loads(json.dumps(good))) == good
     bad = {"spent": {"hats": -1, "gold": "x"}, "got": {"ozeki": 2, "none": 3, "sora": True, "saunaz": 0}, "swapped": 9,
            "opened": ["kanto", "none", 3]}
-    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": []}
+    assert pp.clean(bad) == {"spent": {"hats": 0, "gold": 0}, "got": {"ozeki": 2}, "swapped": 0, "opened": [], "since": ""}
     assert pp.clean(None) == pp.clean([1]) == pp.clean({"got": 3, "spent": []}) == pp.new()
 
 
@@ -4562,6 +4562,75 @@ def test_passport_series_opens_on_its_day():
     assert pp.clean(json.loads(json.dumps(state))) == state
     old = {k: v for k, v in state.items() if k != "opened"}                          # この項目のない古い記録
     assert pp.clean(old) == pp.new()
+
+
+def test_passport_series_opens_weeks_after_the_first_day(monkeypatch):
+    """3 台めからは、遊び始めた日から現実の週で開く。日付がおかしくても、いつまでも開かないことはない。"""
+    from sim import passport as pp
+    assert list(pp.SERIES)[:2] == ["kanto", "kinki"] and all("weeks" in s for s in list(pp.SERIES.values())[2:])
+    monkeypatch.setitem(pp.SERIES["kyushu"], "weeks", 2)
+    state = pp.new()
+    assert "kyushu" not in pp.open_series(state, "2027-05-01")                        # 始めた日がまだない
+    assert pp.start(state, "2027-02-20") and not pp.start(state, "2027-02-25") and state["since"] == "2027-02-20"
+    assert pp.mark_open(state, "2027-03-05") == ["kinki"]                             # 13 日め
+    assert pp.mark_open(state, "2027-03-06") == ["kyushu"] and pp.mark_open(state, "2027-03-07") == []
+    assert "kyushu" in pp.open_series(state, "2020-01-01")
+    assert pp.clean(json.loads(json.dumps(state))) == state
+    old = pp.new()                                                                   # 前の版から遊んでいる人
+    assert pp.start(old, "2027-02-20", True) and old["since"] == "2026-12-23" and "kyushu" in pp.open_series(old, "2027-02-20")
+    assert not pp.start(old, "2027-02-21", True) and old["since"] == "2026-12-23"
+    weeks = [s["weeks"] for s in list(pp.SERIES.values())[2:]]
+    assert weeks == sorted(set(weeks))                                               # 1 台ずつ、順番に開く
+    ahead = pp.new()                                                                 # 日付が進んだまま始めて、あとでなおした
+    assert pp.start(ahead, "2099-01-01") and pp.start(ahead, "2027-02-20") and ahead["since"] == "2027-02-20"
+    for bad in (None, 5, "いつか", "20270101", "2027-13-01"):
+        assert pp.clean({"since": bad})["since"] == ""
+
+
+def test_passport_menu_picks_a_machine():
+    """台をえらぶ画面: 開いている台だけえらべる。えらんだ台は、ステッカーのページにも効く。"""
+    import pyxel
+    import text_ja
+    from sim import passport as pp
+    from view import passport as view
+    from view.gfx import UIFont
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    assert len(pp.SERIES) <= view.MENU_SLOTS
+    for width in (512, 640):
+        def book(today, since="2026-12-23"):
+            state = pp.new()
+            state["since"] = since
+            p = view.Passport(width, font, small, state, {}, today=today)
+            p.page = "gacha"
+            return p
+
+        def tap(p, rect):
+            return p.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        p = book("2026-12-31")
+        assert not p._has_menu()                                      # 1 台だけなら、えらぶボタンは出ない
+        tap(p, p._menu_button())
+        assert not p.menu
+        p = book("2027-01-01")
+        tap(p, p._menu_button())
+        assert p.menu
+        tap(p, p._cell(2))                                            # まだの台は、押しても何も起きない
+        assert p.menu and p.series == "kanto"
+        tap(p, p._cell(1))
+        assert not p.menu and p.series == "kinki" and p.result is None
+        tap(p, p._buttons()["visa"])
+        assert p.page == "visa" and p.series == "kinki"
+        tap(p, p._menu_button())
+        tap(p, p._buttons()["id"])                                    # ほかのページへ行くと、えらぶ画面は閉じる
+        assert not p.menu and p.page == "id"
+        p = book("9999-12-31")
+        tap(p, p._menu_button())
+        for i, series in enumerate(pp.SERIES):
+            assert small.text_width(p._series_name(series)) <= p._cell(i)[2] * 2
+            assert series == "kanto" or text_ja.PASS_REGIONS[pp.SERIES[series]["region"]] in p._series_name(series)
+        cells = [p._cell(i) for i in range(view.MENU_SLOTS)]          # 枠は重ならず、下のボタンにもかからない
+        assert all(a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+                   for n, a in enumerate(cells) for b in cells[n + 1:])
+        assert all(c[1] + c[3] <= (view.PAGE_Y + view.PAGE_H) // 2 for c in cells)
 
 
 def test_passport_help_matches_the_rules():
