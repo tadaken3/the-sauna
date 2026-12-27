@@ -45,9 +45,9 @@ class AdsMenu:
         return x + 4, y + 16 + i * ROW_H, w - 8, ROW_H - 1
 
     def _practice_button(self):
-        """熱波師イベントの行の中の「練習」。"""
+        """熱波師イベントの行の中の「練習」。右の「もう一度で決定」にも、左の効き目の文にもかからない所。"""
         x, y, w, h = self._row(0)
-        return x + w - 80, y + 1, 36, h - 2
+        return x + w - 85, y + 1, 36, h - 2
 
     # --- 担当の熱波師 ----------------------------------------------------
     def _begin(self, what):
