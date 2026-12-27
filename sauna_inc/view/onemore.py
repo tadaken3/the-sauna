@@ -31,22 +31,30 @@ class OneMore:
         self.lw = screen_w // 2
         self.dx = (self.lw - 256) // 2
         self.low = pyxel.Image(self.lw, LOW_H)
-        self.f, self.phase, self.at = 0, "pour", 0   # pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
+        self.f, self.phase, self.at = 0, "intro", 0  # intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
         self.beat = 0
         self.cheers = 0          # 上の帯に出す歓声
         self.walkers = []        # 出ていく人 [番号, 歩きはじめたフレーム]
         self.faces = [show.face(i) for i in range(len(show.guests))]
         self.graded = None       # いまの一杯の出来
-        self.gone = show.pour()  # 1 杯目は、すぐ始まる
+        self.gone = []
         self.over = False        # 見終わった（main_view が閉じる）
+        self.help = not game.show_seen  # 遊び方を出しているか（はじめてのときと、「？」を押したとき）
         audio.hush(True)
-        audio.play("pour")
+        if not self.help:
+            self._start()
 
     # --- 進行 ---------------------------------------------------------
     def tension(self):
         """緊張 0～1: 目標への近さと、出ていった人の多さ。"""
         s = self.show
         return min(1.0, max((s.cups - 1) / max(1, s.goal - 1), s.count("out") / s.lives))
+
+    def _start(self):
+        """1 杯目を注ぐ（1 杯目だけは、針を止めなくてよい）。"""
+        self.gone = self.show.pour()
+        self._go("pour")
+        audio.play("pour")
 
     def _go(self, phase):
         self.phase, self.at = phase, self.f
@@ -66,6 +74,8 @@ class OneMore:
 
     def update(self):
         self.f += 1
+        if self.help:
+            return
         k = self.f - self.at
         s = self.show
         if self.phase == "pour":
@@ -94,11 +104,21 @@ class OneMore:
 
     def _buttons(self):
         ox = self.lay.ox
-        return {"close": (ox + 134, 118, 54, 24), "more": (ox + 192, 118, 60, 24)}
+        return {"close": (ox + 134, 118, 54, 24), "more": (ox + 192, 118, 60, 24), "help": (ox + 230, 17, 22, 14)}
 
     def tap(self, px, py):
         b = self._buttons()
-        if self.phase == "choose" and self.f - self.at > 5:  # 連打で、つづけて注いでしまわないように
+        if self.help:
+            if hit(b["more"], px, py):
+                self.help, self.game.show_seen = False, True
+                audio.play("tap")
+                if self.phase == "intro":
+                    self._start()
+            return
+        if self.phase == "choose" and hit(b["help"], px, py):
+            self.help = True
+            audio.play("tap")
+        elif self.phase == "choose" and self.f - self.at > 5:  # 連打で、つづけて注いでしまわないように
             if hit(b["more"], px, py):
                 self._go("aim")
                 audio.play("tap")
@@ -267,7 +287,15 @@ class OneMore:
             pyxel.rect(0, 28, self.w, 204, C["line"])
             pyxel.dither(1.0)
         self._draw_top()
+        if self.help:
+            pyxel.rect(0, 232, self.w, 56, C["ui0"])
+            pyxel.line(0, 232, self.w, 232, C["ui2"])
+            uikit.button(self._buttons()["more"], t.ONEMORE_HELP_START if self.phase == "intro" else t.ONEMORE_HELP_BACK,
+                         self.font.font, "primary")
+            return self._draw_help()
         self._draw_bottom()
+        if self.phase == "choose":
+            uikit.button(self._buttons()["help"], t.ONEMORE_HELP_BUTTON, self.font.font, "normal")
         if banner and self.f - self.at > (12 if clear else 0):
             im, n, _ = banner
             y = 44 if clear else 78
@@ -282,6 +310,25 @@ class OneMore:
                 yy = y + (self.f - self.at) * v
                 if 28 < yy < 228:
                     pyxel.rect(x + 4 * math.sin(yy / 14), yy, 4, 4, C[rng.choice(("gold", "pink", "lime", "water2", "text"))])
+
+    def _draw_help(self):
+        """遊び方の札。目標の杯数と、出ていってよい人数は、その回のもの。"""
+        s, w, h = self.show, 344, 188
+        x, y = (self.w - w) // 2, 36
+        pyxel.dither(0.5)
+        pyxel.rect(0, 28, self.w, 204, C["line"])
+        pyxel.dither(1.0)
+        pyxel.rect(x, y, w, h, C["ui0"])
+        pyxel.rectb(x, y, w, h, C["gold"])
+        self._text(self.w // 2, y + 10, t.ONEMORE_HELP_TITLE, "gold", True)
+        for i, line in enumerate(t.ONEMORE_HELP):
+            yy = y + 34 + i * 22
+            pyxel.circ(x + 22, yy + 6, 8, C["ui2"])
+            self._text(x + 23, yy, str(i + 1), "text", True)
+            self._text(x + 40, yy, line.format(n=s.goal, lives=s.lives), "text")
+        pyxel.line(x + 12, y + 143, x + w - 13, y + 143, C["ui2"])
+        for i, (practice, line) in enumerate(t.ONEMORE_HELP_MODES.items()):  # 本番と練習のちがい
+            self._text(x + 16, y + 149 + i * 18, line, "lime" if practice == s.practice else "muted")
 
     def _draw_top(self):
         s, ox = self.show, self.lay.ox * c.UI_SCALE

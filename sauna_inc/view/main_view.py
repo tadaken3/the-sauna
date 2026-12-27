@@ -196,7 +196,7 @@ class MainView:
         self.statue = statuev.StatueMenu(game, self.lay, font, self.flash)  # 中庭の銅像
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
         self.ads.on_event = self._start_show
-        self.ads.can_practice, self.ads.on_practice = self._can_show, self._start_practice
+        self.manage.can_practice, self.manage.on_practice = self._can_show, self._start_practice
         audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
         self.show = None              # 「もう一杯！」の画面
         if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ

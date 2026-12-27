@@ -797,8 +797,8 @@ ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
-    "event": "来店{v:.1f}倍とサウナの質アップ",
-    "event_soon": "来店{v:.1f}倍（{n}か月後1.5倍）",
+    "event": "1か月、来店{v:.1f}倍。ミニゲームでファン増",
+    "event_soon": "1か月、来店{v:.1f}倍（{n}か月後なら1.5倍）",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
@@ -807,6 +807,17 @@ ADS_EFFECTS = {
 }
 # 「もう一杯！」（熱波師イベントのミニゲーム。7-212）
 VERSION = "v{version} ({build})"  # タイトルのすみ。お問い合わせのときに伝えてもらう
+ONEMORE_HELP_TITLE = "「もう一杯！」の遊び方"   # はじめて遊ぶときと、「？」を押したとき
+ONEMORE_HELP = ("石に水を{n}杯かけきったら、クリア！",
+                "動く針を、まん中でタップすると水をかける",
+                "赤い顔のお客さんは、次の一杯で出ていく",
+                "{lives}人出ていくと、おひらき（失敗）",
+                "きびしいときは「ここでやめる」でもいい")
+ONEMORE_HELP_MODES = {False: "本番: 歓声のぶんファンがふえる。クリアで2倍",   # いま遊んでいるほうを明るく出す
+                      True: "練習: 無料。クリアでやる気が上がり、失敗で下がる"}
+ONEMORE_HELP_START = "はじめる"
+ONEMORE_HELP_BACK = "つづける"
+ONEMORE_HELP_BUTTON = "？"
 ONEMORE_GOAL = "目標 {n}杯"
 ONEMORE_CHEERS = "歓声 {n}"
 ONEMORE_OUT = "退室"
@@ -818,7 +829,7 @@ ONEMORE_SWEAT = "汗の人が{n}人。そろそろ熱い"
 ONEMORE_RED = "赤い顔が{n}人。次の一杯で出る"
 ONEMORE_LEFT = "クリアまで、あと{n}杯"
 ONEMORE_LAST = "この一杯でクリア。歓声が2倍に"
-ONEMORE_CLOSE = "ここで締める"
+ONEMORE_CLOSE = "ここでやめる"
 ONEMORE_MORE = "もう一杯！"
 ONEMORE_NEXT = "つぎへ"
 ONEMORE_RESULT = {"clear": "クリア！", "close": "いい汗だった", "bust": "おひらき…"}

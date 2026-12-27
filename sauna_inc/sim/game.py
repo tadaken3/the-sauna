@@ -86,6 +86,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.pledges = {}   # 点の宣言（7-214）: {発表の番号（0 から。文字）: 届いたときの倍率。0 は宣言しない}
+        self.show_seen = False  # 「もう一杯！」の遊び方を、もう見たか
         self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
@@ -2902,7 +2903,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "cup_best", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
+                 "cup_best", "show_seen", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
