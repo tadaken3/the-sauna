@@ -278,10 +278,10 @@ class OneMore:
     def draw(self):
         s, end = self.show, self.phase == "end"
         clear = s.result == "clear" and end
-        self.move = "towel"
+        self.move = "fan"
         room = self.game.loyly_room()
         if room:
-            self.move = self.game.style(room["id"]).get("move", "towel")
+            self.move = self.game.style(room["id"]).get("move", "fan")
         banner = None
         if end:
             banner = self._banner(t.ONEMORE_RESULT[s.result], "pink" if s.result == "bust" else "gold", 1)

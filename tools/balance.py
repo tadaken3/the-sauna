@@ -440,7 +440,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                    ("style", "loyly", "wood", "kelo")],
         "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
                  ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
-        "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
+        "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "towel")],
     }
     if env.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
         _i = plan.index(("hire", "cook")) + 1
