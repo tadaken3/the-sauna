@@ -5095,8 +5095,13 @@ def test_one_more_goal_is_chosen_and_bigger_goals_pay_more(monkeypatch):
         return won / 500
     rates = [rate(n) for n in (4, 5, 6, 7)]
     assert rates == sorted(rates, reverse=True) and rates[0] > 0.7 and 0.4 < rates[3] < rates[0] - 0.1
-    prizes = [onemore.Show(1).prize(n) for n in (4, 5, 6, 7)]
+    prizes = []
+    for goal in (4, 5, 6, 7):
+        show = onemore.Show(1, goal=goal)
+        show.cups, show.result = goal, "clear"
+        prizes.append(show.fans())
     assert prizes == sorted(prizes) and prizes[3] > prizes[0] * 3
+    assert [onemore.hearts(n) for n in (4, 5, 6, 7)] == [1, 2, 3, 4]
 
     g = rich()
     add(g, "loyly")

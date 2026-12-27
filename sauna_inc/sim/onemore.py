@@ -42,6 +42,11 @@ def next_life(seats):
     return min(((kind, n - seats.get(kind, 0)) for kind, n in ROOMY if seats.get(kind, 0) < n), key=lambda p: p[1], default=None)
 
 
+def hearts(goal):
+    """その目標をクリアしたときの、お客さんのよろこび（ハートの数 1～4）。"""
+    return goal - GOAL_FIRST + 1
+
+
 class Show:
     def __init__(self, seed, level=1, skills=(30, 50, 20), seats=None, goal=GOAL_FIRST, fresh=1.0, practice=False, seat="aufguss"):
         self.seat = seat     # 担当する熱波師の席（const.MASTER_SEATS）
@@ -68,10 +73,6 @@ class Show:
         whole, part = divmod(TOUGH[goal], 1)
         for g, (left, x) in zip(self.guests, self.base):
             g["left"] = left + int(whole) + (x < part)
-
-    def prize(self, goal):
-        """その目標を、ぴったりなしでクリアしたときにふえるファン。"""
-        return round(CHEERS[goal] * CLEAR * self.fresh)
 
     def face(self, i):
         """お客さんの顔: ok 平気 / sweat 汗 / red 赤い顔（次でかならず出る）/ out もう出た。"""
