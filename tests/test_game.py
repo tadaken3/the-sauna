@@ -4653,3 +4653,25 @@ def test_the_build_writes_its_version_for_the_title(tmp_path, monkeypatch):
     assert re.search(r'^VERSION = ""', source, re.M) and re.search(r'^BUILD = ""', source, re.M)   # build_web.sh が書きかえる行
     script = open("tools/build_web.sh", encoding="utf-8").read()
     assert "MARKETING_VERSION" in script and "BUILD_NUMBER" in script
+
+
+def test_ads_menu_says_what_blocks_the_aufguss_event():
+    """熱波師イベントを開けないとき、いま何が起きていて、あと何週かを出す（「イベント中」だけでは、開いた覚えがなくて迷う）。"""
+    import pyxel
+    import text_ja
+    from view.ads import AdsMenu
+    from view.gfx import UIFont
+    from view.layout import Layout
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    g.hire("aufguss")
+    menu = AdsMenu(g, Layout(256), font, lambda *a: None)
+    assert set(text_ja.EVENT_BUSY) == set(Game._BOOSTS) - {"aufguss"}
+    for name, what in text_ja.EVENT_BUSY.items():
+        g.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": 1.0, "quality": 0.0}
+        why = menu._info("event")[3]
+        assert why == f"{what}中 あと4週" and font.text_width(why) <= 88      # 「練習」のボタンの手前まで
+    g.boost["ticks"] = 1
+    assert menu._info("event")[3].endswith("あと1週")
+    g.boost = None
+    assert menu._info("event")[3] is None
