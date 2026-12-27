@@ -23,6 +23,7 @@ WALK = 70                # 出ていく人が、とびらまで歩くフレー�
 AIM_MAX = 3              # 針がこの回数だけ行って帰ったら、ふつうの出来で注ぐ（止められない人のため）
 RESTERS = 6              # クリアのあとの外気浴に描く人数（残った人ぜんぶだと、混みすぎて見える）
 HOLD = 26                # 目標に届いたあと、解放するまでの「間」
+HEART = (".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
 WALLS = ("log0", "log0", "cedar0", "accent0", "leaf1")
 
 
@@ -345,6 +346,30 @@ class OneMore:
                 if 28 < yy < 228:
                     pyxel.rect(x + 4 * math.sin(yy / 14), yy, 4, 4, C[rng.choice(("gold", "pink", "lime", "water2", "text"))])
 
+    @staticmethod
+    def _hearts(x, y, n):
+        """お客さんのよろこびのハート（1 つ 14×12。18 ずつ並べる）。"""
+        for i in range(n):
+            for j, row in enumerate(HEART):
+                for k, on in enumerate(row):
+                    if on == "#":
+                        pyxel.rect(x + i * 18 + k * 2, y + j * 2, 2, 2, C["text" if (j, k) == (1, 1) else "pink"])
+
+    def _draw_star(self, x, y, up):
+        """ファンのゲージ: 「名物熱波師」になる人数まで、今回ふえたぶんが伸びる（up: 0～1）。"""
+        s, star, w = self.show, c.FANS["star"], 130
+        before = self.game.fans
+        now = min(c.FANS["cap"], before + s.fans() * up)
+        full = now >= star
+        self._text(x, y, t.ONEMORE_STAR_FULL if full else t.ONEMORE_STAR, "gold" if full else "text")
+        x += 92
+        pyxel.rect(x - 1, y, w + 2, 12, C["ui2"])
+        pyxel.rect(x, y + 1, w, 10, C["ui1"])
+        pyxel.rect(x, y + 1, round(w * min(1.0, now / star)), 10, C["gold"])
+        pyxel.rect(x, y + 1, round(w * min(1.0, before / star)), 10, C["gold" if full else "accent1"])
+        if s.result == "clear":
+            self._hearts(x + w + 10, y, math.ceil(onemore.hearts(s.goal) * up))
+
     def _draw_goals(self):
         """目標の杯数をえらぶ札。少ないほど安全で、多いほどファンがふえる。"""
         s, k, font = self.show, c.UI_SCALE, self.font.font
@@ -365,9 +390,11 @@ class OneMore:
             for i in range(n):  # 桶の印
                 pyxel.rect(mid - n * 6 + i * 12 + 1, top + 32, 10, 9, C["gold" if on else "ui2"])
             self._text(mid, top + 52, t.ONEMORE_GOALS[n], "text" if on else "muted", True)
-            lines = (t.ONEMORE_PRIZE if on and not s.practice else () if on else t.ONEMORE_LOCKED)
-            for i, line in enumerate(lines):
-                self._text(mid, top + 78 + i * 16, line.format(fans=s.prize(n), n=n - 1), "lime" if on else "muted", True)
+            for i, line in enumerate(() if on else t.ONEMORE_LOCKED):
+                self._text(mid, top + 78 + i * 16, line.format(n=n - 1), "muted", True)
+            if on and not s.practice:
+                self._text(mid, top + 74, t.ONEMORE_JOY, "text", True)
+                self._hearts(mid - onemore.hearts(n) * 9 + 2, top + 92, onemore.hearts(n))
             if on:
                 uikit.button((x + 5, y + h - 23, w - 10, 18), t.BTN_CHOOSE, font, "practice" if s.practice else "primary")
         self._text(self.w // 2, 34, t.ONEMORE_GOALS_NOTE[s.practice], "text", True)
@@ -457,12 +484,13 @@ class OneMore:
             up = min(1.0, (self.f - self.at) / 40)  # ご褒美の数字は、数え上がる
             new = s.result == "clear" and not s.practice and self.game.cup_best < s.goal < onemore.GOAL_MAX
             self._text(ox + 14, 241, t.ONEMORE_NEW_GOAL.format(n=s.goal + 1) if new else t.ONEMORE_END[s.result][0], "text")
-            text = t.ONEMORE_REWARD.format(fans=round(s.fans() * up), buzz=s.buzz() * up)
-            if s.practice:
+            if not s.practice:
+                self._draw_star(ox + 14, 261, up)
+            else:
                 change = self.game.practice_morale(s)
                 text = (t.ONEMORE_MORALE_DONE if change is None else t.ONEMORE_MORALE.format(n=round(change)) if round(change)
                         else t.ONEMORE_MORALE_SAME)
-            self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
+                self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
             tip = (self._grow() if s.result == "bust" else "") or (t.ONEMORE_PRACTICE_TIP[s.result] if s.practice else "") or t.ONEMORE_END[s.result][1]
             if tip and s.result != "clear":
                 pyxel.rect(self.w // 2 - 130, 132, 260, 20, C["line"])
