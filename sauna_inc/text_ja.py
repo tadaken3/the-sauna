@@ -498,6 +498,7 @@ INCIDENTS = {
 }
 INCIDENT_NEXT = "つづける"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
+MSG_EVENT_NO_ROOM = "ロウリュサウナが要る"
 # 熱波師イベントを開けないわけ: いま客足を動かしている、ほかのできごと（EVENTS と同じキー）
 EVENT_BUSY = {"cold_wave": "寒波", "tv": "テレビの反響", "snow": "大雪", "rival": "ライバルの催し", "nuru": "ぬるいサウナ",
               "warm_water": "ぬるい水風呂", "viral": "SNSの行列", "storm": "台風"}

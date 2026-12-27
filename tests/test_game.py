@@ -1126,6 +1126,8 @@ def test_aufguss_event_needs_staff_and_money_and_cools_when_repeated():
     g = rich()
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
+    assert not g.can_hold_event() and not g.hold_event()   # ロウリュのできる部屋がない
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     base = g.arrival_rate()
     before = g.funds
     assert g.hold_event()
@@ -1193,12 +1195,14 @@ def test_action_events_survive_until_the_view_reads_them():
     assert ("business", 0, 0, "sauna_spec") in g.action_events  # step では消えない
     g.action_events.clear()                    # 画面側が読んだら消す
     g.hire("aufguss")
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert g.hold_event() and ("event", 0, 0, "aufguss") in g.action_events
 
 
 def test_running_event_is_saved_and_restored():
     g = rich()
     g.hire("aufguss")
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert g.hold_event()
     run(g, 100)
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
@@ -5551,6 +5555,8 @@ def test_ads_menu_says_what_blocks_the_aufguss_event():
     font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
     g = rich()
     g.hire("aufguss")
+    assert AdsMenu(g, Layout(256), font, lambda *a: None)._info("event")[3] == text_ja.MSG_EVENT_NO_ROOM
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     menu = AdsMenu(g, Layout(256), font, lambda *a: None)
     assert set(text_ja.EVENT_BUSY) == set(Game._BOOSTS) - {"aufguss"}
     for name, what in text_ja.EVENT_BUSY.items():
