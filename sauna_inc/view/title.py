@@ -43,18 +43,18 @@ class Title:
         self.shop = shop or ("THE SAUNA", c.START_SAUNA_TEMP, c.START_WATER_TEMP)
 
     def _buttons(self):
-        lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
-               "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
-               "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14),
+        x = self.ox + c.CORE_W - 59  # 右上の小さいボタン。ロゴにも図面の枠の線にもかからないよう、たてに並べる
+        lic = {"memories": (x, 8, 52, 14),
+               "achievements": (x, 24, 52, 14),
                "passport": (self.ox + 10, 74, 34, 56)}  # 左の、旅券の絵
         if c.INSTAGRAM_URL:
-            lic["instagram"] = (self.ox + c.CORE_W - 56, 50, 52, 14)
+            lic["instagram"] = (x, 40, 52, 14)
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
 
     def tap(self, tx, ty):
-        """"continue" / "new" / "licenses" / "memories" / "achievements" / "passport" / "instagram" を返す。
+        """"continue" / "new" / "memories" / "achievements" / "passport" / "instagram" を返す。
 
         セーブがあるときの "new" は「お店をえらぶ」（枠をえらぶ画面へ）。
 
@@ -104,8 +104,8 @@ class Title:
                 tw = font.text_width(t.BTN_PASSPORT)
                 px.text(x + (rect[2] * S - tw) // 2 + 1, y + 86, t.BTN_PASSPORT, C["bpline"], font)
                 continue
-            if name in ("licenses", "memories", "achievements", "instagram"):
-                label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
+            if name in ("memories", "achievements", "instagram"):
+                label = {"memories": t.MEMORIES_BUTTON,
                          "achievements": t.BTN_ACHIEVEMENTS, "instagram": t.BTN_INSTAGRAM_TITLE}[name]
                 uikit.button(rect, label, self.font.font, "normal")
                 continue

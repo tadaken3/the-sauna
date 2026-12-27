@@ -211,9 +211,7 @@ class App:
 
         if isinstance(scene, Title):
             choice = scene.tap(ux, uy) if tapped else None
-            if choice == "licenses":
-                self.scene = Licenses(self.ui_w, self.font, self.small)
-            elif choice == "memories":
+            if choice == "memories":
                 live = [g.store_id for g in map(self._saved_game, range(plat.SLOTS)) if g is not None]
                 self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive, live)
             elif choice == "achievements":

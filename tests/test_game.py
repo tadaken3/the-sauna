@@ -5669,3 +5669,14 @@ def test_guide_to_a_loyly_room_for_an_idle_master(monkeypatch):
         v._open_master_room()
         assert v.panel.pointed == ("build", "loyly") and v.panel.pointed in v.panel._cards()
 
+
+def test_title_buttons_stay_inside_the_frame():
+    """タイトルのボタンは、図面の枠の線（9px）にかからず、おたがいに重ならない。"""
+    from view.title import Title
+    for w in (256, 320):
+        for has_save in (True, False):
+            rects = list(Title(w, None, has_save)._buttons().values())
+            for i, (x, y, bw, bh) in enumerate(rects):
+                assert x >= 5 and y >= 5 and x + bw <= w - 5 and y + bh <= const.SCREEN_H // const.UI_SCALE - 4
+                for x2, y2, w2, h2 in rects[i + 1:]:
+                    assert x + bw <= x2 or x2 + w2 <= x or y + bh <= y2 or y2 + h2 <= y
