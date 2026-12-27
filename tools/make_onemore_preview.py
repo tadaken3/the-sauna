@@ -181,11 +181,14 @@ work = tempfile.mkdtemp()
 def tone(args, name):
     snd = pyxel.sounds[0]
     snd.set(*args)
+    if name in audio._PCM:
+        snd.pcm(os.path.join(SRC, audio._PCM[name]))
     sec, path = snd.total_sec(), f"{work}/{name}"
     snd.save(path, sec)
     with wave.open(path + ".wav") as w:
         d = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(float) / 32768
         d, rate = d.reshape(-1, w.getnchannels()).mean(1), w.getframerate()
+    snd.pcm()                      # ふつうの音にもどす
     return np.interp(np.arange(round(sec * SR)) * rate / SR, np.arange(len(d)), d, right=0)
 
 
