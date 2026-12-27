@@ -48,6 +48,7 @@ STYLES = {
     "normal": ("ui2", "ui3", "ui1", "text"),
     "primary": ("accent0", "accent1", "line", "text"),
     "armed": ("accent0", "gold", "line", "gold"),
+    "practice": ("plant0", "plant1", "line", "text"),   # 熱波師の練習（「もう一杯！」の赤とまぎれない緑）
     "disabled": ("ui1", "ui1", "ui4", "muted"),
     "tab": ("ui1", "ui2", "ui4", "text"),
     "tab_on": ("ui3", "text", "ui2", "ui0"),
@@ -74,6 +75,15 @@ def button(rect, label, font, style="normal", sub=None, icon_name=None):
             icon(icon_name, tx - 15, top + i * lh)
         col = fg if i == 0 else ("gold" if style != "disabled" else "muted")
         pyxel.text(tx, top + i * lh, s, C[col], font)
+
+
+def star_gauge(x, y, before, now):
+    """「看板熱波師」になる人数までの 10 マス（x, y は実際の画面の座標。幅 128）。空きは枠だけ、before から now までにふえたぶんは緑。"""
+    for i in range(10):
+        pyxel.rectb(x + i * 13, y, 11, 12, C["muted"])
+        for fans, col in ((now, "lime"), (before, "gold")):
+            fill = round(9 * max(0.0, min(1.0, fans / c.FANS["star"] * 10 - i)))
+            pyxel.rect(x + i * 13 + 1, y + 1, fill, 10, C[col])
 
 
 def bar(rect, value, col="lime", bg="ui1"):

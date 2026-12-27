@@ -1508,7 +1508,7 @@ def _theater(o, game, fac, w, d, font):
     pyxel.rect(top[0] - 1, top[1] + 4, 3, 3, C["metal0"])
     if getattr(game, "staff", {}).get("aufguss") and not o.b.animated and _master_home(game, fac):  # 熱波師（塔のわき。動く画面では live が描く）
         m = p(cx - 1.7, cy + 0.2, 0)
-        _master(m[0], m[1], _style(game, fac).get("move", "towel"), game.staff["aufguss"].get("nick"))
+        _master(m[0], m[1], _style(game, fac).get("move", "fan"), game.staff["aufguss"].get("nick"))
     o.box(w - 0.9, 2.85, w - 0.2, 3.5, 0, 9, C["metal1"], C["metal0"], C["metal0"], C["metal2"])  # ウーハー
     o.box(0, d, w + 0.15, d + 0.15, 0, 6, C["cap"], C["wall1"], C["wall0"])  # 手前と右の低い壁（切り口）
     o.box(w, 0, w + 0.15, d, 0, 6, C["cap"], C["wall1"], C["wall0"])
@@ -1784,7 +1784,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
     if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated and _master_home(game, fac):  # 熱波師（動く画面では live が描く）
-        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"),
+        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "fan"),
                 game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
@@ -2273,13 +2273,20 @@ def brand_colors(game):
     return C[bg], C[fg]
 
 
-def customer_goods(game, cu):
-    """そのお客さんが身につけている店のグッズ（person の own）。売れた数が多いほど、身につけて来る人がふえる。"""
+def goods_worn(game, look):
+    """見た目が look のお客さんが、身につけて来た店のグッズ（person の own）。売れた数が多いほど、身につけて来る人がふえる。"""
     bg, fg = brand_colors(game)
     own = {}
     for k, (item, value) in enumerate((("hat", fg), ("tshirt", (bg, fg)), ("towel", fg))):
-        if ((cu.look >> (2 + 3 * k)) * 37 + k * 11) % 100 < game.goods_owners(item) * 100:
+        if ((look >> (2 + 3 * k)) * 37 + k * 11) % 100 < game.goods_owners(item) * 100:
             own[item] = value
+    return own
+
+
+def customer_goods(game, cu):
+    """そのお客さんが身につけている店のグッズ（person の own）。"""
+    bg, fg = brand_colors(game)
+    own = goods_worn(game, cu.look)
     bought = getattr(cu, "bought", None)  # いま買った人は、帰りにそれを身につける
     if bought in ("hat", "tshirt", "towel"):
         own[bought] = {"hat": fg, "tshirt": (bg, fg), "towel": fg}[bought]
@@ -2532,7 +2539,7 @@ def _shop_towel(game):
 
 def _master_live(iso, game, fac, f):
     """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
-    move = _style(game, fac).get("move", "towel")
+    move = _style(game, fac).get("move", "fan")
     cyc = aufguss_cycle(game)
     who = game.staff["aufguss"].get("nick")
     tx, ty = _master_stage(fac)

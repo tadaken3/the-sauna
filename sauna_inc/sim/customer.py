@@ -276,7 +276,7 @@ class Customer:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
             self._react_to_style(game, fac)  # サウナ室のこだわり（テレビ・暗め・香りなど）が合うか
             if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
-                self.fun = max(self.fun, c.FUN_EVENT)
+                self.fun = max(self.fun, c.FUN_EVENT * game.boost_value("quality") / c.AUFGUSS_EVENT["quality"])  # 続けて開いた回は、盛り上がりが小さい
             if fac.kind == "theater":  # 音と光とオートロウリュ。熱波師がいれば、アウフグースのぶんまで盛り上がる
                 self.fun = max(self.fun, c.FUN_THEATER, game.aufguss_show())
                 self.liked.add("loyly")
