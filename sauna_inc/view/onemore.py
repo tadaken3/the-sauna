@@ -32,7 +32,8 @@ class OneMore:
         self.lw = screen_w // 2
         self.dx = (self.lw - 256) // 2
         self.low = pyxel.Image(self.lw, LOW_H)
-        self.f, self.phase, self.at = 0, "intro", 0  # intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
+        self.goals = onemore.goals_of(game.cup_best)  # えらべる目標の杯数
+        self.f, self.phase, self.at = 0, "goal" if len(self.goals) > 1 else "intro", 0  # goal 目標をえらぶ / intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
         self.own = [isov.goods_worn(game, g["look"]) for g in show.guests]  # 身につけて来た、店のグッズ
         self.beat = 0
         self.cheers = 0          # 上の帯に出す歓声
@@ -44,7 +45,7 @@ class OneMore:
         self.again = False       # 練習を、同じ人でもう一回（main_view が始める）
         self.help = not game.show_seen  # 遊び方を出しているか（はじめてのときと、「？」を押したとき）
         audio.hush(True)
-        if not self.help:
+        if self.phase == "intro" and not self.help:
             self._start()
 
     # --- 進行 ---------------------------------------------------------
@@ -58,6 +59,18 @@ class OneMore:
         self.gone = self.show.pour()
         self._go("pour")
         audio.play("pour")
+
+    def cards(self):
+        """目標の札 [(杯数, 場所)]（部品の座標）。まだえらべないものも出す。"""
+        return [(n, (self.lay.ox + 6 + i * 62, 28, 58, 84)) for i, n in enumerate(t.ONEMORE_GOALS)]
+
+    def _choose_goal(self, n):
+        self.show.set_goal(n)
+        self.faces = [self.show.face(i) for i in range(len(self.show.guests))]
+        audio.play("tap")
+        self._go("intro")
+        if not self.help:
+            self._start()
 
     def _go(self, phase):
         self.phase, self.at = phase, self.f
@@ -111,6 +124,11 @@ class OneMore:
 
     def tap(self, px, py):
         b = self._buttons()
+        if self.phase == "goal":
+            for n, card in self.cards():
+                if n in self.goals and hit(card, px, py):
+                    return self._choose_goal(n)
+            return
         if self.help:
             if hit(b["more"], px, py):
                 self.help, self.game.show_seen = False, True
@@ -300,6 +318,8 @@ class OneMore:
             pyxel.dither(0.5)
             pyxel.rect(0, 28, self.w, 204, C["line"])
             pyxel.dither(1.0)
+        if self.phase == "goal":
+            return self._draw_goals()
         self._draw_top()
         if self.help:
             pyxel.rect(0, 232, self.w, 56, C["ui0"])
@@ -324,6 +344,41 @@ class OneMore:
                 yy = y + (self.f - self.at) * v
                 if 28 < yy < 228:
                     pyxel.rect(x + 4 * math.sin(yy / 14), yy, 4, 4, C[rng.choice(("gold", "pink", "lime", "water2", "text"))])
+
+    def _draw_goals(self):
+        """目標の杯数をえらぶ札。少ないほど安全で、多いほどファンがふえる。"""
+        s, k, font = self.show, c.UI_SCALE, self.font.font
+        for y, h in ((0, 28), (232, 56)):
+            pyxel.rect(0, y, self.w, h, C["ui0"])
+        pyxel.line(0, 28, self.w, 28, C["ui2"])
+        pyxel.line(0, 232, self.w, 232, C["ui2"])
+        pyxel.dither(0.5)
+        pyxel.rect(0, 29, self.w, 203, C["line"])
+        pyxel.dither(1.0)
+        pyxel.rect(0, 29, self.w, 23, C["ui0"])
+        self._text(self.w // 2, 8, t.ONEMORE_GOALS_TITLE, "gold", True)
+        for n, (x, y, w, h) in self.cards():
+            on = n in self.goals
+            uikit.panel((x, y, w, h), border="gold" if on else "ui2")
+            mid, top = (x + w // 2) * k, y * k
+            self._text(mid, top + 12, t.ONEMORE_CUPS.format(n=n), "gold" if on else "muted", True)
+            for i in range(n):  # 桶の印
+                pyxel.rect(mid - n * 6 + i * 12 + 1, top + 32, 10, 9, C["gold" if on else "ui2"])
+            self._text(mid, top + 52, t.ONEMORE_GOALS[n], "text" if on else "muted", True)
+            lines = (t.ONEMORE_PRIZE if on and not s.practice else () if on else t.ONEMORE_LOCKED)
+            for i, line in enumerate(lines):
+                self._text(mid, top + 78 + i * 16, line.format(fans=s.prize(n), n=n - 1), "lime" if on else "muted", True)
+            if on:
+                uikit.button((x + 5, y + h - 23, w - 10, 18), t.BTN_CHOOSE, font, "practice" if s.practice else "primary")
+        self._text(self.w // 2, 34, t.ONEMORE_GOALS_NOTE[s.practice], "text", True)
+        grow = self._grow()
+        self._text(self.w // 2, 242 if grow else 252, t.ONEMORE_LIVES.format(lives=s.lives), "pink", True)
+        self._text(self.w // 2, 260, grow, "text", True)
+
+    def _grow(self):
+        """おひらきになる人数を、ふやす方法。もう最大なら空。"""
+        s = self.show
+        return t.ONEMORE_ROOMY[s.next_life[0]].format(n=s.next_life[1], lives=s.lives + 1) if s.next_life else ""
 
     def _draw_help(self):
         """遊び方の札。目標の杯数と、出ていってよい人数は、その回のもの。"""
@@ -400,14 +455,15 @@ class OneMore:
             uikit.button(b["more"], t.ONEMORE_MORE, font, "armed" if left == 1 and (self.f // 8) % 2 else "primary")
         elif self.phase == "end":
             up = min(1.0, (self.f - self.at) / 40)  # ご褒美の数字は、数え上がる
-            self._text(ox + 14, 241, t.ONEMORE_END[s.result][0], "text")
+            new = s.result == "clear" and not s.practice and self.game.cup_best < s.goal < onemore.GOAL_MAX
+            self._text(ox + 14, 241, t.ONEMORE_NEW_GOAL.format(n=s.goal + 1) if new else t.ONEMORE_END[s.result][0], "text")
             text = t.ONEMORE_REWARD.format(fans=round(s.fans() * up), buzz=s.buzz() * up)
             if s.practice:
                 change = self.game.practice_morale(s)
                 text = (t.ONEMORE_MORALE_DONE if change is None else t.ONEMORE_MORALE.format(n=round(change)) if round(change)
                         else t.ONEMORE_MORALE_SAME)
             self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
-            tip = (t.ONEMORE_PRACTICE_TIP[s.result] if s.practice else "") or t.ONEMORE_END[s.result][1]
+            tip = (self._grow() if s.result == "bust" else "") or (t.ONEMORE_PRACTICE_TIP[s.result] if s.practice else "") or t.ONEMORE_END[s.result][1]
             if tip and s.result != "clear":
                 pyxel.rect(self.w // 2 - 130, 132, 260, 20, C["line"])
                 self._text(self.w // 2, 136, tip, "text", True)

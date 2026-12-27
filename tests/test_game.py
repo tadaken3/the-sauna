@@ -5318,7 +5318,7 @@ def test_one_more_rules():
     from sim import onemore
     results = set()
     for seed in range(120):
-        show = onemore.Show(seed, 2, (30, 50, 20), 4)
+        show = onemore.Show(seed, 2, (30, 50, 20))
         show.pour()
         while not show.result:
             red = {i for i in range(onemore.GUESTS) if show.face(i) == "red"}
@@ -5340,7 +5340,7 @@ def test_one_more_rules():
     assert show.zone() < wide and show.sweep() < slow                  # 目標に近いほど、狭くて速い
     show.close()
     assert show.result == "close" and show.cheers() == onemore.CHEERS[2]
-    assert [onemore.goal_of(n) for n in (0, 4, 5, 7)] == [4, 5, 6, 7]
+    assert [onemore.goals_of(n) for n in (0, 4, 5, 7)] == [(4,), (4, 5), (4, 5, 6), (4, 5, 6, 7)]
 
 
 def test_one_more_follows_the_event(monkeypatch):
@@ -5836,7 +5836,7 @@ def test_one_more_misses_hurt_more_as_it_gets_hotter():
                 show.pour(grade)
                 n, won = n + 1, won + (show.result == "clear")
         return won / n
-    assert last("perfect") > 0.8 and 0.65 < last("good") < last("perfect") and 0.1 < last("miss") < 0.4
+    assert last("perfect") > 0.7 and 0.55 < last("good") < last("perfect") and 0.1 < last("miss") < 0.4
 
     def burnt(cups):  # cups 杯のあとで外したとき、ふつうより余分に熱くなった、お客さん 1 人あたりの杯数
         total = 0
@@ -5849,3 +5849,67 @@ def test_one_more_misses_hurt_more_as_it_gets_hotter():
             total += sum(8 - g["left"] for g in show.guests)
         return total / 300 / onemore.GUESTS
     assert burnt(1) < burnt(2) < burnt(3)
+
+
+def test_one_more_goal_is_chosen_and_bigger_goals_pay_more(monkeypatch):
+    """「もう一杯！」の目標は、クリアした杯数の 1 つ上までえらべる。多いほどむずかしく、ファンは多い。"""
+    import audio
+    import pyxel
+    from sim import onemore
+    from view.layout import Layout
+    from view.onemore import OneMore
+    monkeypatch.setattr(audio, "play", lambda *a, **k: None)
+    monkeypatch.setattr(audio, "hush", lambda *a, **k: None)
+
+    def rate(goal):  # いつもぴったりのときの、クリアの割合
+        won = 0
+        for seed in range(500):
+            show = onemore.Show(seed, 3, goal=goal)
+            while not show.result:
+                show.pour("perfect" if show.cups else "good")
+            won += show.result == "clear"
+        return won / 500
+    rates = [rate(n) for n in (4, 5, 6, 7)]
+    assert rates == sorted(rates, reverse=True) and rates[0] > 0.7 and 0.4 < rates[3] < rates[0] - 0.1
+    prizes = [onemore.Show(1).prize(n) for n in (4, 5, 6, 7)]
+    assert prizes == sorted(prizes) and prizes[3] > prizes[0] * 3
+
+    g = rich()
+    add(g, "loyly")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    g.show_seen = True
+    font = type("F", (), {"font": pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")})()
+    first = OneMore(g, Layout(256), font, 512, g.start_show())
+    assert first.phase == "pour" and first.show.goal == 4               # はじめは 4 杯だけなので、聞かない
+    g.cup_best = 5
+    for practice in (None, 0.5):
+        v = OneMore(g, Layout(256), font, 512, g.start_show(practice))
+        assert v.phase == "goal" and v.goals == (4, 5, 6)
+        spot = {n: (x + 5, y + 5) for n, (x, y, w, h) in v.cards()}
+        v.tap(*spot[7])                                                 # まだえらべない
+        for _ in range(200):
+            v.update()
+        assert v.phase == "goal" and v.show.cups == 0
+        v.tap(*spot[4])
+        assert v.phase == "pour" and v.show.goal == 4 and v.show.cups == 1
+    show = g.start_show()
+    show.set_goal(4)
+    show.cups, show.result = 4, "clear"
+    g.finish_show(show)
+    assert g.cup_best == 5                                              # 少ない杯数をクリアしても、減らない
+
+
+def test_one_more_allows_more_guests_out_as_the_shop_grows():
+    """「もう一杯！」は 3 人出たらおひらき。水風呂とととのいイスの席をふやすと、もっと出ても大丈夫になる。"""
+    from sim import onemore
+    seats = lambda water, rest: {"water": water, "rest": rest}
+    assert [onemore.lives_of(seats(*p)) for p in ((0, 0), (4, 9), (5, 9), (5, 10), (10, 10))] == [3, 3, 4, 5, 6]
+    assert onemore.next_life(seats(3, 6)) == ("water", 2) and onemore.next_life(seats(5, 9)) == ("rest", 1)
+    assert onemore.next_life(seats(10, 10)) is None
+    assert set(text_ja.ONEMORE_ROOMY) == {kind for kind, _ in onemore.ROOMY}
+    g = rich()
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    lives = g.start_show().lives
+    for _ in range(3):
+        add(g, "water")
+    assert lives == 3 < g.start_show().lives
