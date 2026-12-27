@@ -25,7 +25,8 @@ _SE = {
     "over": (10, 3, "e2d2c2a1", "t", "5554", "nnnf", 24),
 }
 # 波形で持つ音: Pyxel の雑音は 2,000Hz あたりまでで、蒸気の「サーッ」が出ない（tools/make_pour_sound.py で作る）
-_PCM = {"pour": "assets/pour.wav"}
+# 中身は WAV。名前を .wav にすると、iOS の Capacitor が HTTP の 200 を付けずに返し、Pyxel が読めない
+_PCM = {"pour": "assets/pour.bin"}
 _BGM_MELODY, _BGM_BASS = 20, 21
 _MELODY = "e3rg3ra3rg3r" "e3rd3rc3rrr" "d3re3rg3re3r" "d3rc3rd3rrr"
 _BASS = "c2rrrg1rrr" "a1rrre1rrr" "f1rrrc2rrr" "g1rrrg1rrr"

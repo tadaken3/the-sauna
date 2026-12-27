@@ -1,4 +1,4 @@
-"""石に水がかかる「ジュワ～」の音を作る（sauna_inc/assets/pour.wav）。作り方は、PV の音（tools/pv3/sound.py の sizzle と thud）と同じ。
+"""石に水がかかる「ジュワ～」の音を作る（sauna_inc/assets/pour.bin。中身は WAV。名前のわけは audio._PCM）。作り方は、PV の音（tools/pv3/sound.py の sizzle と thud）と同じ。
 
 使い方: python3 tools/make_pour_sound.py   （numpy が要る。外の素材は使わない）
 Pyxel の雑音は 2,000Hz あたりまでしか出ず、こもって聞こえるので、これだけは波形で持つ。
@@ -9,7 +9,7 @@ import wave
 import numpy as np
 
 SR, SEC = 22050, 1.9
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sauna_inc", "assets", "pour.wav")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sauna_inc", "assets", "pour.bin")
 rng = np.random.default_rng(12)
 t = np.arange(int(SR * SEC)) / SR
 
