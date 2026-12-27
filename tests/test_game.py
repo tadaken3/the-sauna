@@ -490,6 +490,7 @@ def test_applicants_have_traits_and_you_choose():
             assert all(cd["trait"] in const.STAFF_TRAITS[role] for cd in cands)
             seen |= {(role, cd["trait"]) for cd in cands}
     assert len(seen) == sum(len(v) for v in const.STAFF_TRAITS.values())   # どの特徴も出る
+    add(g, "loyly")                                                # 熱波師は、ロウリュの部屋ができてから雇える
     g._refresh_candidates()
     while len(g.candidates["aufguss"]) < 2:
         g._refresh_candidates()
@@ -505,6 +506,7 @@ def test_applicants_have_traits_and_you_choose():
 
     def with_trait(role, trait):
         game = rich()
+        add(game, "loyly")
         if role == "cook":                                        # 調理は、食事処が建ってから
             assert game.build("restaurant", 0, 0, "down", 4)
         game.candidates[role] = [{"level": 2, "ask": 1300, **({"trait": trait} if trait else {})}]
@@ -1124,10 +1126,12 @@ def test_first_place_wins_once():
 
 def test_aufguss_event_needs_staff_and_money_and_cools_when_repeated():
     g = rich()
+    g.staff["aufguss"] = g._new_staff(1, 1000)
+    assert not g.can_hold_event() and not g.hold_event()   # ロウリュのできる部屋がない
+    g.staff["aufguss"] = None
+    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
-    assert not g.can_hold_event() and not g.hold_event()   # ロウリュのできる部屋がない
-    assert g.build("loyly", 0, *g.find_space("loyly", 0))
     base = g.arrival_rate()
     before = g.funds
     assert g.hold_event()
@@ -1201,8 +1205,8 @@ def test_action_events_survive_until_the_view_reads_them():
 
 def test_running_event_is_saved_and_restored():
     g = rich()
-    g.hire("aufguss")
     assert g.build("loyly", 0, *g.find_space("loyly", 0))
+    g.hire("aufguss")
     assert g.hold_event()
     run(g, 100)
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
@@ -4668,7 +4672,7 @@ def test_ads_menu_says_what_blocks_the_aufguss_event():
     from view.layout import Layout
     font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
     g = rich()
-    g.hire("aufguss")
+    g.staff["aufguss"] = g._new_staff(1, 1000)
     assert AdsMenu(g, Layout(256), font, lambda *a: None)._info("event")[3] == text_ja.MSG_EVENT_NO_ROOM
     assert g.build("loyly", 0, *g.find_space("loyly", 0))
     menu = AdsMenu(g, Layout(256), font, lambda *a: None)
@@ -4785,33 +4789,81 @@ def test_one_more_follows_the_event(monkeypatch):
     assert Game.from_dict(data).cup_best == 0
 
 
-def test_practice_is_free_and_gives_a_little_exp_once_a_month():
-    """練習: 無料で何度でも。ファン・話題・目標は動かず、月に 1 回だけ熱波師の経験になる。最高レベルではもらえない。"""
+def test_practice_moves_the_masters_morale_once_a_month():
+    """練習: 無料で何度でも。ファン・話題・目標・経験は動かず、月の 1 回目だけ、クリアでやる気が上がり、おひらきで下がる。"""
     g = Game(3, "city")
-    g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+    s = g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
 
-    def practice(result):
+    def practice(result, morale=None):
+        g.month += 1
+        s["morale"] = s["morale"] if morale is None else morale
+        again(result)
+        return s["morale"]
+
+    def again(result):
         show = g.start_show(practice=0.5)
         show.cups, show.result = 4, result
         g.finish_show(show)
-    state = lambda: (g.fans, g.buzz, g.funds, g.cup_best, g.boost, g.event_wait)
-    before = state()
-    practice("bust")
-    assert g.master_exp() == const.PRACTICE_EXP[0] and state() == before
-    practice("clear")
-    assert g.master_exp() == const.PRACTICE_EXP[0]                                    # 同じ月は 1 回だけ
-    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).practice_month == g.month
-    g.month += 1
-    practice("clear")
-    assert g.master_exp() == sum(const.PRACTICE_EXP) and state() == before
-    g.month += 1
-    g.staff["aufguss"]["exp"] = g.master_exp_need() - 1
-    practice("close")
-    assert g.staff["aufguss"]["level"] == 2 and g.master_exp() == 0                   # たまりきれば、レベルが上がる
-    g.month += 1
-    g.staff["aufguss"]["level"] = const.STAFF_MAX_LEVEL
-    practice("clear")
-    assert g.master_exp() == 0 and const.PRACTICE_EXP[1] < const.AUFGUSS_EXP[1]        # 毎月のアウフグースより少ない
+    state = lambda: (g.fans, g.buzz, g.funds, g.cup_best, g.boost, g.event_wait, g.master_exp(), s["level"])
+    before, step = state(), const.PRACTICE_MORALE
+    assert practice("clear") == 80 + step
+    again("clear"), again("bust")
+    assert s["morale"] == 80 + step                                                    # 同じ月は 1 回目だけ
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).practiced("aufguss")
+    assert practice("bust") == 80 and practice("close") == 80
+    assert practice("clear", 98) == 100
+    assert practice("bust", 52) == const.PRACTICE_FLOOR and practice("bust", 30) == 30  # 失敗だけでは、引き抜かれるほど下がらない
+    assert state() == before
+
+
+def test_two_masters_choose_who_does_the_event_and_the_practice(monkeypatch):
+    """熱波師が 2 人いれば、イベントと練習の担当をえらべる。腕とやる気は、えらんだ人のもの。もどれば、お金はかからない。"""
+    import audio
+    import pyxel
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    add(g, "loyly")
+    for seat, level, nick in (("aufguss", 1, 1), ("aufguss2", 3, 2)):
+        g.staff[seat] = {"level": level, "wage": 1200, "ask": 1200, "morale": 80, "nick": nick}
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
+    v.ads.open()
+    press(v.ads._practice_button())
+    assert v.ads.picking == "practice" and v.show is None
+    press(v.ads._pick_cards()[1])
+    show = v.show.show
+    assert show.practice and show.seat == "aufguss2" and show.level == g.skill("aufguss2")
+    show.result = "clear"
+    g.finish_show(show)
+    assert g.staff["aufguss2"]["morale"] == 80 + const.PRACTICE_MORALE and g.staff["aufguss"]["morale"] == 80
+    assert g.practiced("aufguss2") and not g.practiced("aufguss")                       # 月 1 回は、人ごとに数える
+    v.show, funds = None, g.funds
+    v.ads.open()
+    press(v.ads._row(0)), press(v.ads._row(0))
+    assert v.ads.picking == "event" and g.funds == funds and g.boost is None
+    press(v.ads._close_button())
+    assert v.ads.is_open and v.ads.picking is None and g.funds == funds
+    press(v.ads._row(0)), press(v.ads._row(0))
+    press(v.ads._pick_cards()[0])
+    assert g.boost["name"] == "aufguss" and v.show.show.seat == "aufguss" and not v.show.show.practice and not v.ads.is_open
+
+
+def test_master_needs_a_loyly_room_to_be_hired():
+    """熱波師を新しく雇えるのは、ロウリュサウナかサウナシアターができてから。もういる人は、部屋がなくなっても残る。"""
+    g = rich()
+    cands = lambda: g.candidates.update(aufguss=[{"level": 1, "ask": 1000, "trait": "learner", "who": 3}])
+    cands()
+    assert not g.can_recruit("aufguss") and not g.hire("aufguss")
+    room = add(g, "loyly")
+    assert g.hire("aufguss")
+    cands()
+    g.demolish(room)
+    assert g.loyly_room() is None and g.staff["aufguss"] and not g.can_recruit("aufguss2") and not g.hire("aufguss2")
 
 
 def test_guide_to_a_loyly_room_for_an_idle_master(monkeypatch):

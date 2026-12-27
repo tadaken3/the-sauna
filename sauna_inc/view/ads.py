@@ -8,6 +8,7 @@ import math
 import const as c
 import text_ja as t
 from view import gfx as ui
+from view import iso as isov
 from view import uikit
 from view.layout import hit
 
@@ -21,15 +22,16 @@ class AdsMenu:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.armed = None
+        self.picking = None   # 熱波師が 2 人いるとき、担当をえらんでいるところ（"event" / "practice"）
         self.can_practice = lambda: False   # 「もう一杯！」の練習ができるか / 始める（main_view が入れる）
         self.on_practice = None
         self.on_event = None  # 熱波師イベントを開いたあと（「もう一杯！」。main_view が入れる）
 
     def open(self):
-        self.is_open, self.armed = True, None
+        self.is_open, self.armed, self.picking = True, None, None
 
     def close(self):
-        self.is_open, self.armed = False, None
+        self.is_open, self.armed, self.picking = False, None, None
 
     def rect(self):
         return self.lay.ox + 6, c.HUD_H + 1, c.CORE_W - 12, c.BAR_Y - c.HUD_H - 2
@@ -46,6 +48,46 @@ class AdsMenu:
         """熱波師イベントの行の中の「練習」。"""
         x, y, w, h = self._row(0)
         return x + w - 80, y + 1, 36, h - 2
+
+    # --- 担当の熱波師 ----------------------------------------------------
+    def _begin(self, what):
+        """イベント・練習を始める。熱波師が 2 人いれば、先に担当をえらぶ。"""
+        if self.game.staff["aufguss2"] and self.can_practice():
+            self.picking = what
+        else:
+            self._start(what, "aufguss")
+
+    def _start(self, what, seat):
+        self.picking = None
+        if what == "practice":
+            self.on_practice(seat)
+            self.close()
+        elif self.game.hold_event():
+            if self.on_event and self.on_event(seat):
+                self.close()
+            else:
+                self.flash(t.ADS_DONE.format(name=t.ADS_NAMES["event"]))
+
+    def _pick_cards(self):
+        x, y, w, h = self.rect()
+        cw = (w - 16) // 2
+        return [(x + 6 + i * (cw + 4), y + 20, cw, h - 26) for i in range(2)]
+
+    def _draw_pick(self):
+        g = self.game
+        x, y, w, h = self.rect()
+        self._text(x + 6, y + 3, t.ONEMORE_PICK[self.picking], c.YELLOW)
+        uikit.button(self._close_button(), t.BTN_BACK, self.font.font, "normal")
+        for seat, (cx, cy, cw, ch) in zip(c.MASTER_SEATS, self._pick_cards()):
+            s = g.staff[seat]
+            uikit.panel((cx, cy, cw, ch), shadow=False)
+            isov.master_portrait((cx + cw - 30) * c.UI_SCALE, (cy + 6) * c.UI_SCALE, s.get("nick", 0))
+            self._text(cx + 6, cy + 6, t.master_name(s), c.YELLOW)
+            self._text(cx + 6, cy + 19, t.STAFF_LEVEL.format(level=s["level"]), c.WHITE)
+            self._text(cx + 6, cy + 32, t.ONEMORE_PICK_MORALE.format(n=round(s["morale"])), c.LBLUE)
+            if self.picking == "practice" and g.practiced(seat):  # 練習はできるが、やる気はもう動かない
+                self._text(cx + 6, cy + 45, t.ONEMORE_PICK_DONE, c.GRAY)
+            uikit.button((cx + 6, cy + ch - 21, cw - 12, 16), t.BTN_CHOOSE, self.font.font, "primary")
 
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
@@ -75,13 +117,21 @@ class AdsMenu:
     def tap(self, px, py):
         if not self.is_open:
             return False
+        if self.picking:  # 札のどこを押しても、その人にきまる
+            if hit(self._close_button(), px, py) or not hit(self.rect(), px, py):
+                self.picking = None
+                return True
+            for seat, card in zip(c.MASTER_SEATS, self._pick_cards()):
+                if hit(card, px, py):
+                    self._start(self.picking, seat)
+                    break
+            return True
         if hit(self._close_button(), px, py) or not hit(self.rect(), px, py):
             self.close()
             return True
         g = self.game
         if self.can_practice() and hit(self._practice_button(), px, py):
-            self.on_practice()
-            self.close()
+            self._begin("practice")
             return True
         for i, key in enumerate(ROWS):
             if not hit(self._row(i), px, py):
@@ -95,10 +145,9 @@ class AdsMenu:
                 self.armed = key
             else:
                 self.armed = None
-                done = g.hold_event() if key == "event" else g.run_ad(key)
-                if done and key == "event" and self.on_event and self.on_event():
-                    self.close()
-                elif done:
+                if key == "event":
+                    self._begin("event")
+                elif g.run_ad(key):
                     self.flash(t.ADS_DONE.format(name=t.ADS_NAMES[key]))
         return True
 
@@ -111,6 +160,8 @@ class AdsMenu:
         g = self.game
         x, y, w, h = self.rect()
         uikit.panel((x, y, w, h), border="gold")
+        if self.picking:
+            return self._draw_pick()
         self._text(x + 6, y + 3, t.ADS_TITLE, c.YELLOW)
         if g.is_crowded():  # 満員の店に客を呼んでも、入れない客と不満がふえるだけ
             self._text(x + 56, y + 3, t.ADS_CROWDED, c.PINK)

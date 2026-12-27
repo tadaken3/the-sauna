@@ -381,16 +381,16 @@ class MainView:
         return (self.tutorial is None and self.game.loyly_room() is not None
                 and self.game.staff["aufguss"] is not None)
 
-    def _start_practice(self):
-        """練習: 無料で何度でも。ファンや話題は増えず、月に 1 回だけ熱波師の経験になる。"""
+    def _start_practice(self, seat="aufguss"):
+        """練習: 無料で何度でも。ファンや話題は増えず、1 人につき月に 1 回だけ、熱波師のやる気が動く。"""
         import random
-        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(random.random()))
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(random.random(), seat))
 
-    def _start_show(self):
+    def _start_show(self, seat="aufguss"):
         """熱波師イベントのあとに「もう一杯！」を始める。"""
         if not self._can_show():
             return False
-        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show())
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(seat=seat))
         return True
 
     def _on_extension(self, hx, hy):

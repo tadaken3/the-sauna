@@ -29,7 +29,8 @@ def goal_of(best):
 
 
 class Show:
-    def __init__(self, seed, level=1, skills=(30, 50, 20), seats=0, goal=GOAL_FIRST, fresh=1.0, practice=False):
+    def __init__(self, seed, level=1, skills=(30, 50, 20), seats=0, goal=GOAL_FIRST, fresh=1.0, practice=False, seat="aufguss"):
+        self.seat = seat     # 担当する熱波師の席（const.MASTER_SEATS）
         self.fresh, self.practice = fresh, practice  # イベントの盛り上がり（続けて開くと小さい）/ 練習（ファンも話題も増えない）
         self.rng = random.Random(seed)
         self.level, self.goal = level, goal

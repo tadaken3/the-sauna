@@ -46,7 +46,6 @@ class Game:
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
         self.cup_best = 0   # 「もう一杯！」でクリアした、いちばん多い杯数（7-212）
-        self.practice_month = -1  # 「もう一杯！」の練習で、さいごに経験をもらった月（月に 1 回だけ）
         self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
@@ -1178,11 +1177,12 @@ class Game:
         return const.ROLE_CREW * eco.monthly_wage(hourly, self.hours)
 
     def can_recruit(self, role):
-        """その役職を募集できるか（調理は、食事処が建ってから）。"""
+        """その役職を募集できるか（調理は食事処、熱波師はロウリュサウナかサウナシアターが建ってから）。"""
         if role == const.MASTER_SEATS[1]:  # 2 人目の熱波師は、1 人目がいてから
-            return bool(self.staff["aufguss"])
+            if not self.staff["aufguss"]:
+                return False
         need = const.ROLE_NEEDS.get(role)
-        return need is None or need in self.kinds
+        return need is None or any(kind in self.kinds for kind in need)
 
     def hire(self, role, index=0):
         """応募者（index 番目）を雇う。"""
@@ -2047,27 +2047,35 @@ class Game:
         self._start_boost("aufguss", arrival, ev["quality"] * fresh, fresh)
         return True
 
-    def start_show(self, practice=None):
-        """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。"""
+    def start_show(self, practice=None, seat="aufguss"):
+        """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。seat: 担当する熱波師の席。"""
         seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
         fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
         seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"
-        return onemore.Show(seed, self.master_skill(), self.skill_mix(), seats, onemore.goal_of(self.cup_best), fresh, practice is not None)
+        return onemore.Show(seed, self.skill(seat), self.skill_mix(), seats, onemore.goal_of(self.cup_best), fresh, practice is not None, seat)
 
-    def practice_exp(self, show):
-        """練習を終えたときに、看板の熱波師がもらえる経験。今月もうもらった・最高のレベルなら 0。"""
-        s = self.staff["aufguss"]
-        if not s or s["level"] >= const.STAFF_MAX_LEVEL or self.practice_month == self.month:
-            return 0
-        return const.PRACTICE_EXP[show.result == "clear"]
+    def practiced(self, seat):
+        """その席の熱波師は、今月もう練習をしたか（やる気が動くのは、月の 1 回目だけ）。"""
+        return self.staff[seat].get("practiced") == self.month
+
+    def practice_morale(self, show):
+        """練習を終えたときに動く、担当した熱波師のやる気。クリアで上がり、おひらきで下がる。その人の今月の 1 回目でなければ None。"""
+        s = self.staff[show.seat]
+        if not s or self.practiced(show.seat):
+            return None
+        if show.result == "clear":
+            return min(const.PRACTICE_MORALE, 100 - s["morale"])
+        if show.result == "bust":
+            return -min(const.PRACTICE_MORALE, max(0, s["morale"] - const.PRACTICE_FLOOR))
+        return 0
 
     def finish_show(self, show):
-        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。練習は、熱波師の経験だけ。"""
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。練習は、熱波師のやる気だけ。"""
         if show.practice:
-            gain = self.practice_exp(show)
-            if gain:
-                self.practice_month = self.month
-                self._add_exp("aufguss", gain)
+            change = self.practice_morale(show)
+            if change is not None:
+                self.staff[show.seat]["practiced"] = self.month
+                self.staff[show.seat]["morale"] += change
             return
         before = self.fans
         self.fans = max(before, min(const.FANS["cap"], before + show.fans()))
@@ -2580,7 +2588,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "practice_month")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2902,6 +2910,8 @@ class Game:
             master = game.staff.get(seat)
             if isinstance(master, dict) and not (type(master.get("exp", 0)) is int and master.get("exp", 0) >= 0):
                 master.pop("exp", None)  # 経験の値がおかしければ、0 から
+            if isinstance(master, dict) and type(master.get("practiced", 0)) is not int:
+                master.pop("practiced")
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
