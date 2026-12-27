@@ -497,9 +497,7 @@ INCIDENTS = {
                "b_lucky": "「こんな日こそサウナ」の常連で満員。常連+、話題+"}),
 }
 INCIDENT_NEXT = "つづける"
-MSG_EVENT_CONFIRM = "熱波師イベント 100万円 もう一度タップで決定"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
-MSG_EVENT_WAIT = "あと{n}か月は開催できない"
 MSG_EVENT_BUSY = "いまはイベント中"
 MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "人気 {old}位 → {new}位！"
@@ -793,7 +791,8 @@ ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
-    "event": "1か月、来店とサウナの質が上がる",
+    "event": "来店{v:.1f}倍とサウナの質アップ",
+    "event_soon": "来店{v:.1f}倍（{n}か月後1.5倍）",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
@@ -822,6 +821,10 @@ ONEMORE_END = {  # (下の文, 次へのヒント)
     "close": ("拍手で締めた", "目標まで行くと、歓声が2倍になる"),
     "bust": ("粘りすぎた。水風呂に行列ができた", "熱波師の腕・ガチ勢・広い水風呂で粘れる"),
 }
+ONEMORE_PRACTICE = "練習"
+ONEMORE_EXP = "熱波師の経験+{n}"
+ONEMORE_EXP_DONE = "練習の経験は、月に1回まで"
+ONEMORE_EXP_MAX = "熱波師は、もう最高のレベル"
 ONEMORE_REWARD = "ファン+{fans}  SNSの話題+{buzz:.2f}"
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"

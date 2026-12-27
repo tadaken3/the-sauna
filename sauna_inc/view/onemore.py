@@ -288,6 +288,8 @@ class OneMore:
         pyxel.rect(0, 0, self.w, 28, C["ui0"])
         pyxel.line(0, 28, self.w, 28, C["ui2"])
         self._text(ox + 10, 8, t.ONEMORE_GOAL.format(n=s.goal), "gold")
+        if s.practice:
+            self._text(ox + 12, 34, t.ONEMORE_PRACTICE, "lime")
         shown = s.cups - (self.phase == "pour" and self.f - self.at < SHOW_AT)
         for i in range(s.goal):  # 目標までの杯数: 桶の印がうまっていく
             x = ox + 92 + i * 17
@@ -336,10 +338,12 @@ class OneMore:
             uikit.button(b["close"], t.ONEMORE_CLOSE, font, "normal")
             uikit.button(b["more"], t.ONEMORE_MORE, font, "armed" if left == 1 and (self.f // 8) % 2 else "primary")
         elif self.phase == "end":
-            n = s.cheers()
             up = min(1.0, (self.f - self.at) / 40)  # ご褒美の数字は、数え上がる
             self._text(ox + 14, 241, t.ONEMORE_END[s.result][0], "text")
-            text = t.ONEMORE_REWARD.format(fans=round(n * up), buzz=n * onemore.BUZZ_PER_CHEER * up)
+            text = t.ONEMORE_REWARD.format(fans=round(s.fans() * up), buzz=s.buzz() * up)
+            if s.practice:
+                exp, level = self.game.practice_exp(s), self.game.staff["aufguss"]["level"]
+                text = (t.ONEMORE_EXP.format(n=exp) if exp else t.ONEMORE_EXP_MAX if level >= c.STAFF_MAX_LEVEL else t.ONEMORE_EXP_DONE)
             self._text(ox + 14, 261, text, "gold" if s.result == "clear" else "lime")
             tip = t.ONEMORE_END[s.result][1]
             if tip and s.result != "clear":

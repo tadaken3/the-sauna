@@ -19,6 +19,8 @@ class AdsMenu:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.armed = None
+        self.can_practice = lambda: False   # 「もう一杯！」の練習ができるか / 始める（main_view が入れる）
+        self.on_practice = None
         self.on_event = None  # 熱波師イベントを開いたあと（試作の「もう一杯！」。main_view が入れる）
 
     def open(self):
@@ -38,12 +40,16 @@ class AdsMenu:
         x, y, w, h = self.rect()
         return x + 4, y + 16 + i * ROW_H, w - 8, ROW_H - 1
 
+    def _practice_button(self):
+        """熱波師イベントの行の中の「練習」。"""
+        x, y, w, h = self._row(0)
+        return x + w - 80, y + 1, 36, h - 2
+
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
         """(名前, 効き目の文, 費用, 出せない理由 or None)。"""
         g = self.game
         if key == "event":
-            ev = c.AUFGUSS_EVENT
             why = None
             if g.boost is not None and g.boost["name"] == "aufguss":
                 why = t.ADS_RUNNING
@@ -51,9 +57,8 @@ class AdsMenu:
                 why = t.MSG_EVENT_BUSY
             elif g.staff["aufguss"] is None:
                 why = t.MSG_EVENT_NO_STAFF
-            elif g.event_wait:
-                why = t.MSG_EVENT_WAIT.format(n=g.event_wait)
-            return t.ADS_NAMES["event"], t.ADS_EFFECTS["event"], ev["cost"], why
+            effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)
+            return t.ADS_NAMES["event"], effect, g.event_cost(), why
         cost = g.ad_cost(key)
         why = t.ADS_RUNNING_FOR.format(n=g.ads[key]) if key in g.ads else None
         if key == "jobs":
@@ -69,6 +74,10 @@ class AdsMenu:
             self.close()
             return True
         g = self.game
+        if self.can_practice() and hit(self._practice_button(), px, py):
+            self.on_practice()
+            self.close()
+            return True
         for i, key in enumerate(ROWS):
             if not hit(self._row(i), px, py):
                 continue
@@ -117,3 +126,5 @@ class AdsMenu:
             right = t.ADS_AGAIN if armed else t.yen(cost)
             self._text(rx + rw - 4 - self.font.text_width(right), ty, right,
                        c.YELLOW if not dim else c.GRAY)
+        if self.can_practice():
+            uikit.button(self._practice_button(), t.ONEMORE_PRACTICE, self.font.font, "normal")

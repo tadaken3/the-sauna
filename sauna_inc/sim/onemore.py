@@ -29,7 +29,8 @@ def goal_of(best):
 
 
 class Show:
-    def __init__(self, seed, level=1, skills=(30, 50, 20), seats=0, goal=GOAL_FIRST):
+    def __init__(self, seed, level=1, skills=(30, 50, 20), seats=0, goal=GOAL_FIRST, fresh=1.0, practice=False):
+        self.fresh, self.practice = fresh, practice  # イベントの盛り上がり（続けて開くと小さい）/ 練習（ファンも話題も増えない）
         self.rng = random.Random(seed)
         self.level, self.goal = level, goal
         self.lives = LIVES + sum(seats > n for n in WATER_SEATS)
@@ -94,6 +95,14 @@ class Show:
         """ここで締める。"""
         if self.cups and not self.result:
             self.result = "close"
+
+    def fans(self):
+        """歓声で増えるファン。"""
+        return 0 if self.practice else round(self.cheers() * self.fresh)
+
+    def buzz(self):
+        """歓声で増える SNS の話題。"""
+        return 0.0 if self.practice else self.cheers() * self.fresh * BUZZ_PER_CHEER
 
     def cheers(self):
         """いまの歓声（おひらきは前の杯までの一部、クリアは 2 倍）。"""

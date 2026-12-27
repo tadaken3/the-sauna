@@ -1122,7 +1122,7 @@ def test_first_place_wins_once():
     assert not any(e[0] == "win" for e in g.events)
 
 
-def test_aufguss_event_needs_staff_money_and_cooldown():
+def test_aufguss_event_needs_staff_and_money_and_cools_when_repeated():
     g = rich()
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
@@ -1134,9 +1134,19 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
     assert not g.hold_event()                  # 開催中
     run(g, MONTH + 1)
     assert g.boost is None or g.boost["name"] != "aufguss"
-    assert not g.can_hold_event()              # しばらく開けない
-    run(g, MONTH * 3)
-    assert g.can_hold_event() or g.boost is not None
+    # 毎月開けるが、続けて開くと盛り上がりが小さい。3 か月あければ満額（7-216）
+    g.boost, seen = None, []
+    for wait in (2, 1, 0):
+        assert g.event_wait == wait
+        seen.append(g.event_arrival())
+        again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        again.buzz, funds = 0.0, again.funds
+        assert again.can_hold_event() and again.hold_event() and again.event_wait == const.AUFGUSS_EVENT["cooldown"]
+        assert funds - again.funds == round(const.AUFGUSS_EVENT["cost"] * const.EVENT_FRESH[wait])
+        assert again.boost["arrival"] == seen[-1] and abs(again.buzz - const.BUZZ_EVENT["aufguss"] * const.EVENT_FRESH[wait]) < 1e-9
+        run(g, MONTH)
+        g.boost = None
+    assert seen == sorted(seen) and seen[0] > 1 and seen[-1] == const.AUFGUSS_EVENT["arrival"]
 
 
 def test_breakdown_costs_money(monkeypatch):
@@ -5500,3 +5510,32 @@ def test_the_build_writes_its_version_for_the_title(tmp_path, monkeypatch):
     assert re.search(r'^VERSION = ""', source, re.M) and re.search(r'^BUILD = ""', source, re.M)   # build_web.sh が書きかえる行
     script = open("tools/build_web.sh", encoding="utf-8").read()
     assert "MARKETING_VERSION" in script and "BUILD_NUMBER" in script
+
+
+def test_practice_is_free_and_gives_a_little_exp_once_a_month():
+    """練習: 無料で何度でも。ファン・話題・目標は動かず、月に 1 回だけ熱波師の経験になる。最高レベルではもらえない。"""
+    g = Game(3, "city")
+    g.staff["aufguss"] = {"level": 1, "wage": 1200, "ask": 1200, "morale": 80, "nick": 1}
+
+    def practice(result):
+        show = g.start_show(practice=0.5)
+        show.cups, show.result = 4, result
+        g.finish_show(show)
+    state = lambda: (g.fans, g.buzz, g.funds, g.cup_best, g.boost, g.event_wait)
+    before = state()
+    practice("bust")
+    assert g.master_exp() == const.PRACTICE_EXP[0] and state() == before
+    practice("clear")
+    assert g.master_exp() == const.PRACTICE_EXP[0]                                    # 同じ月は 1 回だけ
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).practice_month == g.month
+    g.month += 1
+    practice("clear")
+    assert g.master_exp() == sum(const.PRACTICE_EXP) and state() == before
+    g.month += 1
+    g.staff["aufguss"]["exp"] = g.master_exp_need() - 1
+    practice("close")
+    assert g.staff["aufguss"]["level"] == 2 and g.master_exp() == 0                   # たまりきれば、レベルが上がる
+    g.month += 1
+    g.staff["aufguss"]["level"] = const.STAFF_MAX_LEVEL
+    practice("clear")
+    assert g.master_exp() == 0 and const.PRACTICE_EXP[1] < const.AUFGUSS_EXP[1]        # 毎月のアウフグースより少ない

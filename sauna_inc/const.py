@@ -152,6 +152,7 @@ AUFGUSS_BONUS = (0.0, 0.07, 0.14, 0.20)  # 熱波師 Lv3 以上のときのサ�
 AUFGUSS_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
 AUFGUSS_EXP = (0, 6, 12, 18)          # 熱波師の経験: 回数ごとに、1 か月でたまる量（2 人いれば、出番の割合で分ける）
 AUFGUSS_EXP_NEED = 36                 # 次のレベルまでに要る経験 = これ × いまのレベル
+PRACTICE_EXP = (1, 3)                 # 「もう一杯！」の練習でもらえる経験: ふつう / クリア。月に 1 回だけ（7-216）
 AUFGUSS_TIRED = (0, 0, 0, 2)          # 1 人で回すと、回数が多いときに疲れる: 毎月、やる気が下がる量（2 人なら疲れない）
 MASTER_SEATS = ("aufguss", "aufguss2")  # 熱波師は 2 人まで（1 人目が看板。2 人目は staff["aufguss2"]）
 MASTER_SHARES = ((4, 2), (3, 3), (2, 4))  # 出番の分け方（6 つに分けたうちの、1 人目と 2 人目のぶん）
@@ -384,7 +385,8 @@ ADS = {
 TV_CM_SEEN_BUZZ = 0.1   # テレビ CM が、サウナ室のテレビ（こだわりの「テレビ」）に映った月に増える SNS の話題
 TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
 ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
-AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント。効き目は cooldown か月あけたときの満額
+EVENT_FRESH = (1.0, 0.7, 0.4)   # 満額になるまであと 0・1・2 か月で開いたときの盛り上がり（7-216）。費用も同じ割合。毎月開けるが、続けると小さい
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
 BREAKDOWN = dict(chance=0.04, share=0.02, low=300_000, high=3_000_000)  # 設備故障の修理費

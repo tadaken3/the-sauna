@@ -194,6 +194,7 @@ class MainView:
         self.statue = statuev.StatueMenu(game, self.lay, font, self.flash)  # 中庭の銅像
         self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
         self.ads.on_event = self._start_show
+        self.ads.can_practice, self.ads.on_practice = self._can_show, self._start_practice
         audio.hush(False)             # 「もう一杯！」の途中でやめたお店のあとでも、BGM を鳴らす
         self.show = None              # 「もう一杯！」の画面（試作）
         if game.can_start_chapter() and not game.chapter_asked:  # 5 年目をもう終えた店を開いた: 第 2 章の案内を 1 回だけ
@@ -224,7 +225,7 @@ class MainView:
             self.show.tap(px, py)
             if self.show.over:
                 self.game.finish_show(self.show.show)
-                if self.show.show.result == "clear":
+                if self.show.show.result == "clear" and not self.show.show.practice:
                     self.celebrate(60)
                 self.show = None
             return None
@@ -432,10 +433,20 @@ class MainView:
     def _shown_floors(self):
         return (1, 0) if len(self.isos) > 1 else (self.floor,)
 
+    def _can_show(self):
+        """「もう一杯！」ができるか（試作。開発用のビルドだけ）。熱波師と、ロウリュのできるサウナが要る。"""
+        import device
+        return (device.is_dev() and self.tutorial is None and self.game.loyly_room() is not None
+                and self.game.staff["aufguss"] is not None)
+
+    def _start_practice(self):
+        """練習: 無料で何度でも。ファンや話題は増えず、月に 1 回だけ熱波師の経験になる。"""
+        import random
+        self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show(random.random()))
+
     def _start_show(self):
         """熱波師イベントのあとに「もう一杯！」を始める（試作。開発用のビルドだけ）。"""
-        import device
-        if not device.is_dev() or self.tutorial is not None or self.game.loyly_room() is None:
+        if not self._can_show():
             return False
         self.show = onemore.OneMore(self.game, self.lay, self.font, self.screen_w, self.game.start_show())
         return True
@@ -491,19 +502,6 @@ class MainView:
         self.confirm = (name, ui.frame_count + CONFIRM_FRAMES)
         self.flash(prompt, CONFIRM_FRAMES)
         return False
-
-    def _tap_event(self):
-        g = self.game
-        if g.boost is not None:
-            self.flash(t.MSG_EVENT_BUSY)
-        elif g.staff["aufguss"] is None:
-            self.flash(t.MSG_EVENT_NO_STAFF)
-        elif g.event_wait:
-            self.flash(t.MSG_EVENT_WAIT.format(n=g.event_wait))
-        elif g.funds < c.AUFGUSS_EVENT["cost"]:
-            self.flash(t.MSG_NO_FUNDS)
-        elif self._confirmed("event", t.MSG_EVENT_CONFIRM):
-            g.hold_event()
 
     def _tap_floor(self):
         g = self.game

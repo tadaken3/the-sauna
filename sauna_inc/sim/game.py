@@ -48,7 +48,8 @@ class Game:
         self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
-        self.event_wait = 0      # 熱波師イベントをつぎに開けるまでの月数
+        self.event_wait = 0      # 熱波師イベントが、また満額で盛り上がるまでの月数（そのあいだも開ける）
+        self.practice_month = -1  # 「もう一杯！」の練習で、さいごに経験をもらった月（月に 1 回だけ）
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
         self.funds = const.START_FUNDS
@@ -1333,12 +1334,17 @@ class Game:
             s, gain = self.staff[seat], self.master_exp_gain(seat)
             if not s or not gain or s["level"] >= const.STAFF_MAX_LEVEL:
                 continue
-            s["exp"] = s.get("exp", 0) + gain
-            if s["exp"] >= self.master_exp_need(seat):
-                paid = s["wage"] >= s["ask"]
-                self._level_up(seat)
-                if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
-                    s["wage"] = s["ask"]
+            self._add_exp(seat, gain)
+
+    def _add_exp(self, seat, gain):
+        """熱波師に経験を足す。たまりきったらレベルが上がる。"""
+        s = self.staff[seat]
+        s["exp"] = s.get("exp", 0) + gain
+        if s["exp"] >= self.master_exp_need(seat):
+            paid = s["wage"] >= s["ask"]
+            self._level_up(seat)
+            if paid:  # 希望どおり払っていたなら、時給もいっしょに上げる（気づかないうちに、やる気が落ちないように）
+                s["wage"] = s["ask"]
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -2200,29 +2206,57 @@ class Game:
 
     # --- イベント -----------------------------------------------------
     def can_hold_event(self):
-        return (self.boost is None and self.event_wait == 0 and self.staff["aufguss"] is not None
-                and self.funds >= const.AUFGUSS_EVENT["cost"])
+        return (self.boost is None and self.staff["aufguss"] is not None
+                and self.funds >= self.event_cost())
+
+    def event_fresh(self):
+        """いま熱波師イベントを開いたときの盛り上がり（1.0 = 満額）。"""
+        return const.EVENT_FRESH[min(self.event_wait, len(const.EVENT_FRESH) - 1)]
+
+    def event_cost(self):
+        """いま熱波師イベントを開く費用。盛り上がりが小さい回は安い。"""
+        return round(const.AUFGUSS_EVENT["cost"] * self.event_fresh())
+
+    def event_arrival(self):
+        """いま熱波師イベントを開いたときの、来店の倍率。"""
+        return 1 + (const.AUFGUSS_EVENT["arrival"] - 1) * self.event_fresh()
 
     def hold_event(self):
-        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。"""
+        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。続けて開くと、効き目も費用も小さい。"""
         if not self.can_hold_event():
             return False
         ev = const.AUFGUSS_EVENT
-        self.funds -= ev["cost"]
+        self.funds -= self.event_cost()
+        arrival, fresh = self.event_arrival(), self.event_fresh()
         self.event_wait = ev["cooldown"]
-        self._start_boost("aufguss", ev["arrival"], ev["quality"])
+        self._start_boost("aufguss", arrival, ev["quality"] * fresh, fresh)
         return True
 
-    def start_show(self):
-        """熱波師イベントの「もう一杯！」（試作）。イベントを開いたあとに、画面が呼ぶ。"""
+    def start_show(self, practice=None):
+        """熱波師イベントの「もう一杯！」（試作）。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。"""
         seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
-        return onemore.Show(f"{self.store_id}-{self.month}", self.master_skill(), self.skill_mix(), seats, onemore.goal_of(self.cup_best))
+        fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
+        seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"
+        return onemore.Show(seed, self.master_skill(), self.skill_mix(), seats, onemore.goal_of(self.cup_best), fresh, practice is not None)
+
+    def practice_exp(self, show):
+        """練習を終えたときに、看板の熱波師がもらえる経験。今月もうもらった・最高のレベルなら 0。"""
+        s = self.staff["aufguss"]
+        if not s or s["level"] >= const.STAFF_MAX_LEVEL or self.practice_month == self.month:
+            return 0
+        return const.PRACTICE_EXP[show.result == "clear"]
 
     def finish_show(self, show):
-        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。"""
-        cheers, before = show.cheers(), self.fans
-        self.fans = max(before, min(const.FANS["cap"], before + cheers))
-        self.buzz = min(const.BUZZ_MAX, self.buzz + cheers * onemore.BUZZ_PER_CHEER)
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。練習は、熱波師の経験だけ。"""
+        if show.practice:
+            gain = self.practice_exp(show)
+            if gain:
+                self.practice_month = self.month
+                self._add_exp("aufguss", gain)
+            return
+        before = self.fans
+        self.fans = max(before, min(const.FANS["cap"], before + show.fans()))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + show.buzz())
         if show.result == "clear":
             self.cup_best = max(self.cup_best, show.cups)
         for mark in const.FANS_MILESTONES:
@@ -2233,9 +2267,9 @@ class Game:
         """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
         (self.events if self._in_step else self.action_events).append(event)
 
-    def _start_boost(self, name, arrival, quality=0.0):
+    def _start_boost(self, name, arrival, quality=0.0, fresh=1.0):
         self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
-        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0) * fresh)
         self._emit(("event", 0, 0, name))
 
     @staticmethod
@@ -2850,7 +2884,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "cup_best", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
+                 "cup_best", "practice_month", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
