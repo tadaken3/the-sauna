@@ -1,4 +1,4 @@
-"""効果音と BGM。すべてコードで定義する（音声ファイルなし）。
+"""効果音と BGM。コードで定義する。音声ファイルは、水をかける音だけ（_PCM。読めなければ、コードの音で鳴らす）。
 
 チャンネル: 0・1 = BGM / 2 = 操作音 / 3 = できごとの音
 """
@@ -24,6 +24,8 @@ _SE = {
     "release": (13, 3, "c3e3g3b3c4e4g4c4e4g4", "t", "4455666777", "nnnnnnnnnf", 8),  # 外気浴へ
     "over": (10, 3, "e2d2c2a1", "t", "5554", "nnnf", 24),
 }
+# 波形で持つ音: Pyxel の雑音は 2,000Hz あたりまでで、蒸気の「サーッ」が出ない（tools/make_pour_sound.py で作る）
+_PCM = {"pour": "assets/pour.wav"}
 _BGM_MELODY, _BGM_BASS = 20, 21
 _MELODY = "e3rg3ra3rg3r" "e3rd3rc3rrr" "d3re3rg3re3r" "d3rc3rd3rrr"
 _BASS = "c2rrrg1rrr" "a1rrre1rrr" "f1rrrc2rrr" "g1rrrg1rrr"
@@ -46,6 +48,11 @@ def setup():
     global _bgm_ready
     for number, _, notes, tone, volume, effect, speed in _SE.values():
         pyxel.sounds[number].set(notes, tone, volume, effect, speed)
+    for name, path in _PCM.items():
+        try:
+            pyxel.sounds[_SE[name][0]].pcm(path)
+        except Exception as error:  # 音が読めなくても、ゲームは続ける
+            print(f"[sauna] {name} sound unavailable: {error}")
     try:
         pyxel.sounds[_BGM_MELODY].set(_MELODY, "t", "3", "f", 34)
         pyxel.sounds[_BGM_BASS].set(_BASS, "t", "4", "f", 34)

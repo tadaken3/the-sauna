@@ -6057,3 +6057,14 @@ def test_the_first_receptionist_has_a_name_and_a_face(monkeypatch):
     monkeypatch.setattr(gfx, "line", lambda *a: None)
     m._draw_person()
     assert faces == [("front", 0)] and text_ja.STAFF_NAMES["front"][0] in texts
+
+
+def test_every_recorded_sound_is_in_the_app():
+    """波形で持つ音は、アプリに入る assets にあって、Pyxel がそのまま読める形（モノラル・16 ビット）。"""
+    import wave
+    import audio
+    for name, path in audio._PCM.items():
+        assert name in audio._SE                                        # 読めないときの、合成の音もある
+        with wave.open("sauna_inc/" + path) as w:
+            assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
+            assert 1.0 < w.getnframes() / w.getframerate() < 2.5
