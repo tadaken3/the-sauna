@@ -5934,25 +5934,78 @@ def test_one_more_allows_more_guests_out_as_the_shop_grows():
     assert lives == 3 < g.start_show().lives
 
 
-def test_the_masters_screen_shows_how_popular_they_are(monkeypatch):
-    """熱波師の画面に人気を出す: 名物になるまではゲージ、なったら人数。"""
+def _staff_menu(g):
+    """経営メニューのスタッフのタブを開いた画面 (画面, 部品の座標を押す関数)。"""
     import pyxel
-    from view import manage, uikit
     from view.gfx import UIFont
     from view.main_view import MainView
     font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    m = MainView(g, 512, font, small).manage
+    m.open()
+    m.tab = text_ja.TABS.index("スタッフ")
+    return m, lambda rect: m.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+
+
+def test_the_masters_screen_shows_how_popular_they_are(monkeypatch):
+    """熱波師の画面に人気を出す: 名物になるまではゲージ、なったら人数。"""
+    from view import uikit
     g = rich()
     add(g, "loyly")
     g.staff["aufguss"] = g._new_staff(1, 1000)
-    m = MainView(g, 512, font, small).manage
+    m, _ = _staff_menu(g)
     texts, gauges = [], []
     monkeypatch.setattr(m, "_text", lambda x, y, s, col: texts.append(s))
-    monkeypatch.setattr(m, "_button", lambda *a, **k: None)
-    monkeypatch.setattr(manage.pyxel, "line", lambda *a: None)
     monkeypatch.setattr(uikit, "star_gauge", lambda *a: gauges.append(a[2:]))
     g.fans = 120.0
-    m._draw_masters()
+    m._draw_fans()
     assert gauges == [(120.0, 120.0)] and text_ja.ONEMORE_STAR in texts
     g.fans = 420.0
-    m._draw_masters()
+    m._draw_fans()
     assert len(gauges) == 1 and text_ja.MASTERS_STAR.format(n=420) in texts
+
+
+def test_staff_list_opens_one_person_to_change_things():
+    """スタッフの一覧は見るだけ。1 人の画面を開いて、時給・研修・解雇（研修と解雇は 2 回押すときまる）。"""
+    g = rich()
+    add(g, "loyly")
+    for role in ("aufguss", "front"):
+        g.staff[role] = g._new_staff(1, 1000)
+    m, press = _staff_menu(g)
+    front = const.STAFF_ROLES.index("front")
+    before = json.dumps(g.staff)
+    press(m._staff_buttons(front)["hire"])
+    assert m.person == "front" and json.dumps(g.staff) == before       # 開くだけでは、何も変わらない
+    b = m._person_buttons()
+    press(b["plus"])
+    assert g.staff["front"]["wage"] > 1000
+    press(b["train"])
+    assert g.staff["front"]["level"] == 1 and m.armed == ("train", "front")
+    press(b["train"])
+    assert g.staff["front"]["level"] == 2 and m.armed is None
+    press(b["fire"])
+    press(b["back"])                                                    # 解雇を 1 回押しても、もどれば取り消し
+    assert g.staff["front"] and m.person is None and m.armed is None
+    assert m._staff_note("front") == (("", const.GRAY) if g.staff["front"]["wage"] >= g.staff["front"]["ask"] else (text_ja.STAFF_NOTE_WAGE, const.PINK))
+    g.staff["front"].update(wage=900, ask=1200)
+    assert m._staff_note("front")[0] == text_ja.STAFF_NOTE_WAGE
+    press(m._staff_buttons(front)["row"])
+    for _ in range(2):
+        press(b["fire"])
+    assert g.staff["front"] is None and m.person is None
+
+    press(m._staff_buttons(const.STAFF_ROLES.index("aufguss"))["hire"])
+    assert m.masters and m.person is None                               # 熱波師は、2 人の画面をはさむ
+    g.staff["aufguss2"] = g._new_staff(1, 1000)
+    k, share = m._masters_buttons(), g.share
+    press(k["plus"])
+    assert g.share == share + 1 and m.person is None
+    press(k["open"][1])
+    assert m.person == "aufguss2"
+    press(b["back"])
+    assert m.masters and m.person is None                               # もどると、熱波師の画面
+    press(k["open"][1])
+    for _ in range(2):
+        press(b["fire"])
+    assert g.staff["aufguss2"] is None and g.staff["aufguss"] and m.masters
+    press(k["back"])
+    assert not m.masters and m.is_open
