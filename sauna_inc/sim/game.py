@@ -2051,10 +2051,10 @@ class Game:
 
     def start_show(self, practice=None, seat="aufguss"):
         """熱波師イベントの「もう一杯！」。イベントを開いたあとに、画面が呼ぶ。practice: 練習の種（毎回ちがう数）。seat: 担当する熱波師の席。"""
-        seats = sum(f.capacity for f in self.world.facilities if f.group == "water")
+        seats = {kind: sum(f.capacity for f in self.world.facilities if f.group == kind) for kind in ("water", "rest")}
         fresh = self.boost["quality"] / const.AUFGUSS_EVENT["quality"] if self.boost and self.boost["name"] == "aufguss" else 1.0
         seed = f"{self.store_id}-{self.month}" if practice is None else f"practice-{practice}"
-        return onemore.Show(seed, self.skill(seat), self.skill_mix(), seats, onemore.goal_of(self.cup_best), fresh, practice is not None, seat)
+        return onemore.Show(seed, self.skill(seat), self.skill_mix(), seats, onemore.goals_of(self.cup_best)[-1], fresh, practice is not None, seat)
 
     def practiced(self, seat):
         """その席の熱波師は、今月もう練習をしたか（やる気が動くのは、月の 1 回目だけ）。"""
@@ -2072,7 +2072,7 @@ class Game:
         return 0
 
     def finish_show(self, show):
-        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、次の目標が 1 杯ふえる。練習は、熱波師のやる気だけ。"""
+        """「もう一杯！」の歓声を、ファンと SNS の話題に変える。クリアしたら、1 杯多い目標もえらべるようになる。練習は、熱波師のやる気だけ。"""
         if show.practice:
             change = self.practice_morale(show)
             if change is not None:

@@ -768,7 +768,7 @@ ONEMORE_HELP_TITLE = "「もう一杯！」の遊び方"   # はじめて遊ぶ�
 ONEMORE_HELP = ("石に水を{n}杯かけきったら、クリア！",
                 "動く針を、まん中でタップすると水をかける",
                 "赤い顔のお客さんは、次の一杯で出ていく",
-                "{lives}人出ていくと、おひらき（失敗）",
+                "{lives}人出ていくと失敗。水風呂やイスの席でふえる",
                 "熱くなるほど、外すと一気に出ていく。やめるのも手")
 ONEMORE_HELP_MODES = {False: "本番: 歓声のぶんファンがふえる。クリアで2倍",   # いま遊んでいるほうを明るく出す
                       True: "練習: 無料。クリアでやる気が上がり、失敗で下がる"}
@@ -776,6 +776,15 @@ ONEMORE_HELP_START = "はじめる"
 ONEMORE_HELP_BACK = "つづける"
 ONEMORE_HELP_BUTTON = "？"
 ONEMORE_GOAL = "目標 {n}杯"
+ONEMORE_GOALS_TITLE = "何杯に挑戦する？"
+ONEMORE_GOALS = {4: "やさしい", 5: "ふつう", 6: "むずかしい", 7: "激アツ"}
+ONEMORE_CUPS = "{n}杯"
+ONEMORE_PRIZE = "クリアで", "ファン+{fans}"
+ONEMORE_LOCKED = "{n}杯クリアで", "えらべる"
+ONEMORE_GOALS_NOTE = {False: "少ないほど安全。多いほどむずかしく、ファンがふえる", True: "やる気の上がり方は、何杯でも同じ"}
+ONEMORE_LIVES = "{lives}人出ていくと、おひらき"
+ONEMORE_ROOMY = {"water": "水風呂があと{n}席で、{lives}人にふえる", "rest": "ととのいイスがあと{n}席で、{lives}人にふえる"}
+ONEMORE_NEW_GOAL = "次は、{n}杯にも挑戦できる！"
 ONEMORE_CHEERS = "歓声 {n}"
 ONEMORE_OUT = "退室"
 ONEMORE_POUR = "{n}杯目！ ジュワーッ"
