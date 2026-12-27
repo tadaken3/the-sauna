@@ -6060,11 +6060,12 @@ def test_the_first_receptionist_has_a_name_and_a_face(monkeypatch):
 
 
 def test_every_recorded_sound_is_in_the_app():
-    """波形で持つ音は、アプリに入る assets にあって、Pyxel がそのまま読める形（モノラル・16 ビット）。"""
+    """波形で持つ音は、アプリに入る assets にあって、Pyxel がそのまま読める形（モノラル・16 ビット）。iOS で読めない名前（音声の拡張子）でない。"""
     import wave
     import audio
     for name, path in audio._PCM.items():
         assert name in audio._SE                                        # 読めないときの、合成の音もある
+        assert path.rsplit(".", 1)[-1] not in ("aac", "ac3", "aiff", "au", "flac", "m4a", "mp3", "wav")
         with wave.open("sauna_inc/" + path) as w:
             assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
             assert 1.0 < w.getnframes() / w.getframerate() < 2.5
