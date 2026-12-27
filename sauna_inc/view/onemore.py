@@ -32,6 +32,7 @@ class OneMore:
         self.dx = (self.lw - 256) // 2
         self.low = pyxel.Image(self.lw, LOW_H)
         self.f, self.phase, self.at = 0, "intro", 0  # intro 遊び方を読んでいる / pour 注ぐ / choose えらぶ / aim 針を止める / hold 間 / end 結果
+        self.own = [isov.goods_worn(game, g["look"]) for g in show.guests]  # 身につけて来た、店のグッズ
         self.beat = 0
         self.cheers = 0          # 上の帯に出す歓声
         self.walkers = []        # 出ていく人 [番号, 歩きはじめたフレーム]
@@ -146,10 +147,10 @@ class OneMore:
         return self.dx + 38 + n * 38 + (row % 2) * 14, 40 + row * 19
 
     def _person(self, i, x, y, pose, face):
-        g = self.show.guests[i]
-        hat = g["kind"] == "sauner" and pose == "sit"
+        g, own = self.show.guests[i], self.own[i]
+        hat = (g["kind"] == "sauner" or "hat" in own) and pose == "sit"
         mood = {"sweat": "sweat", "red": "sad", "rest": "totonou", "walk": "sad"}.get(face)
-        isov.person(x, y, g["look"], pose, hat=hat, kind=g["kind"], mood=mood)
+        isov.person(x, y, g["look"], pose, hat=hat, kind=g["kind"], mood=mood, own=own)
 
     def _room(self):
         """サウナ室: 正面から見た 3 段のベンチ。"""
