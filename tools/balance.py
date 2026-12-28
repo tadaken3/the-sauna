@@ -189,6 +189,10 @@ def cost_of(game, action):
         if room is None or game.style(room["id"]).get(action[2]) == action[3] or not game.style_allowed(action[2], action[3]):
             return None
         return game.style_cost(room["id"], action[2], action[3])
+    if kind == "move":  # 熱波師の得意技: (move, 技)。いる人ぜんぶに習わせる
+        costs = [game.move_price(seat, action[1]) for seat, _, _ in game.masters()
+                 if game.master_move(seat) != action[1] and game.move_ready(seat, action[1])]
+        return sum(costs) if costs else None
     if kind == "theme":
         return game.theme_cost(action[1])
     if kind == "facade":
@@ -252,6 +256,8 @@ def do(game, action):
         return True
     if kind == "style":
         return game.set_style(first_room(game, action[1])["id"], action[2], action[3])
+    if kind == "move":
+        return any([game.set_master_move(seat, action[1]) for seat, _, _ in game.masters()])
     if kind == "theme":
         return game.set_theme(action[1])
     if kind == "facade":
@@ -440,7 +446,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                    ("style", "loyly", "wood", "kelo")],
         "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
                  ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
-        "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "towel")],
+        "moves": [("style", "loyly", "ladle", "heavy"), ("move", "hot")],
     }
     if env.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
         _i = plan.index(("hire", "cook")) + 1

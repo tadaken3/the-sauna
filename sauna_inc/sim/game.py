@@ -106,6 +106,7 @@ class Game:
         self.facade = "standard"  # 外観（const.FACADES）
         self.statue = ""          # 中庭の銅像（const.STATUES。2 つの棟がある店だけ。"" はまだない）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
+        self.spare_moves = []  # 前のセーブで部屋に買ってあった得意技。熱波師がいないあいだ預かって、次に雇った人にわたす
         self.fan_first = True  # 得意技の順が「うちわ → タオル → ブロワー」になったあとのセーブか（from_dict で使う）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
@@ -1018,6 +1019,11 @@ class Game:
             if tags & set(spec.get("dislike", ())):
                 pain += spec.get("pain", 0)
             fun = max(fun, spec.get("fun", 0.0))
+        if self.room(room_id)["kind"] in fa.LOYLY_KINDS:  # 熱波師の得意技: 2 人なら、出番の割合でならす
+            mix = self._moves_mix()
+            gain += sum(w * m.get("gain", 0) for m, w in mix if tags & set(m.get("like", ())))
+            pain += sum(w * m.get("pain", 0) for m, w in mix if tags & set(m.get("dislike", ())))
+            fun = max(fun, sum(w * m.get("fun", 0.0) for m, w in mix))
         return gain, pain, fun
 
     def style_character(self):
@@ -1027,9 +1033,60 @@ class Game:
             parts = self.style_parts(room["id"])
             if parts:
                 points = sum(self.style_spec(room["id"], p).get("character", 0) for p in parts)
+                if room["kind"] in fa.LOYLY_KINDS:  # 得意技: 2 人なら、凝ったほうで数える
+                    points += max(m.get("character", 0) for m, _ in self._moves_mix())
                 group = fa.FACILITIES[room["kind"]]["group"]
                 best[group] = max(best.get(group, 0), points)
         return min(const.STYLE_CHARACTER_MAX, sum(best.values())) + (2 if self.star_master() else 0)
+
+    # --- 熱波師の得意技（1 人ずつ覚える）-------------------------------------
+    def master_move(self, seat="aufguss"):
+        """その熱波師が、いま使っている得意技（const.MOVES）。"""
+        s = self.staff.get(seat)
+        return s.get("move", "basic") if s else "basic"
+
+    def _moves_mix(self):
+        """得意技のききめ [(const.MOVES の中身, 出番の割合)]。熱波師がいなければ、標準（基本のあおぎ）として数える。"""
+        return [(const.MOVES[self.master_move(seat)], w) for seat, _, w in self.masters()] or [(const.MOVES["basic"], 1.0)]
+
+    def move_ready(self, seat, key):
+        """その得意技を使える（習える）腕があるか。"""
+        return bool(self.staff[seat]) and const.MOVES[key].get("level", 0) <= self.staff[seat]["level"]
+
+    def move_price(self, seat, key):
+        """その得意技に変えるのに払う額。覚えた技への切りかえはタダ。"""
+        return 0 if key in self.staff[seat].get("moves", ()) else const.MOVES[key]["cost"]
+
+    def set_master_move(self, seat, key):
+        """得意技を変える（まだ覚えていなければ、習う費用を払う）。"""
+        if not self.staff[seat] or key not in const.MOVES or not self.move_ready(seat, key) or key == self.master_move(seat):
+            return False
+        cost = self.move_price(seat, key)
+        if cost > self.funds:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost  # 決算では、こだわりと同じ行に入れる
+        if cost:
+            self.staff[seat]["moves"] = self.staff[seat].get("moves", []) + [key]
+        self.staff[seat]["move"] = key
+        return True
+
+    def master_tool(self, seat="aufguss"):
+        """その熱波師の道具（const.TOOLS。見た目だけで、効き目はない）。"""
+        s = self.staff.get(seat)
+        return s.get("tool", "fan") if s else "fan"
+
+    def change_tool(self, seat, direction):
+        """道具を、となりのものに持ちかえる（ぐるっと回る）。"""
+        now = const.TOOLS.index(self.master_tool(seat))
+        self.staff[seat]["tool"] = const.TOOLS[(now + direction) % len(const.TOOLS)]
+
+    def _give_moves(self, seat, keys):
+        """得意技が部屋のものだったころに買った技を、その熱波師にわたす。いまの腕で使える、いちばんよいものにする。"""
+        s = self.staff[seat]
+        s["moves"] = [k for k in const.MOVES if const.MOVES[k]["cost"] and (k in keys or k in s.get("moves", ()))]
+        s["move"] = [k for k in const.MOVES if k == "basic" or k in keys and self.move_ready(seat, k)][-1]
+        s.setdefault("tool", next(tool for move, tool in reversed(const.OLD_MOVES.values()) if move in keys))  # 見た目も、前のまま
 
     # --- 熱波師のファン ----------------------------------------------------
     def fans_bonus(self):
@@ -1072,21 +1129,17 @@ class Game:
         return self.master_fans(seat or self.top_master()) >= const.FANS["star"]
 
     def _fans_gain(self):
-        """熱波師のファンが 1 か月にふえる数。熱波師か、アウフグースをする部屋がなければ None。"""
-        loyly = self.loyly_room()
-        if not self.staff["aufguss"] or loyly is None:
+        """熱波師のファンが 1 か月にふえる数の合計。熱波師か、アウフグースをする部屋がなければ None。"""
+        if not self.staff["aufguss"] or self.loyly_room() is None:
             return None
-        move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
-        gain = const.FANS["gain"] * self._master_trait("show")
-        return gain * self.aufguss_show() * (1 + move)
+        return sum(self._master_fans_gain(seat) for seat, _, _ in self.masters())
 
     def _master_fans_gain(self, seat):
-        """そのうち、その熱波師につく数。出番の割合で分ける（「華がある」人には多め）。ふえなければ None。"""
-        gain = self._fans_gain()
-        if gain is None:
+        """そのうち、その熱波師につく数。出番の割合と、その人の技の楽しさで決まる（「華がある」人には多め）。ふえなければ None。"""
+        if not self.staff["aufguss"] or self.loyly_room() is None:
             return None
-        parts = {st: w * (const.TRAIT["show"] if s.get("trait") == "show" else 1.0) for st, s, w in self.masters()}
-        return gain * parts.get(seat, 0.0) / sum(parts.values())
+        share = sum(w * (const.TRAIT["show"] if s.get("trait") == "show" else 1.0) for st, s, w in self.masters() if st == seat)
+        return const.FANS["gain"] * share * self.aufguss_show() * (1 + const.MOVES[self.master_move(seat)].get("fun", 0.0))
 
     def fans_limit(self, seat="aufguss"):
         """いまのやり方を続けたとき、その熱波師のファンが落ち着く人数（ふえる数とへる数がつり合うところ）。"""
@@ -1095,16 +1148,15 @@ class Game:
 
     def fans_tips(self):
         """ファンをもっとふやせる手: aufguss（アウフグースの回数）・train（研修）・move（技）。もう打ってある手は出さない。"""
-        loyly = self.loyly_room()
-        if not self.staff["aufguss"] or loyly is None:
+        if not self.staff["aufguss"] or self.loyly_room() is None:
             return []
         tips = []
         if self.aufguss < len(const.AUFGUSS_BONUS) - 1:
             tips.append("aufguss")
         if self.master_skill() < 3 and any(s["level"] < const.STAFF_MAX_LEVEL for _, s, _ in self.masters()):
             tips.append("train")
-        best = max(spec.get("fun", 0.0) for spec in const.STYLES["move"].values())
-        if self.style_spec(loyly["id"], "move").get("fun", 0.0) < best:
+        best = max(spec.get("fun", 0.0) for spec in const.MOVES.values())
+        if any(spec.get("fun", 0.0) < best for spec, _ in self._moves_mix()):
             tips.append("move")
         return tips
 
@@ -1123,11 +1175,6 @@ class Game:
             ahead = [m for m in const.FANS_MILESTONES if m > limit]
             if ahead and self.fans_tips() and before < limit * edge <= self.master_fans(seat):  # 次の節目に届かないまま頭打ち: 一度だけ知らせる
                 self._emit(("fans_stuck", i, 0, limit))
-
-    def rename_master(self, name):
-        s = self.staff["aufguss"]
-        if s:
-            s["name"] = self.clean_name(name)
 
     def style_quality(self, fac):
         """こだわり（木・深さ・水・イス・景色など）による部屋の質の上乗せ。"""
@@ -1301,9 +1348,12 @@ class Game:
         cand = cands[index]
         self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
         self.candidates["aufguss" if role in const.MASTER_SEATS else role] = []
-        if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく（あとで変えられる）
+        if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく
             who = cand.get("who")
             self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
+            if self.spare_moves:
+                self._give_moves(role, self.spare_moves)
+                self.spare_moves = []
         elif cand.get("who") is not None:  # 受付・清掃・調理: 応募のときの名前と顔のまま
             self.staff[role]["nick"] = cand["who"]
         return True
@@ -1370,9 +1420,9 @@ class Game:
 
     @staticmethod
     def master_learned(level):
-        """熱波師がそのレベルで覚える流儀と技 [(選び方, 選ぶもの)]。"""
-        return [(part, key) for part in ("ladle", "move") for key, spec in const.STYLES[part].items()
-                if spec.get("level", 0) == level]
+        """熱波師がそのレベルで使えるようになる流儀と、習えるようになる技 [("ladle" か "move", 選ぶもの)]。"""
+        return [(part, key) for part, options in (("ladle", const.STYLES["ladle"]), ("move", const.MOVES))
+                for key, spec in options.items() if spec.get("level", 0) == level]
 
     def _master_grows(self):
         """月末: アウフグースの出番で経験がたまり、たまりきるとレベルが上がる。"""
@@ -2935,7 +2985,8 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share",
-                 "cup_best", "show_seen", "fan_first", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works")
+                 "cup_best", "show_seen", "fan_first", "pledges", "hard", "ages", "chapter", "chapter_asked", "finale", "works",
+                 "spare_moves")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -3179,11 +3230,16 @@ class Game:
             return None
         if type(game.shark) is not int or not 0 <= game.shark <= const.SHARK["limit"]:
             return None
-        for picked in game.styles.values():  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
-            if isinstance(picked, dict) and picked.get("move") == "show":
-                picked["move"] = "blower"
-            if isinstance(picked, dict) and "fan_first" not in data:  # うちわとタオル回しの順を入れかえた（7-217）。払ったぶんの効き目は、そのまま
-                picked.update({"move": {"fan": "towel", "towel": "fan"}[picked["move"]]} if picked.get("move") in ("fan", "towel") else {})
+        old_moves = set()  # 得意技が部屋のものだったころ（7-227 より前）のセーブ: 部屋から取り出して、あとで熱波師にわたす
+        game.styles = {k: dict(v) if isinstance(v, dict) else v for k, v in game.styles.items()}
+        for picked in game.styles.values():
+            move = picked.pop("move", None) if isinstance(picked, dict) else None
+            if move == "show":  # 技「演舞ショー」は「ブロワー」に変わった（払ったぶんは、そのまま引きつぐ）
+                move = "blower"
+            if "fan_first" not in data and move in ("fan", "towel"):  # うちわとタオル回しの順を入れかえた（7-217）。払ったぶんの効き目は、そのまま
+                move = {"fan": "towel", "towel": "fan"}[move]
+            if isinstance(move, str) and move in const.OLD_MOVES and move != "fan":
+                old_moves.add(const.OLD_MOVES[move][0])
         try:
             ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
                      for k, v in game.styles.items())
@@ -3297,6 +3353,24 @@ class Game:
                 master.pop("exp", None)  # 経験の値がおかしければ、0 から
             if isinstance(master, dict) and type(master.get("practiced", 0)) is not int:
                 master.pop("practiced")
+            if isinstance(master, dict) and type(master.get("level")) is not int:
+                return None
+            if isinstance(master, dict):  # 得意技: 形がおかしければ、基本から
+                had = master.get("moves", [])
+                if "moves" in master:
+                    master["moves"] = [k for k in const.MOVES if const.MOVES[k]["cost"] and isinstance(had, list) and k in had]
+                move = master.get("move", "basic")
+                if not (isinstance(move, str) and move in const.MOVES and game.move_ready(seat, move) and not game.move_price(seat, move)):
+                    master["move"] = "basic"
+                if master.get("tool", "fan") not in const.TOOLS:
+                    master["tool"] = "fan"
+        spare = {k for k in game.spare_moves if isinstance(k, str) and k in const.MOVES} | old_moves
+        if spare and isinstance(game.staff["aufguss"], dict):
+            for seat in const.MASTER_SEATS:  # 2 人で同じ技を使っていたので、2 人ともにわたす
+                if game.staff[seat]:
+                    game._give_moves(seat, spare)
+            spare = set()
+        game.spare_moves = [k for k in const.MOVES if k in spare]
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):

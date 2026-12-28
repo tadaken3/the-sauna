@@ -54,6 +54,7 @@ class Manage:
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.masters = False          # 熱波師 2 人の画面（スタッフのタブ）
         self.person = None            # 1 人の画面を開いている役職（スタッフのタブ。時給・研修・解雇はここ）
+        self.moves = False            # その熱波師の技と道具をえらぶ画面（1 人の画面から）
         self.picking = MasterPick(game, lay, font)  # 「もう一杯！」の練習をする人をえらぶ
         self.can_practice = lambda: False           # 練習ができるか / 始める（main_view が入れる。seat を渡す）
         self.on_practice = None
@@ -67,7 +68,7 @@ class Manage:
 
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
-        self.masters, self.person = False, None
+        self.masters, self.person, self.moves = False, None, False
         self.picking.close()
         self.guests, self.goods_view = False, None
 
@@ -124,7 +125,15 @@ class Manage:
         """1 人の画面: もどる・時給の [−] [＋]・研修・解雇。"""
         x = self.lay.ox
         return {"back": (x + 206, TOP + 1, 48, 15), "minus": (x + 46, TOP + 60, 20, 17), "plus": (x + 112, TOP + 60, 20, 17),
-                "train": (x + 142, TOP + 85, 64, 17), "fire": (x + 212, TOP + 85, 38, 17)}
+                "train": (x + 142, TOP + 85, 64, 17), "fire": (x + 212, TOP + 85, 38, 17),
+                "moves": (x + 162, TOP + 36, 88, 17)}
+
+    def _moves_buttons(self):
+        """技と道具をえらぶ画面: もどる、左に技ごとの行とボタン、右に道具の札と [<] [>]。"""
+        x = self.lay.ox
+        rows = [(x + 4, TOP + 19 + i * 23, 166, 22) for i in range(len(c.MOVES))]
+        return {"back": (x + 206, TOP + 1, 48, 15), "rows": rows, "set": [(rx + 116, ry + 3, 46, 16) for rx, ry, _, _ in rows],
+                "tool": (x + 173, TOP + 19, 79, 91), "minus": (x + 176, TOP + 80, 16, 16), "plus": (x + 233, TOP + 80, 16, 16)}
 
     def _pick_buttons(self):
         """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
@@ -156,7 +165,7 @@ class Manage:
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
                 self.tab, self.armed, self.pick, self.goods, self.meal = i, None, None, False, None
-                self.masters, self.person = False, None
+                self.masters, self.person, self.moves = False, None, False
                 self.guests = False
                 self.fresh.discard(feature)
                 return
@@ -827,6 +836,11 @@ class Manage:
     def _tap_person(self, px, py):
         """1 人の画面。研修と解雇は、2 回押すときまる。"""
         game, role, b = self.game, self.person, self._person_buttons()
+        if self.moves and game.staff[role]:
+            return self._tap_moves(px, py)
+        if role in c.MASTER_SEATS and hit(b["moves"], px, py):
+            self.moves, self.armed = True, None
+            return
         if hit(b["back"], px, py) or not game.staff[role]:
             self.person, self.armed = None, None
             return
@@ -846,8 +860,10 @@ class Manage:
                     return self.flash(t.MSG_NO_FUNDS)
             if self.armed != (action, role):
                 self.armed = (action, role)
-                if action == "fire" and int(game.master_fans(role)):  # 失うものを、決める前に見せる
-                    self.flash(t.MSG_FIRE_MASTER.format(n=int(game.master_fans(role))))
+                n = int(game.master_fans(role))
+                loses = [text.format(n=n) for text, own in zip(t.FIRE_LOSES, (n, game.staff[role].get("moves"))) if own]
+                if action == "fire" and loses:  # 失うものを、決める前に見せる
+                    self.flash(t.MSG_FIRE_MASTER.format(what="と".join(loses)))
                 return
             self.armed = None
             if action == "train":
@@ -856,6 +872,32 @@ class Manage:
                 game.fire(role)
                 self.person = None
             return
+
+    def _tap_moves(self, px, py):
+        """技と道具をえらぶ画面: お金がかかる技は、2 回押すと習う。覚えた技と道具は、押すとすぐ変わる。"""
+        game, seat, b = self.game, self.person, self._moves_buttons()
+        if hit(b["back"], px, py):
+            self.moves, self.armed = False, None
+            return
+        for key, step in (("minus", -1), ("plus", 1)):
+            if hit(b[key], px, py):
+                self.armed = None
+                return game.change_tool(seat, step)
+        for key, rect in zip(c.MOVES, b["rows"]):
+            if not hit(rect, px, py) or key == game.master_move(seat) or not game.move_ready(seat, key):
+                continue
+            cost = game.move_price(seat, key)
+            if cost > game.funds:
+                self.armed = None
+                return self.flash(t.MSG_NO_FUNDS)
+            if cost and self.armed != ("move", key):
+                self.armed = ("move", key)
+                return
+            self.armed = None
+            if game.set_master_move(seat, key):
+                self.flash(t.MSG_MOVE_SET.format(name=t.master_name(game.staff[seat]), move=t.MOVES[key]))
+            return
+        self.armed = None
 
     def _tap_bank(self, px, py):
         g = self.game
@@ -1122,11 +1164,11 @@ class Manage:
         if self.pick:
             return self._draw_pick()
         if self.person and not g.staff[self.person]:
-            self.person, self.armed = None, None  # やめてしまった
+            self.person, self.armed, self.moves = None, None, False  # やめてしまった
         if self.masters and not g.staff["aufguss"]:
             self.masters = False  # 熱波師がいなくなった
         if self.person:
-            return self._draw_person()
+            return self._draw_moves() if self.moves else self._draw_person()
         if self.masters:
             return self._draw_masters()
         for row, role in enumerate(c.STAFF_ROLES):
@@ -1261,12 +1303,17 @@ class Manage:
             pyxel.line(ox + 6, y, ox + c.CORE_W - 7, y, c.NAVY)
             self._text(ox + 10, y + 7, label, c.WHITE)
         cheap = s["wage"] < s["ask"]
-        y = TOP + 39
+        master = role in c.MASTER_SEATS
+        y = TOP + (36 if master else 39)
         self._morale_bar(ox + 46, y + 2, 86, s["morale"])
         self._text(ox + 142, y, str(round(s["morale"])), c.WHITE)
         note, col = ((t.STAFF_FEEL_CHEAP, c.PINK) if cheap else (t.STAFF_FEEL_REST, c.LIME) if role in c.MASTER_SEATS and g.master_rest(role)
                      else (t.MASTERS_NOTE, c.GRAY) if role in c.MASTER_SEATS and not g.masters_clean() else ("", c.GRAY))
-        self._text(ox + 160, y, note, col)
+        if master:  # 右は「技と道具」のボタン。ひと言は、やる気の下に
+            self._text(ox + 46, y + 10, note, col)
+            self._button(b["moves"], t.BTN_MOVES)
+        else:
+            self._text(ox + 160, y, note, col)
         self._button(b["minus"], "-")
         self._button(b["plus"], "+")
         self._center((ox + 66, TOP + 62, 46, 12), f"¥{s['wage']:,}", c.PINK if cheap else c.YELLOW)
@@ -1281,6 +1328,39 @@ class Manage:
         label = t.BTN_TRAIN_MAX if cost is None else t.BTN_AGAIN if armed_train else t.BTN_TRAIN_COST.format(cost=t.yen(cost))
         self._button(b["train"], label, cost is not None and cost <= g.funds, armed_train)
         self._button(b["fire"], t.BTN_AGAIN if armed_fire else t.BTN_FIRE, True, armed_fire)
+
+    def _draw_moves(self):
+        """熱波師 1 人の技（性能）と道具（見た目だけ）: 技ごとに、喜ぶ人と、習う費用か「使う」。右は、道具を持ったすがた。"""
+        g, ox, seat = self.game, self.lay.ox, self.person
+        b, s, now = self._moves_buttons(), g.staff[seat], g.master_move(seat)
+        title = t.MOVE_TITLE.format(name=t.master_name(s))
+        self._text(ox + 6, TOP + 4, title, c.WHITE)
+        self._text(ox + 14 + self.font.text_width(title), TOP + 4, t.MOVE_NOTE, c.GRAY)
+        self._button(b["back"], t.BTN_BACK)
+        for key, (x, y, w, h), rect in zip(c.MOVES, b["rows"], b["set"]):
+            ready, cost = g.move_ready(seat, key), g.move_price(seat, key)
+            uikit.panel((x, y, w, h), shadow=False)
+            self._text(x + 6, y + 2, t.MOVES[key], c.YELLOW if key == now else c.WHITE if ready else c.GRAY)
+            if c.MOVES[key].get("character"):
+                self._text(x + 50, y + 2, t.MOVE_CHARACTER.format(n=c.MOVES[key]["character"]), c.LIME if ready else c.GRAY)
+            self._text(x + 6, y + 12, t.MOVE_HINTS[key], c.LBLUE if ready else c.GRAY)
+            if key == now:
+                self._center(rect, t.MOVE_NOW, c.LIME)
+                continue
+            armed = self.armed == ("move", key)
+            label = (t.MOVE_LEVEL.format(n=c.MOVES[key]["level"]) if not ready else t.BTN_AGAIN if armed
+                     else t.yen(cost) if cost else t.MOVE_USE)
+            self._button(rect, label, ready and cost <= g.funds, armed)
+        x, y, w, h = b["tool"]
+        uikit.panel((x, y, w, h), shadow=False)
+        k = c.UI_SCALE
+        pyxel.clip(x + 1, y + 1, w - 2, 58)
+        isov.master_with_tool((x + w // 2) * k, (y + 55) * k, g.master_tool(seat), s.get("nick", 0), pyxel.frame_count, g)
+        pyxel.clip()
+        self._button(b["minus"], "<")
+        self._button(b["plus"], ">")
+        self._center((x + 16, b["minus"][1] + 2, w - 32, 12), t.TOOLS[g.master_tool(seat)], c.YELLOW)
+        self._center((x, y + 79, w, 10), t.TOOL_NOTE, c.GRAY)
 
     def _draw_bank(self):
         g, ox = self.game, self.lay.ox
