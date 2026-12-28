@@ -116,7 +116,6 @@ sid = next(r["id"] for r in g.rooms if r["kind"] == "sauna")
 for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("aroma", "birch")):
     g.set_style(sid, part, opt)
 g.set_style(lid, "wood", "kelo")
-g.set_style(lid, "move", "fan")
 for item, mode in (("hat", "high"), ("tshirt", "same"), ("towel", "same"), ("sticker", "same")):
     g.order(item)
     g.set_goods_auto(item, mode)
@@ -146,9 +145,7 @@ v.center = None
 # --- 部屋のこだわり ---------------------------------------------------------
 v.panel.open_room(sid)
 v.selected = sid
-cards = v.panel._cards()
-first = next(k for k, cd in enumerate(cards) if cd[0].startswith("style:"))
-v.panel.scroll_by(-first * 74)
+v.panel.set_genre("style")
 a.update()
 save("room")
 v._close_panels()

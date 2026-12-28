@@ -611,7 +611,7 @@ class MainView:
             elif kind == "master_up":  # 熱波師のレベルが上がった（出番の経験か、研修）。覚えた流儀と技も
                 s = self.game.staff[c.MASTER_SEATS[x]]  # x: 何人目か
                 if s:
-                    learned = "・".join(t.STYLE_NAMES[part][key] for part, key in self.game.master_learned(amount))
+                    learned = "・".join((t.MOVES if part == "move" else t.STYLE_NAMES[part])[key] for part, key in self.game.master_learned(amount))
                     fmt = t.MSG_MASTER_UP_LEARN if learned else t.MSG_MASTER_UP
                     self.flash(fmt.format(name=t.master_name(s), n=amount, learned=learned), 180, "good")
             elif kind == "fans_stuck":
@@ -1335,6 +1335,8 @@ class MainView:
         isov.steam(self.iso, g, self.floor)
         if p["guests"]:
             self._draw_guests(solid=True)
+        else:
+            self._draw_guest_list(self.iso, [])  # 客は消しても、熱波師は写す
         isov.scenery(self.iso, g, self.floor)
         isov.LABELS = None  # 行列の札などは写さない
         self._present_world()
@@ -1473,8 +1475,13 @@ class MainView:
         if faint:
             pyxel.dither(1.0)
 
-    def _draw_guest_list(self, iso, here):
-        for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
+    def _draw_guest_list(self, iso, here, heat=True):
+        """奥の人から順に描く（熱波師も、客のあいだに）。蒸気と熱波は、いちばん手前に重ねる。"""
+        queue = [(sum(isov.feet(cu)), cu) for cu in here] + (isov.masters_here(iso, self.game, self.floor) if heat else [])
+        for _, cu in sorted(queue, key=lambda entry: entry[0]):
+            if callable(cu):
+                cu()
+                continue
             pose, z, hat = isov.customer_pose(cu)
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
@@ -1488,6 +1495,8 @@ class MainView:
             bought = getattr(cu, "bought", None)
             if bought and pose in ("stand", "walk"):
                 isov.shopping_bag(sx, sy, self.game, bought)
+        if heat:
+            isov.heat(iso, self.game, self.floor)
 
     def _customer_on(self, hx, hy):
         """指の下に体がある客（部屋の中の人もふくむ）。手前に描かれている人を優先。いなければ None。"""

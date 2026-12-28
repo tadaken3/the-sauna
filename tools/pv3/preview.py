@@ -100,7 +100,7 @@ for r in list(g.rooms): g.upgrade(r["id"]); g.upgrade(r["id"])
 for role in ("front", "clean", "aufguss", "cook"):
     while g.train(role): pass
     g.staff[role]["wage"] = g.staff[role]["ask"]
-g.loyly = 3; g.rules["sign"] = True; g.set_theme("wa"); g.set_facade("neon"); g.set_style(lid, "move", "fan")
+g.loyly = 3; g.rules["sign"] = True; g.set_theme("wa"); g.set_facade("neon")
 sid = next(r["id"] for r in g.rooms if r["kind"] == "sauna"); wid = next(r["id"] for r in g.rooms if r["kind"] == "water")
 g.set_style(wid, "flow", "kakenagashi"); g.set_style(sid, "sound", "tv"); g.set_style(sid, "light", "window")
 g.unlocked = list(c.UNLOCK_RATING); g.fame, g.fans, g.month, g.funds = .75, 340., 13, 48_400_000

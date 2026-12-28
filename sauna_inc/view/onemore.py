@@ -18,7 +18,8 @@ from view.layout import hit
 from view.palette import C
 
 LOW_H = 144              # 部屋は半分の大きさで描いて 2 倍にする
-POUR, SHOW_AT = 46, 24   # 1 杯のフレーム数と、顔が変わる・人が出ていくフレーム
+POUR, SHOW_AT = 84, 50   # 1 杯のフレーム数と、顔が変わる・人が出ていくフレーム
+LADLE, STOVE_SIDE = 30, 146  # 1 杯のはじめの、水をかけるフレーム数と、そのとき立つ所（ストーブのとなり）
 WALK = 70                # 出ていく人が、とびらまで歩くフレーム数
 AIM_MAX = 3              # 針がこの回数だけ行って帰ったら、ふつうの出来で注ぐ（止められない人のため）
 RESTERS = 6              # クリアのあとの外気浴に描く人数（残った人ぜんぶだと、混みすぎて見える）
@@ -249,26 +250,39 @@ class OneMore:
         pyxel.rect(sx + 5, 104, 26, 6, C["fire0"])
         pyxel.rect(sx + 8, 106 - (f // 5) % 2, 20, 3, C["fire1"])
         for n in range(18):
-            hot = pouring and self.f - self.at < 16 and n % 3 == 0
+            hot = pouring and self.f - self.at < LADLE + 4 and n % 3 == 0
             pyxel.circ(sx + 3 + n * 7 % 32, 91 - (n // 6) * 4 + n % 2, 3, C["fire1" if hot else "stone1" if n % 3 else "stone0"])
         k = f - self.at
         if pouring:
-            for n in range(16):  # 蒸気: 石の上から、部屋じゅうへ広がる
-                q = k - n
-                if 0 < q < 34:
-                    x = sx + 18 + math.sin(n * 1.7) * q * 2.4 - q * 1.2
-                    y, r = 84 - q * 1.9, max(1, round(6 * math.sin(math.pi * q / 34)))
+            if 2 < k < LADLE + 4:
+                isov._sizzle(sx + 18, 82, f)
+            for n in range(14):  # ロウリュの蒸気: 石の上から、まっすぐ立ちのぼって、天井で広がる
+                q = (k - 4 - n * 1.6) / 40
+                if 0 < q < 1:
+                    side = (-1 if n % 2 else 1) * (3 + n % 5)
+                    x, y = sx + 18 + side * (0.4 + 3.5 * q * q), 82 - 66 * (1 - (1 - q) ** 2)
+                    r = max(1, round((9 if self.graded == "miss" else 7) * math.sin(math.pi * min(1.0, 0.12 + q * 0.9))))
                     pyxel.circ(x, y, r, C["stone2"])
                     pyxel.circ(x - 1, y - 1, max(1, r - 1), C["towel0"])
         master = self.game.staff.get(s.seat) or {}
-        fan = f * (2 if pouring else 1)
+        fan = f * (1.3 if pouring else 1)
         how = ("joy" if clap else "shock" if s.result == "bust" and self.phase == "end"
-               else "miss" if pouring and self.graded == "miss" and k >= 8 else None)
+               else "miss" if pouring and self.graded == "miss" and k >= LADLE else None)
         towel = isov._shop_towel(self.game)
         if how:
-            isov.master_react(dx + 112, 115, self.move, master.get("nick"), how, k - 8 * (how == "miss"), towel)
+            isov.master_react(dx + 112, 115, self.tool, master.get("nick"), how, k - LADLE * (how == "miss"), towel)
+        elif pouring and k < LADLE:  # ストーブの前で、ひしゃくの水をかける
+            isov._master(dx + STOVE_SIDE, 115, self.tool, master.get("nick"), prop=False)
+            isov.ladle_pour(dx + STOVE_SIDE, 101, k, 28, 2)
         else:
-            isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=towel)
+            if pouring:  # アウフグース: あおいだ熱波が、客席の奥まで届く
+                for start in (LADLE + 1, LADLE + 12, LADLE + 23)[:3 if self.graded == "perfect" else 2]:
+                    q = (k - start) / 30
+                    if 0 < q < 1:
+                        r = 14 + 92 * q
+                        isov.heat_ribbon([(dx + 112 + r * math.cos(a) * 1.15, 92 - r * math.sin(a) * 0.8)
+                                          for a in (math.pi * (0.12 + 0.76 * n / 28) for n in range(29))], q)
+            isov._master(dx + 112, 115 - int(fan // 6) % 2, self.tool, master.get("nick"), f=fan, brand=towel)
         for i, start in self.walkers:
             q = (f - start) / WALK
             if q >= 0:
@@ -336,10 +350,7 @@ class OneMore:
     def draw(self):
         s, end = self.show, self.phase == "end"
         clear = s.result == "clear" and end
-        self.move = "fan"
-        room = self.game.loyly_room()
-        if room:
-            self.move = self.game.style(room["id"]).get("move", "fan")
+        self.tool = self.game.master_tool(s.seat)
         banner = None
         if end:
             banner = self._banner(t.ONEMORE_RESULT[s.result], "pink" if s.result == "bust" else "gold", 1)
