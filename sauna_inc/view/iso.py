@@ -589,6 +589,24 @@ def _tool_of(game, seat="aufguss"):
     return game.master_tool(seat) if hasattr(game, "master_tool") else "fan"
 
 
+HI = ("...#...", ".#.#.#.", ".#.#.#.", "#..#..#", "..#.#..", ".#...#.", "#.....#")   # うちわの字「火」
+
+
+def _uchiwa(hx, hy, ox):
+    """赤い大きなうちわ（黒いふち、筆の「火」、白い柄）。hx, hy: 持つ手。ox: 左右のふれ。"""
+    x, y = hx + 3 + ox, hy - 18
+    for d in (0, 1):                                          # 柄（ふちの下から、手の下まで）
+        pyxel.line(hx + d, hy + 3, x + d, y + 6, C["towel0"])
+    pyxel.elli(x - 11, y - 9, 23, 18, C["line"])
+    pyxel.elli(x - 10, y - 8, 21, 16, C["red"])
+    pyxel.line(x - 7, y + 5, x + 7, y + 5, C["hatred"])       # 下の、骨をとめるところ
+    pyxel.line(x, y + 4, x, y + 7, C["towel0"])
+    for r, row in enumerate(HI):
+        for q, on in enumerate(row):
+            if on == "#":
+                pyxel.pset(x - 3 + q, y - 5 + r, C["line"])
+
+
 def _sensu(px, py, tilt):
     """開いた大きな扇子（黒い布に、小さな花の柄）。px, py: かなめ。tilt: かたむき（ラジアン）。"""
     def at(r, i):  # かなめから r、開いた 12 等分の i 番目
@@ -650,12 +668,7 @@ def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
     ink = C["line"]
     bg, fg = brand or (C["towel0"], C["water2"])  # タオルは店の色（グッズのタオルと同じ: 地の色に、マークの色の線）
     if tool == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
-        ox = round(4 * math.sin(f / 4))
-        pyxel.line(sx + 6, sy - 14, sx + 8 + ox, sy - 25, C["cedar0"])
-        pyxel.circ(sx + 9 + ox, sy - 31, 7, ink)
-        pyxel.circ(sx + 9 + ox, sy - 31, 6, C["fire1"])
-        pyxel.line(sx + 9 + ox, sy - 36, sx + 9 + ox, sy - 26, C["gold"])
-        pyxel.line(sx + 4 + ox, sy - 31, sx + 14 + ox, sy - 31, C["gold"])
+        _uchiwa(sx + 6, sy - 14, round(4 * math.sin(f / 4)))
     elif tool == "sensu":  # 大扇子: 両手で頭の上にかかげて、ゆったり大きくあおぐ
         for d in (-1, 1):
             pyxel.line(sx + 5 * d, sy - 15, sx + 2 * d, sy - 26, C["skin0"])
@@ -2600,9 +2613,9 @@ def master_react(sx, sy, tool, who, how, k, brand=None):
             for i in (21, 25, 29):
                 pyxel.pset(x + i, sy - 2, C["pink"])
         else:
-            pyxel.line(x + 12, sy - 1, x + 18, sy - 1, C["cedar0"])
+            pyxel.line(x + 12, sy - 1, x + 18, sy - 1, C["towel0"])
             pyxel.elli(x + 17, sy - 5, 15, 7, ink)
-            pyxel.elli(x + 18, sy - 4, 13, 5, C["fire1"])
+            pyxel.elli(x + 18, sy - 4, 13, 5, C["red"])
     pyxel.pset(x - 2, head - 1, ink)                        # 下がったまゆと、あいた口
     pyxel.pset(x + 3, head - 1, ink)
     pyxel.rect(x, head + 3, 2, 2, ink)
