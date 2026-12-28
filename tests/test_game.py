@@ -662,7 +662,7 @@ def test_room_panel_warns_before_buying_when_cash_runs_short():
     short = panel.shortage()
     assert short == g.short_after(cost, g.change_running(SAUNA, "upgrade")) > 0
     assert panel.description() == t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
-    panel.armed = ("info", "sauna")                                # 買わないカードでは知らせない
+    panel.armed = ("shrink_w", "sauna")                                # 買わないカードでは知らせない
     assert panel.shortage() == 0
     g.funds = 10**10
     assert g.borrow()                                             # 借りているときは、来月からの返済も添える
@@ -2651,16 +2651,51 @@ def test_a_masters_tool_is_only_for_looks():
     assert Game.from_dict(data).master_tool("aufguss2") == "fan"
 
 
-def test_the_loyly_room_has_no_master_card():
-    """ロウリュサウナのパネルに、熱波師（名前を変える）のカードは出さない。"""
-    from view.layout import Layout
-    from view.panel import Panel
+def test_room_cards_are_grouped_into_tabs():
+    """部屋をタップしたときのカードは、種類ごとのタブに分ける。できることは、1 つも減らさない。"""
+    from view.layout import Layout, hit
+    from view.panel import Panel, ROOM_TABS
+    class Font:
+        def text_width(self, s):
+            return 6 * len(s)
     g, lid = _with_loyly()
-    g.goal = len(goals.GOALS)
-    panel = Panel(g, Layout(256), None, lambda *a: None)
+    g.goal, g.funds = len(goals.GOALS), 10 ** 9
+    panel = Panel(g, Layout(256), Font(), lambda *a: None)
+    assert set(ROOM_TABS) == set(text_ja.ROOM_TABS)
+
+    def tap(rect):
+        assert panel.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+    for room in g.rooms:
+        panel.open_room(room["id"])
+        everything = [card for cards in panel._room_groups().values() for card in cards]
+        assert len(set(everything)) == len(everything) and ("repair", room["kind"]) in everything
+        if not panel.room_tabs():                                   # 3 枚までなら、分けずにぜんぶ見せる
+            assert panel._cards() == everything and len(everything) <= 3
+            continue
+        assert not any(len(cards) <= 3 and panel.set_genre(key) is None and panel._max_scroll() for key, cards in panel._room_groups().items())
+        seen = []
+        for key, rect in panel._tab_rects():
+            assert Font().text_width(text_ja.ROOM_TABS[key]) <= rect[2] - 4
+            tap(rect)
+            assert panel.genre == key and panel.scroll == 0 and panel.armed is None
+            seen += panel._cards()
+        assert seen == everything
+        for card in everything:                                     # 目標や研修の案内は、そのカードのタブを開いて見せる
+            panel.set_genre(panel.room_tabs()[0])
+            assert panel.point(card) and card in panel._cards()
+            rect, area = panel._card_rect(panel._cards().index(card)), panel._pick_area()
+            assert hit(area, rect[0] + rect[2] // 2, rect[1] + 5)
     panel.open_room(lid)
+    assert panel.room_tabs() == ["temp", "size", "style", "item", "care"] and panel._cards()[0][0] == "temp_down"
+    now = g.room(lid)["temp"]
+    tap(panel._card_rect(1))                                        # はじめに開くのは温度
+    tap(panel._card_rect(1))
+    assert g.room(lid)["temp"] > now
+    panel.set_genre("style")
     actions = [a for a, _ in panel._cards()]
-    assert "style:ladle" in actions and "master" not in actions and "style:move" not in actions
+    assert "style:ladle" in actions and "style:move" not in actions
+    panel.open_room(lid)
+    assert panel._room_tab() == "temp"                              # 開きなおすと、はじめのタブから
 
 
 def test_picking_a_move_on_the_masters_own_screen():

@@ -103,6 +103,9 @@ def _rest_room(view):
             card = _clip(panel._card_rect(cards.index(found)), panel._pick_area())
             if card is not None:
                 return card
+        for key, rect in panel._tab_rects():  # ほかのタブを開いている: 「改修」のタブ
+            if any(k in panel._room_groups()[key] for k in EXPAND_CARDS):
+                return rect
         return panel.rect()
     return _room_on_screen(view, room)
 

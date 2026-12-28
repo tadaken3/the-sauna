@@ -179,7 +179,6 @@ MSG_CANNOT_DEMOLISH = "受付と更衣室はこわせない"
 
 CARD_PRICE = "{cost}"
 CARD_CAPACITY = "定員{n}"
-CARD_LEVEL = "Lv{level} 定員{n}"
 CARD_CONFIRM = "もう一度タップ"
 CARD_MAX = "最高グレード"
 CARD_NO_WEAR = "傷みなし"
@@ -1216,6 +1215,8 @@ BROKEN = "故障中"
 STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
 # 建てる一覧のジャンルのタブ
 GENRES = {"all": "すべて", "star": "名物", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
+# 部屋をタップしたときのタブ
+ROOM_TABS = {"menu": "名物", "temp": "温度", "size": "改修", "style": "こだわり", "item": "小物", "care": "管理"}
 # 部屋をタップしたときの「いまの状況」の札
 STATUS_NOW = "{a}/{b}人"
 STATUS_BROKEN = "故障中"

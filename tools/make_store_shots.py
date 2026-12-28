@@ -419,9 +419,7 @@ v.center = None
 # --- 3. こだわり（部屋のパネル）-----------------------------------------------
 v.panel.open_room(sid)
 v.selected = sid
-cards = v.panel._cards()
-first = next(k for k, cd in enumerate(cards) if cd[0].startswith("style:"))
-v.panel.scroll_by(-first * 74)
+v.panel.set_genre("style")
 a.update()
 save(3, "木も、テレビも、香りも。こだわりは自分しだい", shot())
 v._close_panels()

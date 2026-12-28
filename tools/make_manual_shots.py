@@ -145,9 +145,7 @@ v.center = None
 # --- 部屋のこだわり ---------------------------------------------------------
 v.panel.open_room(sid)
 v.selected = sid
-cards = v.panel._cards()
-first = next(k for k, cd in enumerate(cards) if cd[0].startswith("style:"))
-v.panel.scroll_by(-first * 74)
+v.panel.set_genre("style")
 a.update()
 save("room")
 v._close_panels()
