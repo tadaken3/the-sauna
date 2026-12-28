@@ -589,22 +589,31 @@ def _tool_of(game, seat="aufguss"):
     return game.master_tool(seat) if hasattr(game, "master_tool") else "fan"
 
 
-HI = ("...#...", ".#.#.#.", ".#.#.#.", "#..#..#", "..#.#..", ".#...#.", "#.....#")   # うちわの字「火」
+NETSU = ("...#...#...",
+         "...#...#...",
+         "##########.",
+         "...#...#.#.",
+         "######.#.#.",
+         ".#.#..#..#.",
+         "#.###.#..#.",
+         "..#..#.#..#",
+         "####.#..#.#",
+         ".#.#..#..#.",
+         "#...#..#..#")   # うちわの字「熱」
 
 
 def _uchiwa(hx, hy, ox):
-    """赤い大きなうちわ（黒いふち、筆の「火」、白い柄）。hx, hy: 持つ手。ox: 左右のふれ。"""
-    x, y = hx + 3 + ox, hy - 18
+    """赤い大きなうちわ（黒いふち、筆の「熱」、白い柄）。hx, hy: 持つ手。ox: 左右のふれ。"""
+    x, y = hx + 3 + ox, hy - 20
     for d in (0, 1):                                          # 柄（ふちの下から、手の下まで）
-        pyxel.line(hx + d, hy + 3, x + d, y + 6, C["towel0"])
-    pyxel.elli(x - 11, y - 9, 23, 18, C["line"])
-    pyxel.elli(x - 10, y - 8, 21, 16, C["red"])
-    pyxel.line(x - 7, y + 5, x + 7, y + 5, C["hatred"])       # 下の、骨をとめるところ
-    pyxel.line(x, y + 4, x, y + 7, C["towel0"])
-    for r, row in enumerate(HI):
+        pyxel.line(hx + d, hy + 3, x + d, y + 8, C["towel0"])
+    pyxel.elli(x - 13, y - 11, 27, 22, C["line"])
+    pyxel.elli(x - 12, y - 10, 25, 20, C["red"])
+    pyxel.rect(x, y + 7, 1, 3, C["towel0"])
+    for r, row in enumerate(NETSU):
         for q, on in enumerate(row):
             if on == "#":
-                pyxel.pset(x - 3 + q, y - 5 + r, C["line"])
+                pyxel.pset(x - 5 + q, y - 6 + r, C["line"])
 
 
 def _sensu(px, py, tilt):
