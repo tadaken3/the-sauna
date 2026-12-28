@@ -280,7 +280,7 @@ for role in ("front", "clean", "aufguss", "cook"):
         pass
     g.staff[role]["wage"] = g.staff[role]["ask"]
 g.loyly, g.rules["sign"] = 3, True
-g.set_style(lid, "wood", "kelo"); g.set_style(lid, "move", "fan")
+g.set_style(lid, "wood", "kelo")
 g.fame, g.fans, g.funds = 0.9, 340.0, 46_000_000
 run_quiet(500)
 

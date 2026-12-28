@@ -611,7 +611,7 @@ class MainView:
             elif kind == "master_up":  # 熱波師のレベルが上がった（出番の経験か、研修）。覚えた流儀と技も
                 s = self.game.staff[c.MASTER_SEATS[x]]  # x: 何人目か
                 if s:
-                    learned = "・".join(t.STYLE_NAMES[part][key] for part, key in self.game.master_learned(amount))
+                    learned = "・".join((t.MOVES if part == "move" else t.STYLE_NAMES[part])[key] for part, key in self.game.master_learned(amount))
                     fmt = t.MSG_MASTER_UP_LEARN if learned else t.MSG_MASTER_UP
                     self.flash(fmt.format(name=t.master_name(s), n=amount, learned=learned), 180, "good")
             elif kind == "fans_stuck":

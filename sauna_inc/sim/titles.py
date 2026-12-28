@@ -31,7 +31,8 @@ RULES = (
     ("gourmet", lambda g: "restaurant" in g.kinds and _last(g, "food") >= 16),
     ("merch", lambda g: "shop" in g.kinds and _last(g, "goods") >= 16),
     ("stylish", lambda g: g.theme != "standard" and g.theme_matches() and len(g.decor) >= 3),
-    ("craftsman", lambda g: sum(1 for p, o in _picked(g) if o != next(iter(c.STYLES[p]))) >= 5),
+    ("craftsman", lambda g: sum(1 for p, o in _picked(g) if o != next(iter(c.STYLES[p])))
+     + len({g.master_move(seat) for seat in c.MASTER_SEATS} - {"basic"}) >= 5),
     ("queue", lambda g: g.rating >= 4.0 and g.buzz >= 2.0),
     ("tv_room", lambda g: ("sound", "tv") in _picked(g)),
     ("regulars", lambda g: g.regulars >= 1.2),

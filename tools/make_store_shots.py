@@ -304,7 +304,6 @@ wid = next(r["id"] for r in g.rooms if r["kind"] == "water")
 for part, opt in (("source", "well"), ("flow", "kakenagashi")):
     g.set_style(wid, part, opt)
 g.set_style(lid, "wood", "kelo")
-g.set_style(lid, "move", "fan")
 g.add_decor("lantern", 0, g.width - 1, "down")
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 g.goal = len(goals.GOALS)   # 育った店: 序盤の目標はぜんぶ済んでいる（下の帯に、最初の目標を出さない）

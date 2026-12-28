@@ -252,11 +252,6 @@ STYLES = {
               "light": dict(cost=0, level=1, like=("skill0", "family"), gain=3),
               "heavy": dict(cost=100_000, level=1, quality=0.06, like=("skill2",), gain=4,
                             dislike=("skill0",), pain=4)},
-    "move": {"fan": dict(cost=0, fun=0.2),        # やさしい順: うちわ → タオル → ブロワー
-             "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
-             "towel": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
-             "blower": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
-                            dislike=("skill0",), pain=3, character=2)},  # ブロワーの強い熱風（前の「演舞ショー」の席）
     # 水風呂
     "depth": {"normal": dict(cost=0),
               "deep": dict(cost=2_500_000, quality=0.05, like=("skill2",), gain=3),
@@ -274,9 +269,19 @@ STYLES = {
              "night": dict(cost=800_000, fun=0.3, like=("worker", "skill1"), gain=3, character=1, stages=("tokyo",)),
              "forest": dict(cost=800_000, quality=0.05, character=1, stages=("mountain",))},
 }
+# 熱波師の得意技（性能）。部屋でなく、熱波師 1 人ずつが覚える（cost は 1 人ぶん。覚えたら、切りかえはタダ。7-227）
+# like・dislike・fun・character の意味は STYLES と同じ
+MOVES = {"basic": dict(cost=0, fun=0.2),
+         "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
+         "hot": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
+         "storm": dict(cost=800_000, level=3, fun=0.8, like=("skill2", "sauner"), gain=4,
+                       dislike=("skill0",), pain=3, character=2)}
+TOOLS = ("fan", "folded", "towel", "sensu", "blower")  # 熱波師の道具（見た目だけ。だれでも、いつでもタダで持ちかえられる）
+# 技と道具がいっしょで、部屋のものだったころのセーブ → (技, 道具)
+OLD_MOVES = {"fan": ("basic", "fan"), "calm": ("calm", "folded"), "towel": ("hot", "towel"), "blower": ("storm", "blower")}
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
-    "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
-    "theater": ("ladle", "move"),  # サウナシアター: 熱波師の流儀と技だけ（木や音は、名物のつくりのまま）
+    "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle"),
+    "theater": ("ladle",),  # サウナシアター: 水の量だけ（木や音は、名物のつくりのまま）
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
     "rest": ("chair", "view"), "indoor_rest": ("chair",),
 }

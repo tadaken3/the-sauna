@@ -640,7 +640,7 @@ TUTORIAL_HINT = "点線の枠の中をタップ"
 # --- サウナ室のこだわり（部屋のパネル）------------------------------------------
 STYLE_PARTS = {"wood": "木", "sound": "音", "light": "明かり", "aroma": "香り",
                "depth": "深さ", "source": "水", "flow": "流れ", "chair": "イス", "view": "景色",
-               "ladle": "水の量", "move": "得意技"}
+               "ladle": "水の量"}
 STYLE_NAMES = {
     "wood": {"sugi": "杉", "hinoki": "ヒノキ", "kelo": "ケロ"},
     "sound": {"silent": "無音", "tv": "テレビ", "bgm": "BGM"},
@@ -652,8 +652,20 @@ STYLE_NAMES = {
     "chair": {"totonoi": "ととのいイス", "infinity": "インフィニティ", "lounger": "寝ころび"},
     "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
     "ladle": {"normal": "ふつう", "light": "少なめ", "heavy": "多め"},
-    "move": {"fan": "うちわ", "calm": "静かなあおぎ", "towel": "タオル回し", "blower": "ブロワー"},
 }
+MOVES = {"basic": "基本のあおぎ", "calm": "静かなあおぎ", "hot": "熱風", "storm": "爆風"}   # 熱波師の得意技（const.MOVES）
+MOVE_HINTS = {"basic": "だれでもできる、定番", "calm": "慣れた人が喜ぶ", "hot": "サウナーが喜ぶ",
+              "storm": "ガチ勢が喜ぶ。初心者はつらい"}
+MOVE_CHARACTER = "個性+{n}"
+TOOLS = {"fan": "うちわ", "folded": "小さなタオル", "towel": "大きなタオル", "sensu": "大扇子", "blower": "ブロワー"}   # 道具（const.TOOLS）
+TOOL_NOTE = "見た目だけ・無料"
+BTN_MOVES = "技と道具"
+MOVE_TITLE = "{name}の得意技"
+MOVE_NOTE = "一度習えば、切りかえは無料"
+MOVE_NOW = "使用中"
+MOVE_USE = "使う"
+MOVE_LEVEL = "Lv{n}から"
+MSG_MOVE_SET = "{name}の得意技を「{move}」にした！"
 STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
     "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
     "kelo": "立ち枯れの松。高いが質も個性も上がる", "silent": "ガチ勢が喜ぶ。会話も控えめに",
@@ -670,9 +682,6 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "depth:normal": "ふつうの深さ", "view:none": "景色なし",
     "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
-    "fan": "定番のうちわ。だれでもあおげる", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
-    "towel": "タオル回しの熱風。サウナーが喜ぶ。個性+1（Lv2～）",
-    "blower": "ブロワーの強い熱風。ガチ勢は大喜び、ビギナーはつらい。個性+2（Lv3～）",
 }
 # 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない。パネルで呼び名を変えられる）
 # const.MASTER_TRAITS と同じ順
@@ -713,7 +722,7 @@ CARD_MASTER_GROW = "のばす: {tips}"
 FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
 FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
 MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
-MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を覚えた"
+MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を習える"
 MSG_FANS_STUCK = "{name}のファンは{n}人で頭打ち。{tips}で伸びる"
 CARD_MASTER_STAR = "看板 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
@@ -735,7 +744,8 @@ MASTERS_REST = "休み中"
 MASTERS_SHARE = "出番"
 MASTERS_SOLO = "2人目をやとうと、出番を分けられて疲れない"
 MASTERS_SHOWS = "{name} {n}回"
-MSG_FIRE_MASTER = "解雇するとファン{n}人がいなくなる（技は部屋に残る）"
+MSG_FIRE_MASTER = "解雇すると、{what}がなくなる"
+FIRE_LOSES = ("ファン{n}人", "覚えた技")
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 
 # --- 小物（備品）。部屋のパネルで買う ---------------------------------------------

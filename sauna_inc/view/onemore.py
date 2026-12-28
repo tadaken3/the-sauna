@@ -266,9 +266,9 @@ class OneMore:
                else "miss" if pouring and self.graded == "miss" and k >= 8 else None)
         towel = isov._shop_towel(self.game)
         if how:
-            isov.master_react(dx + 112, 115, self.move, master.get("nick"), how, k - 8 * (how == "miss"), towel)
+            isov.master_react(dx + 112, 115, self.tool, master.get("nick"), how, k - 8 * (how == "miss"), towel)
         else:
-            isov._master(dx + 112, 115 - (fan // 6) % 2, self.move, master.get("nick"), f=fan, brand=towel)
+            isov._master(dx + 112, 115 - (fan // 6) % 2, self.tool, master.get("nick"), f=fan, brand=towel)
         for i, start in self.walkers:
             q = (f - start) / WALK
             if q >= 0:
@@ -336,10 +336,7 @@ class OneMore:
     def draw(self):
         s, end = self.show, self.phase == "end"
         clear = s.result == "clear" and end
-        self.move = "fan"
-        room = self.game.loyly_room()
-        if room:
-            self.move = self.game.style(room["id"]).get("move", "fan")
+        self.tool = self.game.master_tool(s.seat)
         banner = None
         if end:
             banner = self._banner(t.ONEMORE_RESULT[s.result], "pink" if s.result == "bust" else "gold", 1)

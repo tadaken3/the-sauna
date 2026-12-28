@@ -585,8 +585,34 @@ def master_portrait(x, y, who, u=3, look=None):
         box(7, 9, 2, 1, "line")                           # 口
 
 
-def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
-    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
+def _tool_of(game, seat="aufguss"):
+    return game.master_tool(seat) if hasattr(game, "master_tool") else "fan"
+
+
+def _sensu(px, py, tilt):
+    """開いた大きな扇子（日の丸）。px, py: かなめ。tilt: かたむき（ラジアン）。"""
+    def at(r, i):  # かなめから r、開いた 12 等分の i 番目
+        a = tilt + math.radians(-86 + i * 172 / 12)
+        return px + r * math.sin(a), py - r * math.cos(a)
+
+    def fold(r, col, a=0, b=12):
+        for i in range(a, b):
+            pyxel.tri(px, py, *at(r, i), *at(r, i + 1), col)
+
+    fold(20, C["line"])   # これより大きいと、「もう一杯！」で前の列の人の顔にかかる
+    fold(18.5, C["towel0"])
+    for i in range(1, 12, 2):                                 # 折り目
+        pyxel.line(*at(8, i), *at(17.5, i), C["tile1"])
+    sx, sy = at(13, 6)
+    pyxel.circ(sx, sy, 4, C["red"])                           # 日の丸
+    fold(7.5, C["line"])                                       # 骨のところ
+    for i in range(0, 13, 2):
+        pyxel.line(px, py, *at(7, i), C["cedar3"])
+    pyxel.rect(px - 1, py - 1, 3, 3, C["gold"])               # かなめ
+
+
+def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
+    """熱波師。道具でかかげる物が変わる（タオル / うちわ / 大扇子 / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
     skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
     for dx in (-3, 1):  # 足（はだし）と、短いパンツ
         pyxel.rect(sx + dx, sy - 5, 3, 5, skin)
@@ -620,14 +646,19 @@ def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
         return
     ink = C["line"]
     bg, fg = brand or (C["towel0"], C["water2"])  # タオルは店の色（グッズのタオルと同じ: 地の色に、マークの色の線）
-    if move == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
+    if tool == "fan":  # 大うちわ: 頭の上で、左右に大きくふる
         ox = round(4 * math.sin(f / 4))
         pyxel.line(sx + 6, sy - 14, sx + 8 + ox, sy - 25, C["cedar0"])
         pyxel.circ(sx + 9 + ox, sy - 31, 7, ink)
         pyxel.circ(sx + 9 + ox, sy - 31, 6, C["fire1"])
         pyxel.line(sx + 9 + ox, sy - 36, sx + 9 + ox, sy - 26, C["gold"])
         pyxel.line(sx + 4 + ox, sy - 31, sx + 14 + ox, sy - 31, C["gold"])
-    elif move == "blower":  # ブロワー: 青緑の本体に、長い黒い筒。肩の高さにかまえて、客席へ強い風を送る
+    elif tool == "sensu":  # 大扇子: 両手で頭の上にかかげて、ゆったり大きくあおぐ
+        for d in (-1, 1):
+            pyxel.line(sx + 5 * d, sy - 15, sx + 2 * d, sy - 26, C["skin0"])
+            pyxel.line(sx + 6 * d, sy - 15, sx + 3 * d, sy - 26, C["skin0"])
+        _sensu(sx, sy - 27, 0.3 * math.sin(f / 6))
+    elif tool == "blower":  # ブロワー: 青緑の本体に、長い黒い筒。肩の高さにかまえて、客席へ強い風を送る
         pyxel.rect(sx - 15, sy - 22, 9, 8, ink)              # 本体（ふち）
         pyxel.rect(sx - 14, sy - 21, 7, 6, C["soda0"])
         pyxel.line(sx - 14, sy - 21, sx - 9, sy - 21, C["soda1"])  # つや
@@ -639,7 +670,7 @@ def _master(sx, sy, move, who=None, prop=True, f=0, brand=None):
         for i in range(4):                                    # 風の線が、筒の口から客席へのびていく
             wx = sx - 29 - (f * 2 + i * 7) % 26
             pyxel.line(wx, sy - 22 + i * 2, wx - 5, sy - 21 + i * 2, C["water2" if i % 2 else "towel0"])
-    elif move == "calm":  # 胸の前で静かに、ゆっくり上下
+    elif tool == "folded":  # 胸の前で静かに、ゆっくり上下
         oy = (f // 10) % 2
         pyxel.rect(sx - 8, sy - 15 + oy, 17, 5, ink)
         pyxel.rect(sx - 7, sy - 14 + oy, 15, 3, bg)
@@ -1508,7 +1539,7 @@ def _theater(o, game, fac, w, d, font):
     pyxel.rect(top[0] - 1, top[1] + 4, 3, 3, C["metal0"])
     if getattr(game, "staff", {}).get("aufguss") and not o.b.animated and _master_home(game, fac):  # 熱波師（塔のわき。動く画面では live が描く）
         m = p(cx - 1.7, cy + 0.2, 0)
-        _master(m[0], m[1], _style(game, fac).get("move", "fan"), game.staff["aufguss"].get("nick"))
+        _master(m[0], m[1], _tool_of(game), game.staff["aufguss"].get("nick"))
     o.box(w - 0.9, 2.85, w - 0.2, 3.5, 0, 9, C["metal1"], C["metal0"], C["metal0"], C["metal2"])  # ウーハー
     o.box(0, d, w + 0.15, d + 0.15, 0, 6, C["cap"], C["wall1"], C["wall0"])  # 手前と右の低い壁（切り口）
     o.box(w, 0, w + 0.15, d, 0, 6, C["cap"], C["wall1"], C["wall0"])
@@ -1784,7 +1815,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
     if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated and _master_home(game, fac):  # 熱波師（動く画面では live が描く）
-        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "fan"),
+        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _tool_of(game),
                 game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
@@ -2522,12 +2553,12 @@ def _aufguss_k(game, fac, f):
     return turn[0] if turn and fac.id in turn[1] else None
 
 
-def master_react(sx, sy, move, who, how, k, brand=None):
+def master_react(sx, sy, tool, who, how, k, brand=None):
     """「もう一杯！」の熱波師の気持ち。how: joy 拍手にこたえて、両手をふる / miss かけすぎてあせる / shock おひらきで、ひざをつく。k: 始まってからのフレーム。"""
     skin, ink = C[master_look(who)["skin"]] if who is not None else C["skin0"], C["line"]
     if how == "joy":
         y = sy - abs(round(4 * math.sin(k / 5)))
-        _master(sx, y, move, who, prop=False)
+        _master(sx, y, tool, who, prop=False)
         wave = (k // 5) % 2
         for d in (-1, 1):  # 上げた両手
             for n in (0, 1):
@@ -2542,7 +2573,7 @@ def master_react(sx, sy, move, who, how, k, brand=None):
     y = sy + (5 if down else 0)
     if down:
         pyxel.clip(0, 0, pyxel.width, sy)   # ひざから下は、床にかくれる
-    _master(x, y, move, who, prop=False)
+    _master(x, y, tool, who, prop=False)
     pyxel.clip()
     head = y - 20
     if down:
@@ -2552,13 +2583,18 @@ def master_react(sx, sy, move, who, how, k, brand=None):
             pyxel.line(x + 7 * d, head + 8, x + 9 * d, head + 1, skin)
             pyxel.rect(x + (5 if d > 0 else -7), head - 3, 3, 4, skin)
         bg = (brand or (C["towel0"], 0))[0]
-        if move in ("towel", "calm"):                       # 手からはなれた道具が、床に
+        if tool in ("towel", "folded"):                       # 手からはなれた道具が、床に
             pyxel.rect(x + 14, sy - 3, 15, 4, ink)
             pyxel.rect(x + 15, sy - 2, 13, 2, bg)
-        elif move == "blower":
+        elif tool == "blower":
             pyxel.rect(x + 14, sy - 5, 9, 6, ink)
             pyxel.rect(x + 15, sy - 4, 7, 4, C["soda0"])
             pyxel.rect(x + 23, sy - 3, 9, 3, ink)
+        elif tool == "sensu":                               # とじた扇子
+            pyxel.rect(x + 12, sy - 4, 20, 5, ink)
+            pyxel.rect(x + 13, sy - 3, 6, 3, C["cedar3"])
+            pyxel.rect(x + 19, sy - 3, 12, 3, C["towel0"])
+            pyxel.rect(x + 24, sy - 3, 3, 3, C["red"])
         else:
             pyxel.line(x + 12, sy - 1, x + 18, sy - 1, C["cedar0"])
             pyxel.elli(x + 17, sy - 5, 15, 7, ink)
@@ -2575,6 +2611,11 @@ def master_react(sx, sy, move, who, how, k, brand=None):
     else:                                                   # どんより: 頭の上のたての線
         for n in range(5):
             pyxel.rect(x - 8 + n * 4, head - 16 + (n % 2) * 2, 1, 6 + (k // 10 + n) % 3, C["water2"])
+
+
+def master_with_tool(sx, sy, tool, who, f, game):
+    """道具を持った熱波師（経営の「技と道具」の見本）。"""
+    _master(sx + (18 if tool == "blower" else 0), sy, tool, who, f=f, brand=_shop_towel(game))
 
 
 def _master_stage(fac):
@@ -2594,20 +2635,20 @@ def _shop_towel(game):
 
 def _master_live(iso, game, fac, f):
     """熱波師の出番: 桶を持って入ってくる → 水をかける → 技を見せる → 汗をぬぐっておじぎ → 出ていく（絵だけ）。"""
-    move = _style(game, fac).get("move", "fan")
+    tool = _tool_of(game)
     cyc = aufguss_cycle(game)
     who = game.staff["aufguss"].get("nick")
     tx, ty = _master_stage(fac)
     if cyc is None:  # アウフグースなし: いちばん手前の部屋のストーブの前で、手を休めて立っている
         if _master_rooms(game)[0].id == fac.id:
             sx, sy = iso.plan(tx, ty)
-            _master(sx, sy, move, who, prop=False)
+            _master(sx, sy, tool, who, prop=False)
         return
     k, cast = _aufguss_turn(game, f)
     if fac.id not in cast:  # この回は、ほかの部屋に出ている
         return
     if cast[fac.id]:
-        who = game.staff["aufguss2"].get("nick")
+        who, tool = game.staff["aufguss2"].get("nick"), _tool_of(game, "aufguss2")
     dx, dy = fac.inside_door
     dx, dy = dx + c.SPRITE / 2, dy + c.SPRITE - 1
     out0 = LOYLY_BURST + MASTER_AFTER
@@ -2622,20 +2663,20 @@ def _master_live(iso, game, fac, f):
     sx, sy = iso.plan(dx + (tx - dx) * t0, dy + (ty - dy) * t0)
     if t0 < 1:
         sy -= (f // 4) % 2
-        _master(sx, sy, move, who, prop=False)
+        _master(sx, sy, tool, who, prop=False)
         pyxel.rect(sx + 6, sy - 9, 4, 4, C["cedar3"])       # 桶
         pyxel.line(sx + 6, sy - 10, sx + 9, sy - 10, C["cedar0"])
     elif k < 24:                    # ひしゃくで水をかける
-        _master(sx, sy, move, who, prop=False)
+        _master(sx, sy, tool, who, prop=False)
         pyxel.line(sx + 6, sy - 13, sx + 12, sy - 16 + (k // 6) % 2 * 3, C["cedar0"])
         pyxel.rect(sx + 12, sy - 17 + (k // 6) % 2 * 3, 3, 2, C["cedar3"])
         for i in range(3):
             pyxel.pset(sx + 14 + i, sy - 14 + (k + i * 3) % 6, C["water3"])
     elif k < LOYLY_BURST:           # 技: 体ごとゆれて、あおぐ
-        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, move, who, f=f, brand=_shop_towel(game))
+        _master(sx + round(math.sin(f / 4)), sy - (f // 6) % 2, tool, who, f=f, brand=_shop_towel(game))
     else:                           # 汗をぬぐって、おじぎ
         bow = 2 if k > LOYLY_BURST + MASTER_AFTER // 2 else 0
-        _master(sx, sy + bow, move, who, prop=False)
+        _master(sx, sy + bow, tool, who, prop=False)
         pyxel.rect(sx - 3, sy - 23 + bow, 7, 2, C["towel0"])
         pyxel.pset(sx + 6, sy - 20 + (f // 4) % 4, C["water3"])
         pyxel.pset(sx - 6, sy - 18 + (f // 5) % 4, C["water3"])
