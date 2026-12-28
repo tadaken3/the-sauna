@@ -641,37 +641,66 @@ def _sensu(px, py, tilt):
     pyxel.rect(px - 1, py - 1, 3, 3, C["gold"])               # かなめ
 
 
+def _master_body(sx, sy, look):
+    """名前のある熱波師の体と顔（足より上）。応募者の札の顔（master_portrait）と、同じ特徴が見えるように描く。"""
+    extra, sk, hr = look.get("extra", ()), C[look["skin"]], C[look["hair_col"]]
+    wide = 1 if look.get("wide") else 0
+    pyxel.rect(sx - 4 - wide, sy - 16, 9 + 2 * wide, 9, C[look["shirt"]])
+    for x in (sx - 6 - wide, sx + 5 + wide):
+        pyxel.rect(x, sy - 15, 2, 5, sk)
+    if "ears" in extra:                                       # クマ耳のフード（顔のまわりまで）
+        for x in (sx - 5, sx + 3):
+            pyxel.rect(x, sy - 28, 3, 4, C["hair0"])
+            pyxel.pset(x + 1, sy - 27, C["skin2"])
+        pyxel.rect(sx - 5, sy - 25, 11, 9, C["hair0"])
+    elif look["hair"] == "long":                              # うしろ髪は、顔より先に
+        pyxel.rect(sx - 5, sy - 24, 11, 9, hr)
+    elif look["hair"] == "pony":
+        pyxel.rect(sx + 4, sy - 23, 3, 8, hr)
+    pyxel.circ(sx, sy - 20, 4, sk)
+    if "ears" in extra:
+        pyxel.rect(sx - 4, sy - 25, 9, 3, C["hair0"])
+    elif look.get("hat"):                                     # サウナハット
+        pyxel.rect(sx - 2, sy - 28, 5, 2, C[look["hat"]])
+        pyxel.rect(sx - 4, sy - 26, 9, 4, C[look["hat"]])
+        pyxel.rect(sx - 5, sy - 22, 11, 1, C["felt0"])
+    elif look["hair"] != "none":
+        pyxel.rect(sx - 4, sy - 25, 9, 3, hr)
+        if look["hair"] == "bun":
+            pyxel.rect(sx - 1, sy - 28, 3, 3, hr)
+        elif look["hair"] == "spiky":
+            for x in (-4, -1, 2):
+                pyxel.rect(sx + x, sy - 27, 2, 2, hr)
+            pyxel.pset(sx + 4, sy - 26, hr)
+    if look.get("band"):                                      # はちまき
+        pyxel.rect(sx - 4, sy - 22, 9, 2, C[look["band"]])
+        pyxel.rect(sx + 5, sy - 21, 1, 3, C[look["band"]])
+    if look.get("neck"):                                      # 首のタオル
+        pyxel.rect(sx - 4, sy - 16, 9, 2, C[look["neck"]])
+    if "beard" in extra:                                      # ひげ
+        pyxel.rect(sx - 3, sy - 17, 8, 2, hr)
+        pyxel.pset(sx - 4, sy - 18, hr)
+        pyxel.pset(sx + 4, sy - 18, hr)
+    for x, w in ((sx - 1, -1), (sx + 2, 1)):                  # 目（閉じている人は、横の線）
+        pyxel.pset(x, sy - 19, C["line"])
+        if "calm" in extra:
+            pyxel.pset(x + w, sy - 19, C["line"])
+    if "cheek" in extra:
+        pyxel.pset(sx - 3, sy - 18, C["pink"])
+        pyxel.pset(sx + 4, sy - 18, C["pink"])
+
+
 def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
     """熱波師。道具でかかげる物が変わる（タオル / うちわ / 大扇子 / ブロワー）。f: 道具を動かすフレーム。who: 名前のある人の見た目。"""
     skin = C[master_look(who)["skin"]] if who is not None else C["skin0"]
     for dx in (-3, 1):  # 足（はだし）と、短いパンツ
         pyxel.rect(sx + dx, sy - 5, 3, 5, skin)
     pyxel.rect(sx - 4, sy - 8, 9, 3, C["line"])
-    staff(sx, sy)
-    pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
-    if who is not None:  # その人の服・肌・髪・はちまきの色に
-        look = master_look(who)
-        sk = C[look["skin"]]
-        pyxel.rect(sx - 4, sy - 16, 9, 9, C[look["shirt"]])
-        pyxel.rect(sx - 6, sy - 15, 2, 5, sk)
-        pyxel.rect(sx + 5, sy - 15, 2, 5, sk)
-        pyxel.circ(sx, sy - 20, 4, sk)
-        top = look.get("hat") or ("hair0" if "ears" in look.get("extra", ()) else None)
-        if top:  # サウナハット・フード
-            pyxel.rect(sx - 4, sy - 25, 9, 4, C[top])
-        elif look["hair"] != "none":
-            pyxel.rect(sx - 4, sy - 25, 9, 3, C[look["hair_col"]])
-        if look["hair"] in ("long", "pony"):
-            pyxel.rect(sx + 4, sy - 23, 2, 6, C[look["hair_col"]])
-        elif look["hair"] == "bun":
-            pyxel.rect(sx - 1, sy - 27, 3, 2, C[look["hair_col"]])
-        band = look.get("band") or look.get("neck")
-        if look.get("band"):
-            pyxel.rect(sx - 5, sy - 21, 11, 2, C[band])
-        elif look.get("neck"):
-            pyxel.rect(sx - 4, sy - 16, 9, 2, C[band])
-        pyxel.pset(sx - 1, sy - 19, C["line"])
-        pyxel.pset(sx + 2, sy - 19, C["line"])
+    if who is None:
+        staff(sx, sy)
+        pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
+    else:
+        _master_body(sx, sy, master_look(who))
     if not prop:
         return
     ink = C["line"]
@@ -680,8 +709,8 @@ def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
         _uchiwa(sx + 6, sy - 14, round(4 * math.sin(f / 4)))
     elif tool == "sensu":  # 大扇子: 両手で頭の上にかかげて、ゆったり大きくあおぐ
         for d in (-1, 1):
-            pyxel.line(sx + 5 * d, sy - 15, sx + 2 * d, sy - 26, C["skin0"])
-            pyxel.line(sx + 6 * d, sy - 15, sx + 3 * d, sy - 26, C["skin0"])
+            pyxel.line(sx + 5 * d, sy - 15, sx + 2 * d, sy - 26, skin)
+            pyxel.line(sx + 6 * d, sy - 15, sx + 3 * d, sy - 26, skin)
         _sensu(sx, sy - 27, 0.3 * math.sin(f / 6))
     elif tool == "blower":  # ブロワー: 青緑の本体に、長い黒い筒。肩の高さにかまえて、客席へ強い風を送る
         pyxel.rect(sx - 15, sy - 22, 9, 8, ink)              # 本体（ふち）
@@ -691,7 +720,7 @@ def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
         pyxel.rect(sx - 13, sy - 15, 5, 3, ink)              # バッテリー
         pyxel.rect(sx - 27, sy - 21, 12, 5, ink)             # 長い筒
         pyxel.line(sx - 26, sy - 20, sx - 16, sy - 20, C["stone2"])
-        pyxel.rect(sx - 7, sy - 16, 3, 3, C["skin0"])        # ささえる手
+        pyxel.rect(sx - 7, sy - 16, 3, 3, skin)        # ささえる手
         for i in range(4):                                    # 風の線が、筒の口から客席へのびていく
             wx = sx - 29 - (f * 2 + i * 7) % 26
             pyxel.line(wx, sy - 22 + i * 2, wx - 5, sy - 21 + i * 2, C["water2" if i % 2 else "towel0"])
@@ -710,8 +739,8 @@ def _master(sx, sy, tool, who=None, prop=True, f=0, brand=None):
             return sx - half + o, sx + half + o
 
         for d in (-1, 1):  # 両うでを、まっすぐ上へ
-            pyxel.line(sx + 5 * d, sy - 15, sx + 9 * d, base + 1, C["skin0"])
-            pyxel.line(sx + 6 * d, sy - 15, sx + 10 * d, base + 1, C["skin0"])
+            pyxel.line(sx + 5 * d, sy - 15, sx + 9 * d, base + 1, skin)
+            pyxel.line(sx + 6 * d, sy - 15, sx + 10 * d, base + 1, skin)
         for r in range(-1, rows + 1):  # ふち取り
             a, b = row(r)
             pyxel.line(a - 1, base - r, b + 1, base - r, ink)
