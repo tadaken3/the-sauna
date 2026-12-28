@@ -2651,6 +2651,18 @@ def test_a_masters_tool_is_only_for_looks():
     assert Game.from_dict(data).master_tool("aufguss2") == "fan"
 
 
+def test_the_loyly_room_has_no_master_card():
+    """ロウリュサウナのパネルに、熱波師（名前を変える）のカードは出さない。"""
+    from view.layout import Layout
+    from view.panel import Panel
+    g, lid = _with_loyly()
+    g.goal = len(goals.GOALS)
+    panel = Panel(g, Layout(256), None, lambda *a: None)
+    panel.open_room(lid)
+    actions = [a for a, _ in panel._cards()]
+    assert "style:ladle" in actions and "master" not in actions and "style:move" not in actions
+
+
 def test_picking_a_move_on_the_masters_own_screen():
     """1 人の画面の「技と道具」から: お金がかかる技は 2 回押す。腕の足りない技は押せない。文は枠からはみ出さない。"""
     g, _ = _with_loyly(level=2)
@@ -2691,7 +2703,7 @@ def test_master_fans_grow_and_bring_guests():
     assert g.fans > const.FANS["star"] and g.star_master()
     assert g.fans_bonus() > 0 and g.arrival_rate() > base
     assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.action_events)
-    g.rename_master("ゆげ太郎")
+    g.staff["aufguss"]["name"] = "ゆげ太郎"                          # 前の版で自分でつけた名前は、そのまま残る
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.fans == g.fans and back.staff["aufguss"]["name"] == "ゆげ太郎"
     g.fire("aufguss")

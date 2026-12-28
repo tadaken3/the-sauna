@@ -683,7 +683,7 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
 }
-# 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない。パネルで呼び名を変えられる）
+# 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない）
 # const.MASTER_TRAITS と同じ順
 MASTER_NAMES = ("猪上マサ", "鱒山みなみ", "六塔あつ子", "箸置サトル", "林ねつろう", "バーン足立", "マッキー山上",
                 "伝説のユウ", "熱クマ")
@@ -710,26 +710,16 @@ STAFF_TRAIT_LINE = "{name}: {effect}"
 
 
 def master_name(staff):
-    """熱波師の呼び名（自分でつけた名前がなければ、雇ったときの名前）。"""
+    """熱波師の呼び名（前の版で自分でつけた名前があれば、それ）。"""
     if not staff:
         return ""
     return staff.get("name") or MASTER_NAMES[staff.get("nick", 0) % len(MASTER_NAMES)]
 
 
-CARD_MASTER = "熱波師 {name}"
-CARD_MASTER_FANS = "ファン{n}人 上限{limit}"
-CARD_MASTER_GROW = "のばす: {tips}"
-FANS_TIPS_SHORT = {"aufguss": "回数", "train": "研修", "move": "技"}
 FANS_TIPS = {"aufguss": "アウフグースの回数", "train": "研修", "move": "技"}
 MSG_MASTER_UP = "熱波師 {name} が Lv{n} に！時給も上がる"
 MSG_MASTER_UP_LEARN = "熱波師 {name} が Lv{n} に！{learned}を習える"
 MSG_FANS_STUCK = "{name}のファンは{n}人で頭打ち。{tips}で伸びる"
-CARD_MASTER_STAR = "看板 {name}"
-CARD_MASTER_RENAME = "タップで名前を変える"
-MASTER_HINT = "盛り上がるアウフグースでファン（指名客）がふえ、来店がふえる"
-CARD_MASTER_NONE = "熱波師がいない"
-CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
-MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
 MSG_FANS_STAR = "{name} が看板熱波師に！指名客が来る（個性+2）"
 CARD_STYLE = "{part}: {now}"

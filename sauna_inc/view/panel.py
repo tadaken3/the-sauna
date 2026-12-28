@@ -11,7 +11,6 @@
 from view import gfx as pyxel
 
 import const as c
-import device
 import text_ja as t
 from sim import sameshi
 from sim import facilities as fa
@@ -370,8 +369,6 @@ class Panel:
         if kind in c.STYLE_ROOMS and goals.is_open(self.game, "styles"):  # 部屋ごとのこだわり（木・音… / 深さ… / イス・景色）
             cards += [("style:" + part, kind) for part in self.game.style_parts(self.room_id)  # 選べるものだけ
                       if len(self.game.style_choices(self.room_id, part)) > 1]
-            if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
-                cards += [("master", kind)]
         if kind != "reception" and not fixed:
             cards += [("shrink_w", kind), ("move", kind)]  # 移動は長押しと同じ。カードからも始められる
         cards += [("repair", kind)]
@@ -434,7 +431,7 @@ class Panel:
         if not self.armed or not isinstance(self.armed, tuple) or self.room_id is None:
             return 0
         action = self.armed[0]
-        if action in ("info", "master", "sameshi", "move", "shrink_w", "demolish"):
+        if action in ("info", "sameshi", "move", "shrink_w", "demolish"):
             return 0
         cost = self._cost(self.armed)
         if not cost:
@@ -483,8 +480,6 @@ class Panel:
             part = self.armed[0][6:]
             option = self.game.next_style(self.room_id, part)
             return t.STYLE_HINTS.get(f"{part}:{option}", t.STYLE_HINTS.get(option, ""))
-        if self.armed and self.armed[0] == "master":
-            return t.MASTER_HINT
         if self.room_id is not None:
             return t.FACILITIES[self.game.room(self.room_id)["kind"]][1]
         return t.EMPTY_LOT[1]
@@ -630,14 +625,6 @@ class Panel:
         game = self.game
         if action == "info":
             self.armed = card
-            return
-        if action == "master":  # 熱波師の名前を変える
-            self.armed = card
-            if game.staff["aufguss"] and device.can_type():
-                answer = device.ask_name(t.MASTER_PROMPT.format(n=c.NAME_MAX), t.master_name(game.staff["aufguss"]))
-                if answer is not None:
-                    from view import naming
-                    game.rename_master(naming.fit_font(game.clean_name(answer))[0])
             return
         if action in ("theme", "facade"):  # テーマ・外観: えらぶ画面へ（お店の絵がためしに変わる）
             now = game.theme if action == "theme" else game.facade
@@ -1066,17 +1053,6 @@ class Panel:
                                for k in ("quality", "hosp", "fun", "place", "meal") if spec.get(k))
             price = t.CARD_ITEM_OWNED if key in game.items else t.CARD_PRICE.format(cost=t.yen(spec["cost"]))
             lines = [t.ITEMS[key][0], price, effects]
-        elif action == "master":
-            s = game.staff["aufguss"]
-            if s:
-                fans = t.CARD_MASTER_FANS.format(n=int(game.master_fans()), limit=game.fans_limit())
-                tips = "・".join(t.FANS_TIPS_SHORT[k] for k in game.fans_tips())  # まだ打てる手があれば、それを先に見せる
-                last = t.CARD_MASTER_GROW.format(tips=tips) if tips else (
-                    t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}")
-                lines = [(t.CARD_MASTER_STAR if game.star_master("aufguss") else t.CARD_MASTER).format(name=t.master_name(s)),
-                         fans, last]
-            else:
-                lines = [t.CARD_MASTER_NONE, t.CARD_MASTER_HIRE, ""]
         elif action == "info":
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
                      f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]

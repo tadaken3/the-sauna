@@ -1106,11 +1106,6 @@ class Game:
             if ahead and self.fans_tips() and before < limit * edge <= self.master_fans(seat):  # 次の節目に届かないまま頭打ち: 一度だけ知らせる
                 self._emit(("fans_stuck", i, 0, limit))
 
-    def rename_master(self, name):
-        s = self.staff["aufguss"]
-        if s:
-            s["name"] = self.clean_name(name)
-
     def style_quality(self, fac):
         """こだわり（木・深さ・水・イス・景色など）による部屋の質の上乗せ。"""
         if fac.kind not in const.STYLE_SETS:
@@ -1283,7 +1278,7 @@ class Game:
         cand = cands[index]
         self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
         self.candidates["aufguss" if role in const.MASTER_SEATS else role] = []
-        if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく（あとで変えられる）
+        if role in const.MASTER_SEATS:  # 熱波師には呼び名がつく
             who = cand.get("who")
             self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
             if self.spare_moves:
