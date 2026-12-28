@@ -590,24 +590,27 @@ def _tool_of(game, seat="aufguss"):
 
 
 def _sensu(px, py, tilt):
-    """開いた大きな扇子（日の丸）。px, py: かなめ。tilt: かたむき（ラジアン）。"""
+    """開いた大きな扇子（黒い布に、小さな花の柄）。px, py: かなめ。tilt: かたむき（ラジアン）。"""
     def at(r, i):  # かなめから r、開いた 12 等分の i 番目
-        a = tilt + math.radians(-86 + i * 172 / 12)
+        a = tilt + math.radians(-88 + i * 176 / 12)
         return px + r * math.sin(a), py - r * math.cos(a)
 
-    def fold(r, col, a=0, b=12):
-        for i in range(a, b):
-            pyxel.tri(px, py, *at(r, i), *at(r, i + 1), col)
+    def band(r0, r1, col):  # 布は、かなめのまわりをあけて張る（骨のあいだから、うしろが見える）
+        for i in range(12):
+            pyxel.tri(*at(r0, i), *at(r1, i), *at(r1, i + 1), col)
+            pyxel.tri(*at(r0, i), *at(r0, i + 1), *at(r1, i + 1), col)
 
-    fold(20, C["line"])   # これより大きいと、「もう一杯！」で前の列の人の顔にかかる
-    fold(18.5, C["towel0"])
+    for i in range(0, 13, 3):                                 # 木の骨
+        pyxel.line(px, py, *at(8, i), C["cedar3"])
+    band(7, 20, C["cedar1"])   # これより大きいと、「もう一杯！」で前の列の人の顔にかかる
+    band(8, 19, C["sumi0"])
     for i in range(1, 12, 2):                                 # 折り目
-        pyxel.line(*at(8, i), *at(17.5, i), C["tile1"])
-    sx, sy = at(13, 6)
-    pyxel.circ(sx, sy, 4, C["red"])                           # 日の丸
-    fold(7.5, C["line"])                                       # 骨のところ
-    for i in range(0, 13, 2):
-        pyxel.line(px, py, *at(7, i), C["cedar3"])
+        pyxel.line(*at(8.5, i), *at(18, i), C["sumi1"])
+    for r, i in ((15.5, 1), (11.5, 3), (16, 4.4), (12, 6.4), (16, 8), (11.5, 9.4), (15.5, 11)):  # 花
+        x, y = (round(v) for v in at(r, i))
+        pyxel.rect(x - 1, y, 3, 1, C["pink"])
+        pyxel.rect(x, y - 1, 1, 3, C["pink"])
+        pyxel.pset(x, y, C["red"])
     pyxel.rect(px - 1, py - 1, 3, 3, C["gold"])               # かなめ
 
 
@@ -2593,8 +2596,9 @@ def master_react(sx, sy, tool, who, how, k, brand=None):
         elif tool == "sensu":                               # とじた扇子
             pyxel.rect(x + 12, sy - 4, 20, 5, ink)
             pyxel.rect(x + 13, sy - 3, 6, 3, C["cedar3"])
-            pyxel.rect(x + 19, sy - 3, 12, 3, C["towel0"])
-            pyxel.rect(x + 24, sy - 3, 3, 3, C["red"])
+            pyxel.rect(x + 19, sy - 3, 12, 3, C["sumi1"])
+            for i in (21, 25, 29):
+                pyxel.pset(x + i, sy - 2, C["pink"])
         else:
             pyxel.line(x + 12, sy - 1, x + 18, sy - 1, C["cedar0"])
             pyxel.elli(x + 17, sy - 5, 15, 7, ink)
