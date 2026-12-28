@@ -20,7 +20,7 @@ def shop(Game, put, stage="tokyo"):
     g.hire("aufguss")
     g.hire("clean")
     g.set_style(lid, "wood", "kelo")
-    g.set_style(lid, "move", "towel")
+    g.staff["aufguss"]["tool"] = "towel"
     g.rules["sign"] = True
     g.fame, g.fans, g.month, g.funds = 1.3, 180.0, 13, 28_400_000
     g.cup_best, g.show_seen = GOAL - 1, True

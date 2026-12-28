@@ -662,7 +662,7 @@ def test_room_panel_warns_before_buying_when_cash_runs_short():
     short = panel.shortage()
     assert short == g.short_after(cost, g.change_running(SAUNA, "upgrade")) > 0
     assert panel.description() == t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
-    panel.armed = ("info", "sauna")                                # 買わないカードでは知らせない
+    panel.armed = ("shrink_w", "sauna")                                # 買わないカードでは知らせない
     assert panel.shortage() == 0
     g.funds = 10**10
     assert g.borrow()                                             # 借りているときは、来月からの返済も添える
@@ -849,7 +849,7 @@ def test_master_grows_with_shows_and_training_gets_cheaper():
     assert (s["level"], s["exp"], s["ask"]) == (2, 0, 1000 + const.WAGE_LEVEL_STEP)
     assert s["wage"] == s["ask"]                                        # 希望どおり払っていたので、時給もいっしょに上がる
     ups = [e for e in g.events + g.action_events if e[0] == "master_up"]
-    assert [e[3] for e in ups] == [2] and ("move", "towel") in g.master_learned(2)
+    assert [e[3] for e in ups] == [2] and ("move", "hot") in g.master_learned(2)
     assert g.train("aufguss") and s["level"] == 3 and s["exp"] == 0     # 研修は近道として残る
     s["level"] = const.STAFF_MAX_LEVEL
     g._master_grows()
@@ -869,14 +869,13 @@ def test_master_grows_with_shows_and_training_gets_cheaper():
 
 
 def test_old_show_move_becomes_blower():
-    """技「演舞ショー」をえらんでいたセーブは、「ブロワー」として読む。"""
-    g = rich()
-    rid = add(g, "loyly")
+    """技「演舞ショー」をえらんでいたセーブは、いちばん上の技とブロワーとして読む。"""
+    g, rid = _with_loyly(level=3)
     data = json.loads(json.dumps(g.to_dict()))
     data["styles"] = {str(rid): {"move": "show"}}
     back = Game.from_dict(data)
-    assert back is not None and back.style(rid)["move"] == "blower"
-    assert "show" not in const.STYLES["move"] and "blower" in text_ja.STYLE_NAMES["move"]
+    assert (back.master_move(), back.master_tool()) == ("storm", "blower") and back.move_price("aufguss", "storm") == 0
+    assert set(const.MOVES) == set(text_ja.MOVES) == set(text_ja.MOVE_HINTS) and set(const.TOOLS) == set(text_ja.TOOLS)
 
 
 def test_second_master_shares_the_shows():
@@ -2592,14 +2591,163 @@ def _with_loyly(level=3):
 
 def test_aufguss_moves_need_master_level():
     g, lid = _with_loyly(level=1)
-    assert g.style_choices(lid, "move") == ["fan", "calm"]         # Lv1 ではタオル回し・ブロワーはまだ
-    assert not g.set_style(lid, "move", "blower")
+    assert [k for k in const.MOVES if g.move_ready("aufguss", k)] == ["basic", "calm"]   # Lv1 では熱風・爆風はまだ
+    assert not g.set_master_move("aufguss", "storm")
     g.staff["aufguss"]["level"] = 3
-    assert g.set_style(lid, "move", "blower")
+    assert g.set_master_move("aufguss", "storm")
     gain, pain, fun = g.style_reaction(lid, _Guest(2, "sauner"))
     assert gain > 0 and fun >= 0.8
     g.fire("aufguss")                                               # 熱波師がいなければ効かない
-    assert g.style_spec(lid, "move") == const.STYLES["move"]["fan"]
+    assert g.style_reaction(lid, _Guest(2, "sauner"))[2] == const.MOVES["basic"]["fun"]
+
+
+def test_each_master_learns_their_own_moves():
+    """得意技は 1 人ずつ: 習うのは 1 回だけ払い、切りかえはタダ。ききめは出番の割合でならす。やめると、技もなくなる。"""
+    g, lid = _with_loyly(level=3)
+    g.staff["aufguss2"] = g._new_staff(2, 1000)
+    g.share, g.fans = 0, 0.0                                        # 出番は 2:1
+    funds = g.funds
+    assert g.set_master_move("aufguss", "storm") and g.funds == funds - const.MOVES["storm"]["cost"]
+    assert g.set_master_move("aufguss", "basic") and g.set_master_move("aufguss", "storm")
+    assert g.funds == funds - const.MOVES["storm"]["cost"]         # 切りかえはタダ
+    assert not g.set_master_move("aufguss", "storm") and not g.set_master_move("aufguss2", "storm")   # 同じ技 / 腕が足りない
+    assert g.set_master_move("aufguss2", "hot") and (g.master_move(), g.master_move("aufguss2")) == ("storm", "hot")
+    fun = {k: m.get("fun", 0) for k, m in const.MOVES.items()}
+    gain, pain, joy = g.style_reaction(lid, _Guest(1, "sauner"))
+    assert gain == pytest.approx((const.MOVES["storm"]["gain"] * 2 + const.MOVES["hot"]["gain"]) / 3) and pain == 0
+    assert g.style_reaction(lid, _Guest(0, "bather"))[1] == pytest.approx(const.MOVES["storm"]["pain"] * 2 / 3)
+    assert joy == pytest.approx(fun["storm"] * 2 / 3 + fun["hot"] / 3)
+    g._update_fans()                                                # ファンのふえ方は、その人の技で
+    assert g.master_fans() / g.master_fans("aufguss2") == pytest.approx(2 * (1 + fun["storm"]) / (1 + fun["hot"]))
+    assert g.style_character() >= const.MOVES["storm"]["character"]
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.staff == g.staff and back.move_price("aufguss2", "hot") == 0
+    broken = json.loads(json.dumps(g.to_dict()))
+    broken["staff"]["aufguss"].update(moves="x", move=["y"])
+    broken["staff"]["aufguss2"]["move"] = "storm"                  # 腕も、払った記録もない技
+    back = Game.from_dict(broken)
+    assert back.staff["aufguss"]["moves"] == [] and back.master_move() == back.master_move("aufguss2") == "basic"
+    g.fire("aufguss")
+    assert g.master_move() == "hot" and g.staff["aufguss"]["moves"] == ["hot"]   # くり上がった人の技は、その人のまま
+
+
+def test_a_masters_tool_is_only_for_looks():
+    """道具は見た目だけ: どの技でも、Lv1 でも、タダで持ちかえられて、数字は何も変わらない。セーブにも残る。"""
+    g, lid = _with_loyly(level=1)
+    g.staff["aufguss2"] = g._new_staff(1, 1000)
+
+    def numbers():
+        return g.funds, g.style_reaction(lid, _Guest(2, "sauner")), g.style_character(), g._fans_gain(), g.fans_tips()
+    before, seen = numbers(), []
+    for _ in const.TOOLS:
+        g.change_tool("aufguss2", 1)
+        seen.append(g.master_tool("aufguss2"))
+        assert numbers() == before and g.master_tool() == "fan"
+    assert sorted(seen) == sorted(const.TOOLS) and seen[-1] == "fan"
+    g.change_tool("aufguss2", -1)
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).master_tool("aufguss2") == "blower"
+    data["staff"]["aufguss2"]["tool"] = ["x"]
+    assert Game.from_dict(data).master_tool("aufguss2") == "fan"
+
+
+def test_aufguss_pours_first_and_then_sends_heat(monkeypatch):
+    """アウフグースの絵: 水をかけてから熱波。いちばん出番の多い店でも、次の出番までに終わる。熱波師は、いる部屋に 1 度だけ描く。"""
+    from view import iso as isov
+    from view import onemore as om
+    assert 0 < isov.AUFGUSS_POUR < isov.AUFGUSS_BURST
+    assert isov.AUFGUSS_BURST + isov.MASTER_AFTER + 2 * isov.MASTER_WALK < min(isov.AUFGUSS_CYCLES.values())
+    assert 0 < om.LADLE < om.SHOW_AT < om.POUR                      # 「もう一杯！」: 熱波が届いてから、顔が変わる
+    g, _ = _with_loyly(level=3)
+    g.aufguss, cyc = 2, isov.AUFGUSS_CYCLES[2]
+    iso, seen = None, []
+    for k in (0, isov.AUFGUSS_POUR, isov.AUFGUSS_BURST, isov.AUFGUSS_BURST + isov.MASTER_AFTER + isov.MASTER_WALK, cyc - 1):
+        monkeypatch.setattr(isov, "pyxel", type("P", (), {"frame_count": cyc + k}))
+        seen.append(len(isov.masters_here(iso, g, 0)))
+    assert seen == [1, 1, 1, 0, 1]                                  # 出番のあとは、部屋にいない
+    g.aufguss = 0
+    assert len(isov.masters_here(iso, g, 0)) == 1                   # 「なし」なら、立って待つ
+    g.fire("aufguss")
+    assert isov.masters_here(iso, g, 0) == []
+
+
+def test_room_cards_are_grouped_into_tabs():
+    """部屋をタップしたときのカードは、種類ごとのタブに分ける。できることは、1 つも減らさない。"""
+    from view.layout import Layout, hit
+    from view.panel import Panel, ROOM_TABS
+    class Font:
+        def text_width(self, s):
+            return 6 * len(s)
+    g, lid = _with_loyly()
+    g.goal, g.funds = len(goals.GOALS), 10 ** 9
+    panel = Panel(g, Layout(256), Font(), lambda *a: None)
+    assert set(ROOM_TABS) == set(text_ja.ROOM_TABS)
+
+    def tap(rect):
+        assert panel.tap(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+    for room in g.rooms:
+        panel.open_room(room["id"])
+        everything = [card for cards in panel._room_groups().values() for card in cards]
+        assert len(set(everything)) == len(everything) and ("repair", room["kind"]) in everything
+        if not panel.room_tabs():                                   # 3 枚までなら、分けずにぜんぶ見せる
+            assert panel._cards() == everything and len(everything) <= 3
+            continue
+        assert not any(len(cards) <= 3 and panel.set_genre(key) is None and panel._max_scroll() for key, cards in panel._room_groups().items())
+        seen = []
+        for key, rect in panel._tab_rects():
+            assert Font().text_width(text_ja.ROOM_TABS[key]) <= rect[2] - 4
+            tap(rect)
+            assert panel.genre == key and panel.scroll == 0 and panel.armed is None
+            seen += panel._cards()
+        assert seen == everything
+        for card in everything:                                     # 目標や研修の案内は、そのカードのタブを開いて見せる
+            panel.set_genre(panel.room_tabs()[0])
+            assert panel.point(card) and card in panel._cards()
+            rect, area = panel._card_rect(panel._cards().index(card)), panel._pick_area()
+            assert hit(area, rect[0] + rect[2] // 2, rect[1] + 5)
+    panel.open_room(lid)
+    assert panel.room_tabs() == ["temp", "size", "style", "item", "care"] and panel._cards()[0][0] == "temp_down"
+    now = g.room(lid)["temp"]
+    tap(panel._card_rect(1))                                        # はじめに開くのは温度
+    tap(panel._card_rect(1))
+    assert g.room(lid)["temp"] > now
+    panel.set_genre("style")
+    actions = [a for a, _ in panel._cards()]
+    assert "style:ladle" in actions and "style:move" not in actions
+    panel.open_room(lid)
+    assert panel._room_tab() == "temp"                              # 開きなおすと、はじめのタブから
+
+
+def test_picking_a_move_on_the_masters_own_screen():
+    """1 人の画面の「技と道具」から: お金がかかる技は 2 回押す。腕の足りない技は押せない。文は枠からはみ出さない。"""
+    g, _ = _with_loyly(level=2)
+    m, press = _staff_menu(g)
+    width = m.font.text_width
+    for name in text_ja.MASTER_NAMES:
+        assert width(text_ja.MOVE_TITLE.format(name=name)) + 14 + width(text_ja.MOVE_NOTE) <= 206
+    for key in const.MOVES:
+        assert width(text_ja.MOVES[key]) <= 42 and width(text_ja.MOVE_HINTS[key]) <= 106
+    assert all(width(name) <= 40 for name in text_ja.TOOLS.values()) and width(text_ja.TOOL_NOTE) <= 77
+    m.masters, m.person = True, "aufguss"
+    press(m._person_buttons()["moves"])
+    b, keys, funds = m._moves_buttons(), list(const.MOVES), g.funds
+    assert m.moves and all(y + h <= const.BAR_Y for _, y, _, h in b["rows"] + [b["tool"]])
+    press(b["set"][keys.index("storm")])
+    assert m.armed is None and g.master_move() == "basic"
+    press(b["set"][keys.index("hot")])
+    assert m.armed == ("move", "hot") and g.funds == funds
+    press(b["set"][keys.index("hot")])
+    assert g.master_move() == "hot" and g.funds == funds - const.MOVES["hot"]["cost"]
+    press(b["set"][keys.index("basic")])                            # 習った技への切りかえは 1 回で
+    assert g.master_move() == "basic"
+    press(b["minus"])
+    assert g.master_tool() == "blower" and g.master_move() == "basic"
+    press(b["back"])
+    assert not m.moves and m.person == "aufguss"
+    m.flash = lambda text, *a: said.append(text)
+    said = []
+    press(m._person_buttons()["fire"])
+    assert text_ja.FIRE_LOSES[1] in said[0]                         # 技がなくなることを、決める前に見せる
 
 
 def test_master_fans_grow_and_bring_guests():
@@ -2610,7 +2758,7 @@ def test_master_fans_grow_and_bring_guests():
     assert g.fans > const.FANS["star"] and g.star_master()
     assert g.fans_bonus() > 0 and g.arrival_rate() > base
     assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.action_events)
-    g.rename_master("ゆげ太郎")
+    g.staff["aufguss"]["name"] = "ゆげ太郎"                          # 前の版で自分でつけた名前は、そのまま残る
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.fans == g.fans and back.staff["aufguss"]["name"] == "ゆげ太郎"
     g.fire("aufguss")
@@ -3530,27 +3678,32 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
         assert key in text_ja.FANS_TIPS
 
 
-def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
-    """技は部屋に残る。熱波師がいない・腕が足りないあいだは効かず、要る Lv が分かる。ファンは解雇で 0 に。"""
-    g = rich()
-    if not any(r["kind"] == "loyly" for r in g.rooms):
-        x, side = g.find_space("loyly")
-        g.build("loyly", 0, x, side)
-    room = next(r for r in g.rooms if r["kind"] == "loyly")
-    g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=70, trait=None)
-    g.styles[str(room["id"])] = {"move": "blower"}
-    g.fans = 400.0
-    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["blower"]["fun"]
-    assert g.fire("aufguss")
-    g._update_fans()
-    assert g.fans == 0 and g.style(room["id"])["move"] == "blower"            # 技は残る
-    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["blower"]["level"]
-    assert g.style_spec(room["id"], "move") == const.STYLES["move"]["fan"]  # いまは標準として数える
-    g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
-    assert g.style_waiting(room["id"], "move") == 3
-    g.staff["aufguss"]["level"] = 3                                         # 育てれば、買い直さずに効く
-    assert g.style_waiting(room["id"], "move") == 0
-    assert g.style_waiting(room["id"], "wood") == 0
+def test_moves_bought_for_the_room_go_to_the_master():
+    """得意技が部屋のものだったころのセーブ: 買った技は 1 人目へ。腕が足りなければ持ちかえは待つ。だれもいなければ、次に雇った人へ。"""
+    g, lid = _with_loyly(level=3)
+    old = json.loads(json.dumps(g.to_dict()))
+    old["styles"] = {str(lid): {"move": "blower", "wood": "kelo"}, "999": {"move": "towel"}}
+    del old["spare_moves"]
+    back = Game.from_dict(json.loads(json.dumps(old)))
+    assert back.staff["aufguss"]["moves"] == ["hot", "storm"] and back.master_move() == "storm" and back.master_tool() == "blower"
+    assert back.style(lid)["wood"] == "kelo" and "move" not in back.style(lid) and back.spare_moves == []
+    assert Game.from_dict(json.loads(json.dumps(back.to_dict()))).staff == back.staff
+    low = json.loads(json.dumps(old))
+    low["staff"]["aufguss"]["level"] = 1                            # 腕が足りない: 技は持っていて、育てばタダで使える
+    back = Game.from_dict(low)
+    assert back.master_move() == "basic" and back.move_price("aufguss", "storm") == 0 and not back.set_master_move("aufguss", "storm")
+    back.staff["aufguss"]["level"] = 3
+    assert back.set_master_move("aufguss", "storm")
+    two = json.loads(json.dumps(old))                               # 2 人いた: 同じ技を使っていたので、2 人とも引きつぐ
+    two["staff"]["aufguss2"] = dict(two["staff"]["aufguss"], level=2)
+    back = Game.from_dict(two)
+    assert (back.master_move(), back.master_move("aufguss2")) == ("storm", "hot")
+    assert back.master_tool() == back.master_tool("aufguss2") == "blower" and back.move_price("aufguss2", "storm") == 0
+    old["staff"]["aufguss"] = None                                  # 熱波師がいない
+    back = Game.from_dict(json.loads(json.dumps(Game.from_dict(old).to_dict())))
+    assert back.spare_moves == ["hot", "storm"]
+    back.candidates["aufguss"] = [{"level": 2, "ask": 1000}]
+    assert back.hire("aufguss") and back.master_move() == "hot" and back.master_tool() == "blower" and back.spare_moves == []
 
 
 def test_shrinking_a_full_room_moves_the_guests_on():
@@ -4400,12 +4553,12 @@ def test_theater_hosts_aufguss_like_a_loyly_room():
     assert game.loyly_room() is None and game._fans_gain() is None
     rid = game.build("theater", 0, game.width, "hall")
     fac = game.world.by_id[rid]
-    assert game.loyly_room()["id"] == rid and game.style_parts(rid) == ("ladle", "move")
+    assert game.loyly_room()["id"] == rid and game.style_parts(rid) == ("ladle",)
     assert game._fans_gain() is None  # 熱波師がいなければ、ファンはふえない
     game.staff["aufguss"] = game._new_staff(3, 300_000, None)
     assert game._fans_gain() > 0
     assert game.warm_quality(fac) > (fac.quality + const.STOVE["stone"]["quality"]) * (1 + const.THEATER_LOYLY)
-    assert Game.from_dict(game.to_dict()).style_parts(rid) == ("ladle", "move")
+    assert Game.from_dict(game.to_dict()).style_parts(rid) == ("ladle",)
 
 
 def test_pier_swims_in_the_lake_without_a_chiller():
@@ -5139,22 +5292,24 @@ def test_one_more_guests_wear_the_shop_goods():
     assert all(o.get("hat", isov.brand_colors(g)[1]) == isov.brand_colors(g)[1] for o in own)
 
 
-def test_fan_comes_before_the_towel_and_old_saves_keep_what_they_paid_for():
-    """得意技は、やさしい順に うちわ → タオル回し → ブロワー。前のセーブは、払ったぶんの効き目を保って読みかえる。"""
-    spec = const.STYLES["move"]
-    assert [k for k in spec if k != "calm"] == ["fan", "towel", "blower"]
-    assert [spec[k].get("level", 0) for k in ("fan", "towel", "blower")] == [0, 2, 3]
-    g = rich()
-    rid = add(g, "loyly")
-    assert g.style(rid)["move"] == "fan"
-    g.staff["aufguss"] = g._new_staff(3, 1500)
-    for old, new in (("fan", "towel"), ("towel", "fan"), ("blower", "blower"), ("calm", "calm")):
-        data = json.loads(json.dumps(g.to_dict()))
-        del data["fan_first"]
-        data["styles"] = {str(rid): {"move": old}}
-        back = Game.from_dict(data)
-        assert back.style(rid)["move"] == new
-        assert Game.from_dict(json.loads(json.dumps(back.to_dict()))).style(rid)["move"] == new   # 2 回目は、入れかえない
+def test_old_saves_keep_the_move_and_the_look_they_paid_for():
+    """技はやさしい順。技と道具がいっしょだったころのセーブは、払ったぶんの効き目と、道具の見た目を保って読みかえる。"""
+    spec = const.MOVES
+    order = ("basic", "hot", "storm")
+    assert tuple(k for k in spec if k != "calm") == order and [spec[k].get("level", 0) for k in order] == [0, 2, 3]
+    g, rid = _with_loyly(level=3)
+    assert (g.master_move(), g.master_tool()) == ("basic", "fan")
+    for old, first, now in (("fan", ("hot", "towel"), ("basic", "fan")), ("towel", ("basic", "fan"), ("hot", "towel")),
+                            ("blower",) + (("storm", "blower"),) * 2, ("calm",) + (("calm", "folded"),) * 2):
+        for before_swap, want in ((True, first), (False, now)):     # うちわとタオルの順を入れかえる前（7-217）/ あと
+            data = json.loads(json.dumps(g.to_dict()))
+            if before_swap:
+                del data["fan_first"]
+            data["styles"] = {str(rid): {"move": old}}
+            back = Game.from_dict(data)
+            assert (back.master_move(), back.master_tool()) == want
+            back = Game.from_dict(json.loads(json.dumps(back.to_dict())))
+            assert (back.master_move(), back.master_tool()) == want     # 2 回目は、変わらない
 
 
 def test_one_more_misses_hurt_more_as_it_gets_hotter():
