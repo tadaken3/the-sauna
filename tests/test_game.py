@@ -2651,6 +2651,26 @@ def test_a_masters_tool_is_only_for_looks():
     assert Game.from_dict(data).master_tool("aufguss2") == "fan"
 
 
+def test_aufguss_pours_first_and_then_sends_heat(monkeypatch):
+    """アウフグースの絵: 水をかけてから熱波。いちばん出番の多い店でも、次の出番までに終わる。熱波師は、いる部屋に 1 度だけ描く。"""
+    from view import iso as isov
+    from view import onemore as om
+    assert 0 < isov.AUFGUSS_POUR < isov.AUFGUSS_BURST
+    assert isov.AUFGUSS_BURST + isov.MASTER_AFTER + 2 * isov.MASTER_WALK < min(isov.AUFGUSS_CYCLES.values())
+    assert 0 < om.LADLE < om.SHOW_AT < om.POUR                      # 「もう一杯！」: 熱波が届いてから、顔が変わる
+    g, _ = _with_loyly(level=3)
+    g.aufguss, cyc = 2, isov.AUFGUSS_CYCLES[2]
+    iso, seen = None, []
+    for k in (0, isov.AUFGUSS_POUR, isov.AUFGUSS_BURST, isov.AUFGUSS_BURST + isov.MASTER_AFTER + isov.MASTER_WALK, cyc - 1):
+        monkeypatch.setattr(isov, "pyxel", type("P", (), {"frame_count": cyc + k}))
+        seen.append(len(isov.masters_here(iso, g, 0)))
+    assert seen == [1, 1, 1, 0, 1]                                  # 出番のあとは、部屋にいない
+    g.aufguss = 0
+    assert len(isov.masters_here(iso, g, 0)) == 1                   # 「なし」なら、立って待つ
+    g.fire("aufguss")
+    assert isov.masters_here(iso, g, 0) == []
+
+
 def test_room_cards_are_grouped_into_tabs():
     """部屋をタップしたときのカードは、種類ごとのタブに分ける。できることは、1 つも減らさない。"""
     from view.layout import Layout, hit

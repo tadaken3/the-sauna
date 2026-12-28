@@ -494,7 +494,8 @@ def world_frame(f, dst, show):
         isov.LABELS = None
         for d, cu in sorted(people, key=lambda q: q[0]):
             if h and not done and d > hd: draw_hero(f); done = True
-            v._draw_guest_list(ISO, [cu])
+            v._draw_guest_list(ISO, [cu], heat=False)
+        if f > 700: v._draw_guest_list(ISO, [])  # 熱波師と、蒸気・熱波
         if h and not done: draw_hero(f)
         if loc != "city": pass
         v._draw_sparkles(); wfx.draw("towel0", "stone2")
