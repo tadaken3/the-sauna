@@ -6407,3 +6407,25 @@ def test_every_recorded_sound_is_in_the_app():
         with wave.open("sauna_inc/" + path) as w:
             assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
             assert 1.0 < w.getnframes() / w.getframerate() < 2.5
+
+
+def test_temperature_sign_never_covers_the_wall_clock():
+    """12 分計と温度の札は、部屋の広さ・置く側・拡大率がどうでも重ならない（札だけは拡大しない）。"""
+    from view import iso as isov
+    iso = type("I", (), {"plan": staticmethod(lambda x, y, z=0: (x - y, (x + y) / 2 - z))})()
+    game = type("G", (), {"items": ["timer"]})()
+    for side in ("up", "down"):
+        for w in range(3, 9):
+            fac = type("F", (), {"side": side, "kind": "sauna", "temp": 90, "d": 3})()
+            box = (0, 0, w * const.CELL, 3 * const.CELL)
+            isov.LABELS = []
+            try:
+                isov._heat_sign(iso, game, fac, *box, None, "fire1", "line")
+                (fn, x, y, _), = isov.LABELS
+            finally:
+                isov.LABELS = None
+            cx, cy = isov._timer_at(iso, fac, *box)
+            assert x == cx
+            for zoom in const.ZOOMS:
+                top = y * zoom - (isov.SIGN_H if fn is isov._draw_sign_above else 0)
+                assert top + isov.SIGN_H <= (cy - 5) * zoom or top >= (cy + 5) * zoom

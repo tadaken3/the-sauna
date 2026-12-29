@@ -953,6 +953,8 @@ class MainView:
         placed = []
         for fn, x, y, args in self.scene_labels + frame_labels:  # 字のある札は拡大せずに描く（にじまない）
             sx, sy = self.to_screen(x, y)
+            if fn is isov._draw_sign_above:  # ここから先は、ふつうの札と同じにあつかう
+                fn, sy = isov._draw_sign, sy - isov.SIGN_H
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
                 right = self.screen_w
