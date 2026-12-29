@@ -6429,3 +6429,19 @@ def test_temperature_sign_never_covers_the_wall_clock():
             for zoom in const.ZOOMS:
                 top = y * zoom - (isov.SIGN_H if fn is isov._draw_sign_above else 0)
                 assert top + isov.SIGN_H <= (cy - 5) * zoom or top >= (cy + 5) * zoom
+
+
+def test_hard_shops_lose_guests_when_the_fee_is_far_above_the_guide():
+    """灼熱: 目安の HARD_FEE_FREE 倍までは「ふつう」と同じ。こえると、どの客層もさらにへる（7-231）。"""
+    for stage in ("tokyo", "city", "mountain"):
+        easy, hard = Game(1, stage), Game(1, stage, hard=True)
+        assert hard.price == round(hard.guide_price() / 100) * 100         # 開業時の料金は、画面に出る目安
+        for rate, same in ((0.8, True), (1.1, True), (1.4, False), (2.0, False)):
+            easy.price = hard.price = round(easy.guide_price() * rate)
+            a, b = easy.demand(), hard.demand()
+            assert all((a[k] == b[k]) if same else (b[k] < a[k] or a[k] == 0) for k in a), (stage, rate)
+        steps = []
+        for rate in (1.2, 1.3, 1.6, 2.0):                                   # 上げるほど、なめらかにへる
+            hard.price = hard.guide_price() * rate
+            steps.append(sum(hard.demand().values()))
+        assert steps == sorted(steps, reverse=True)

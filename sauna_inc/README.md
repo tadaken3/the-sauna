@@ -85,7 +85,7 @@ python3 tools/balance.py 3
 | `mix` | お風呂とサウナを両方そろえる上手な遊び方（地方都市向け） |
 | `cold`・`single`・`mild`・`begin`・`steam`・`bsteam` | 温度や部屋を変えた遊び方（中身は `tools/balance.py` の先頭） |
 
-ハードモードは `HARD=1`、いまは隠している第 2 章に入るのは `CHAPTER=1`（年数は 10 にする）。まとめて回す `matrix`・`compare`・`guests` もある。
+灼熱モード（`hard`）は `HARD=1`、いまは隠している第 2 章に入るのは `CHAPTER=1`（年数は 10 にする）。まとめて回す `matrix`・`compare`・`guests` もある。
 
 ```bash
 python3 tools/balance.py 5 1 play

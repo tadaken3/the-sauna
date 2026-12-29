@@ -14,7 +14,7 @@ python3 -m http.server 8000 --directory sauna_inc
 
 # バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild・begin・steam・bsteam）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
-HARD=1 python3 tools/balance.py 5 1 pro        # ハードモード
+HARD=1 python3 tools/balance.py 5 1 pro        # 灼熱モード（コードの名前は hard）
 CHAPTER=1 python3 tools/balance.py 10 1 pro    # いまは隠している第 2 章に入る（7-230）
 
 # 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる

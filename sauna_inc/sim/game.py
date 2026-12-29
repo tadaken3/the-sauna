@@ -139,8 +139,9 @@ class Game:
         self.finale = ""         # 第 2 章の結末のキー（まだなら空）
         self._schedule_inspections()
         self._refresh_candidates()
-        # 開業時の入浴料は、そのステージでサウナーが納得する額（東京は高く、地方都市は安い）
-        self.price = max(const.PRICE_RANGE[0], round(self.fair_price("sauner") / 100) * 100)
+        # 開業時の入浴料は、そのステージでサウナーが納得する額（東京は高く、地方都市は安い）。灼熱は、画面に出る目安に合わせる
+        start = self.guide_price() if self.hard else self.fair_price("sauner")
+        self.price = max(const.PRICE_RANGE[0], round(start / 100) * 100)
         self._reset_runtime()
 
     def _reset_runtime(self):
@@ -453,7 +454,7 @@ class Game:
         """来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合。"""
         return [self._by_lean(col) for col in zip(*const.POLICY_SKILLS)]
 
-    def demand(self):
+    def _demand(self):
         d = biz.demand(self.kinds, self.levels, self.price / self.stage["price"], self.has_2f)  # 相場で割り引いて比べる
         arrival, fair = self._by_lean(const.POLICY_ARRIVAL), self._by_lean(const.POLICY_FAIR)
         for ctype, factor in loc.mix(self.location).items():
@@ -462,6 +463,25 @@ class Game:
         # ガチ勢寄りの店は、サウナーが高い料金でも納得する（そのぶん来店も落ちにくい）
         d["sauner"] *= min(const.PRICE_FACTOR_MAX, fair ** const.PRICE_ELASTICITY)
         return d
+
+    def demand(self):
+        """客層ごとの来店の強さ。灼熱は、目安よりずっと高い料金だと、どの客層も同じ割合でさらにへる。"""
+        d = self._demand()
+        if self.hard:
+            over = self._over_fee(d)
+            if over > 0:
+                cut = (1 + over / const.HARD_FEE_FREE) ** -const.HARD_FEE_ELASTICITY
+                d = {k: v * cut for k, v in d.items()}
+        return d
+
+    def guide_price(self, demand=None):
+        """入浴料の目安: いちばん多い客層が納得する額。"""
+        d = demand or self._demand()
+        return self.fair_price(max(d, key=d.get))
+
+    def _over_fee(self, demand=None):
+        """料金が、目安の HARD_FEE_FREE 倍をどれだけこえているか（目安に対する割合）。"""
+        return self.price / self.guide_price(demand) - const.HARD_FEE_FREE
 
     def fair_price(self, ctype):
         fair = biz.fair_price(self.kinds, self.levels, ctype) * self.stage["price"]

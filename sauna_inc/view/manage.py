@@ -1007,9 +1007,7 @@ class Manage:
             self._button(plus, "+")
             self._center((ox + 128, y, 68, ROW_H), self._value_text(name),
                          c.YELLOW if used[name] else c.GRAY)
-        demand = g.demand()
-        main = max(demand, key=demand.get)  # いちばん多い客層が納得する額を目安に出す
-        self._text(ox + 218, TOP + 3, t.FAIR_HINT.format(v=round(g.fair_price(main))), c.LBLUE)
+        self._text(ox + 218, TOP + 3, t.FAIR_HINT.format(v=round(g.guide_price())), c.LBLUE)
         if used["aufguss"]:  # 熱波師の育ち方: いまの回数で、次のレベルまであと何か月か
             row = [name for name, _ in t.SETTINGS].index("aufguss")
             left = g.master_months_left()
