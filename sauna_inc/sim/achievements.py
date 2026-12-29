@@ -55,7 +55,13 @@ RULES = (
     ("no_loan", "challenge", lambda g: bool(g.ending) and not g.ever_loan),
 )
 KEYS = tuple(k for k, _, _ in RULES)
+CHAPTER2 = ("hall", "ten_years", "all_black")   # 第 2 章の実績
 KIND = {k: kind for k, kind, _ in RULES}
+
+
+def shown(got):
+    """一覧に出すキー。第 2 章を隠しているあいだは、その実績も出さない（もう達成していれば出す）。"""
+    return tuple(k for k in KEYS if const.CHAPTER2 or k not in CHAPTER2 or k in got)
 
 
 def check(game, judged=False):

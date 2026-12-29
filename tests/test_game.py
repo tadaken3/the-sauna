@@ -4853,12 +4853,12 @@ def test_landmark_goal_shows_what_is_missing(monkeypatch):
         panel.open_empty(0, 5, None, False)
         assert "star" in panel.genres()                            # 建てたあとも、いつでも見られる
         panel.set_genre("star")
-        for card in panel._cards():                                # 建てたものと、第 2 章の前の二つめ: 目標の画面だけ
+        for card in panel._cards():                                # 建てたものと、結末の前の二つめ: 目標の画面だけ
             panel._tap_card(card)
             assert panel.place is None and opened[-1] == (True, card[1])
         assert g.landmark_goal(kind) == (kind, [("built", 0, 1, True)])
         rows = g.landmark_goal(second)[1]
-        assert [r[0] for r in rows[:2]] == ["chapter", "first"] and not rows[0][3] and rows[1][3] and len(rows) <= 6
+        assert [r[0] for r in rows[:2]] == ["ending", "first"] and not rows[0][3] and rows[1][3] and len(rows) <= 6
         assert not g.buildable(second)
         for line in text_ja.LANDMARK_NOTES[kind]:                  # 右の列（126）に入る
             assert font.text_width(line) <= 126
@@ -5058,6 +5058,12 @@ def test_guests_wear_the_house_robe_in_the_lobby_rooms():
 
 
 # --- 第 2 章「のれんを守る 5 年」（7-203）---------------------------------------
+@pytest.fixture
+def chapter2(monkeypatch):
+    """第 2 章と点の宣言を遊べるようにする（1.3.0 では隠してある。7-230）。"""
+    monkeypatch.setattr(const, "CHAPTER2", True)
+
+
 def _five_years(hard=False, seed=3):
     g = Game(seed, "lab", hard=hard)
     for year in range(const.DEADLINE_YEARS):
@@ -5072,7 +5078,37 @@ def _add_years(g, picks, profit=1):
         g.judgments.append(dict(g.judgments[-1], selected=selected, report={"profit": profit}))
 
 
-def test_chapter_two_starts_only_when_chosen():
+def test_chapter_two_is_hidden_for_now():
+    """第 2 章と点の宣言は、開発用の切りかえを入れるまで、どこにも出ない（7-230）。"""
+    from sim import achievements
+    assert const.CHAPTER2 is False
+    for hard in (False, True):
+        g = _five_years(hard=hard)
+        assert g.ending and not g.chapter and not g.can_start_chapter() and not g.start_chapter()
+        assert not [e for e in g.events if e[0] in ("chapter", "pledge")] and not g.can_pledge() and g.tough == hard
+    assert g.prices() == pytest.approx(1.04 ** 5)
+    g.month = 120
+    ten = g.prices()
+    g.month = 180
+    g.events.clear()
+    g._raise_prices()
+    assert g.prices() == ten and not g.events                           # ハードの物価は、10 年目の終わりで止まる
+    assert not set(achievements.CHAPTER2) & set(achievements.shown(())) and "hall" in achievements.shown({"hall"})
+
+
+def test_next_content_switch_only_works_in_a_dev_build(monkeypatch):
+    import app
+    import device
+    box = type("A", (), {"meta": {"dev_open": True}})()
+    monkeypatch.setattr(const, "CHAPTER2", False)
+    for dev, opened, want in ((False, True, False), (True, False, False), (True, True, True)):
+        monkeypatch.setattr(device, "is_dev", lambda dev=dev: dev)
+        box.meta = {"dev_open": opened}
+        app.App._open_next(box)
+        assert const.CHAPTER2 is want
+
+
+def test_chapter_two_starts_only_when_chosen(chapter2):
     g = G(3)
     assert not g.can_start_chapter() and not g.start_chapter()
     g = _five_years()
@@ -5090,13 +5126,13 @@ def test_chapter_two_starts_only_when_chosen():
     assert ("prices", 0, 0, 4) in g.events and g.rent == round(rent * 1.04) and "tax" in g.month_bill()
 
 
-def test_hard_mode_goes_straight_into_chapter_two():
+def test_hard_mode_goes_straight_into_chapter_two(chapter2):
     g = _five_years(hard=True)
     assert ("chapter", 0, 0, True) in g.events and g.chapter and not g.can_start_chapter()
     assert g.prices() == pytest.approx(1.04 ** 5)                       # 物価は、開業からの続き
 
 
-def test_chapter_two_finales():
+def test_chapter_two_finales(chapter2):
     from sim import achievements, titles
     for picks, profit, worth, want in (((0, 1, 1, 1, 0), 1, 1, "hall"), ((1, 1, 0, 1, 1), -1, 1, "old"), ((0,) * 5, 1, -1, "close")):
         g = _five_years()
@@ -5124,7 +5160,7 @@ def test_chapter_two_finales():
         assert g.finale == want and len(g.chapter_results) == const.CHAPTER_YEARS and not [e for e in g.events if e[0] == "finale"]
 
 
-def test_chapter_progress_counts():
+def test_chapter_progress_counts(chapter2):
     g = _five_years()
     g.start_chapter()
     _add_years(g, (1, 1))
@@ -5133,7 +5169,7 @@ def test_chapter_progress_counts():
     assert (g.chapter_streak(), g.chapter_red_years()) == (0, 1)
 
 
-def test_broken_chapter_in_a_save_is_ignored():
+def test_broken_chapter_in_a_save_is_ignored(chapter2):
     g = _five_years()
     g.start_chapter()
     data = json.loads(json.dumps(g.to_dict()))
@@ -5145,7 +5181,7 @@ def test_broken_chapter_in_a_save_is_ignored():
     assert Game.from_dict(dict(data, finale="hall")).finale == ""
 
 
-def test_chapter_two_screens(monkeypatch):
+def test_chapter_two_screens(monkeypatch, chapter2):
     import audio
     monkeypatch.setattr(audio, "play", lambda *a, **k: None)
     from view.gfx import UIFont
@@ -5174,7 +5210,7 @@ def test_chapter_two_screens(monkeypatch):
         v.overlay, v.overlay_data = "finale", key
 
 
-def test_chapter_two_gets_harder_year_by_year_and_prices_stop_at_the_end():
+def test_chapter_two_gets_harder_year_by_year_and_prices_stop_at_the_end(chapter2):
     g = _five_years()
     assert (g.tax_rate(), g.rival_rate()) == (0, 1)
     g.start_chapter()
@@ -5200,7 +5236,7 @@ def test_chapter_two_gets_harder_year_by_year_and_prices_stop_at_the_end():
     assert back.prices() == prices and back.chapter == g.chapter
 
 
-def test_chapter_two_can_be_opened_from_the_menu():
+def test_chapter_two_can_be_opened_from_the_menu(chapter2):
     import text_ja as t
     from view.gfx import UIFont
     from view.main_view import MainView
@@ -5240,15 +5276,18 @@ def _second_landmark(stage, kind):
     while g.extend():
         pass
     assert g.buy_second_floor()
+    g.unlocked = list(const.UNLOCK_RATING)
+    first = g.next_landmark()
+    assert not g.landmark_open(kind) and not fa.second(first) and kind not in g.unlock_rating            # 5 年目の結末までは、二つめは出てこない
+    spot = (g.width, "hall") if fa.zone(first) == "hall" else g.find_space(first)
+    assert g.build(first, 0, *spot) is not None and g.next_landmark() is None and not g.buildable(kind)
     for year in range(const.DEADLINE_YEARS):
         g.month = 12 * (year + 1)
         g._close_year()
-    g.unlocked = list(const.UNLOCK_RATING)
-    first = g.next_landmark()
-    assert not g.landmark_open(kind) and not fa.second(first) and kind not in g.unlock_rating            # 第 2 章までは、二つめは出てこない
-    spot = (g.width, "hall") if fa.zone(first) == "hall" else g.find_space(first)
-    assert g.build(first, 0, *spot) is not None and g.next_landmark() is None and not g.buildable(kind)
-    g.start_chapter()
+    assert g.ending and not g.chapter                                     # 第 2 章に入らなくても建てられる
+    built, g.rooms = g.rooms, [r for r in g.rooms if r["kind"] != first]   # 1 つめがなければ、結末のあとでも条件に出る
+    assert g.landmark_goal(kind)[1][0] == ("first", 0, 1, False) and not g.buildable(kind)
+    g.rooms = built
     assert g.next_landmark() == kind
     g.unlocked = list(const.UNLOCK_RATING)
     assert g.buildable(kind)
@@ -5696,7 +5735,7 @@ def test_hard_and_chapter_two_give_more_hats():
 
 
 # --- 点の宣言（7-214）-----------------------------------------------------
-def test_pledge_multiplies_or_loses_the_years_hats():
+def test_pledge_multiplies_or_loses_the_years_hats(chapter2):
     """直近 2 回の高いほうの点に届けば 2 倍、+2 点で 3 倍、届かなければ 0 個。記録・合計・発表の画面で同じ数になる。"""
     from sim import hat_log
 
@@ -5720,7 +5759,7 @@ def test_pledge_multiplies_or_loses_the_years_hats():
     assert "times" not in hat_log.clean({"a": dict(rec, times=[9] * 10)})["a"]
 
 
-def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch):
+def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch, chapter2):
     """ハットを取った発表のすぐあとに 1 回だけきく（3 月まで）。ふつうの店の 5 年目まではきかない。セーブしても残る。"""
     from sim import judging
     from view.gfx import UIFont
@@ -5762,7 +5801,7 @@ def test_pledge_is_offered_after_the_judging_and_only_once(monkeypatch):
     assert not late.can_pledge()
 
 
-def test_pledge_when_chapter_two_starts_in_the_middle_of_a_year():
+def test_pledge_when_chapter_two_starts_in_the_middle_of_a_year(chapter2):
     """第 2 章を年の途中に始めた店・もう始めていた店も、最初の発表のぶんは何月でも宣言できる。次の年からは 3 月まで。"""
     year = {"hats": 2, "awards": [], "selected": False, "total": 84}
     for month in (0, 2, 6, 7, 11):

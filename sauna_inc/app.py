@@ -35,6 +35,7 @@ class App:
         self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
         self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
+        self._open_next()
         self.meta.setdefault("achievements", [])
         self.meta.setdefault("review", [])
         self.hats_note = False      # 発表の画面を閉じたら、ガチャを回せると知らせる
@@ -115,11 +116,16 @@ class App:
         """あとから開くガチャに使う日付。開発用のビルドで「新ガチャ」をオンにしたら、どの弾も開く日にする。"""
         return "9999-12-31" if plat.is_dev() and self.meta.get("dev_open") else plat.today()
 
+    def _open_next(self):
+        """第 2 章と点の宣言を遊べるかを決める。App Store のビルドでは、いつも隠す（7-230）。"""
+        const.CHAPTER2 = plat.is_dev() and self.meta.get("dev_open") is True
+
     def _toggle_dev_open(self, scene):
-        """開発用のビルドだけ: 新ガチャのオン・オフ。オンにするたびに、知らせも出しなおす。"""
+        """開発用のビルドだけ: 先の中身（日付で開くガチャ・第 2 章・宣言）のオン・オフ。オンにするたびに、知らせも出しなおす。"""
         on = not self.meta.pop("dev_open", False)
         if on:
             self.meta["dev_open"] = True
+        self._open_next()
         self.meta["passport"]["opened"] = []
         plat.save_meta(self.meta)
         self._show_passport(self.game, scene.back)

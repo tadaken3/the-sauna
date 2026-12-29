@@ -251,8 +251,8 @@ class Game:
         return "sky" in self.kinds and not any(r["floor"] == fa.SKY and r["kind"] == "rest" for r in self.rooms)
 
     def landmark_open(self, kind):
-        """名物なら、このステージのものか。二つめは、第 2 章に入ってから。名物でなければ True。"""
-        return fa.landmark(kind) is None or (fa.landmark(kind) == self.location and (bool(self.chapter) or not fa.second(kind)))
+        """名物なら、このステージのものか。二つめは、5 年目の結末のあと。名物でなければ True。"""
+        return fa.landmark(kind) is None or (fa.landmark(kind) == self.location and (bool(self.ending) or not fa.second(kind)))
 
     def next_landmark(self):
         """次に建てられる名物の種類（1 つめ → 二つめの順）。もうなければ None。"""
@@ -267,7 +267,7 @@ class Game:
     def landmark_goal(self, kind=None):
         """このステージの名物設備を建てるまでに要るもの: (種類, [(条件, いま, 要る, 済んだか)])。もう建っていれば None。
 
-        kind を渡すと、その名物のこと（建てたあとは built か work だけ。二つめは第 2 章の前でも、chapter と first を足して返す）。
+        kind を渡すと、その名物のこと（建てたあとは built か work だけ。二つめは結末の前でも、ending と first を足して返す）。
         条件: rating ★（一度届けば、下がっても済み）/ floor2 2 階（2 階に建てるものだけ）/ extend 増築を最後まで（右どなりに建てるものだけ）/ funds 資金。
         """
         asked, kind = kind, kind or self.next_landmark()
@@ -277,9 +277,12 @@ class Game:
         if asked and any(r["kind"] == kind for r in self.rooms):  # 名物のタブから、建てたものを見る
             done = kind in self.kinds
             return kind, [("built" if done else "work", 0, 1, done)]
-        if not self.landmark_open(kind):  # 二つめを、第 2 章の前に見る
-            first = self.landmarks()[0]
-            rows += [("chapter", 0, 1, False), ("first", 0, 1, any(r["kind"] == first for r in self.rooms))]
+        if fa.second(kind):
+            first = any(r["kind"] == self.landmarks()[0] for r in self.rooms)
+            if not self.landmark_open(kind):  # 二つめを、5 年目の結末の前に見る
+                rows += [("ending", 0, 1, False), ("first", 0, 1, first)]
+            elif not first:  # 結末のあとでも、1 つめを先に建てる
+                rows.append(("first", 0, 1, False))
         if kind in const.UNLOCK_RATING:
             rows.append(("rating", int(self.rating * 10) / 10, const.UNLOCK_RATING[kind], self.is_unlocked(kind)))
         if fa.hall_floor(kind):
@@ -2155,12 +2158,17 @@ class Game:
         if not self.tough:
             return 1
         start = 0 if self.hard else self.chapter["month"] // 12
-        now = self.chapter.get("end", self.month)  # 第 2 章が終わったら、そこで止まる
+        if self.chapter:
+            now = self.chapter.get("end", self.month)  # 第 2 章が終わったら、そこで止まる
+        else:
+            now = min(self.month, const.HARD_PRICES_UNTIL)
         return (1 + const.HARD_INFLATION) ** (now // 12 - start)
 
     def _raise_prices(self):
         """4 月: 物価が上がり、スタッフの時給も同じだけ上がる（希望もいっしょに上がるので、やる気は変わらない）。"""
         if not self.tough or self.finale or self.month % 12:
+            return
+        if not self.chapter and self.month > const.HARD_PRICES_UNTIL:
             return
         for s in self.staff.values():
             if s:
@@ -2526,7 +2534,7 @@ class Game:
         return self.hard or bool(self.chapter)
 
     def can_start_chapter(self):
-        return bool(self.ending) and not self.chapter and not self.bankrupt
+        return const.CHAPTER2 and bool(self.ending) and not self.chapter and not self.bankrupt
 
     @property
     def pledge(self):
@@ -2538,6 +2546,8 @@ class Game:
 
         第 2 章は年の途中からも始められるので、最初の発表のぶんだけは、いつでもえらべる。
         """
+        if not const.CHAPTER2:
+            return False
         n = len(self.judgments)
         fresh = bool(self.chapter) and self.chapter["from"] == n
         soon = const.JUDGING_MONTH <= self.month % 12 < const.PLEDGE_UNTIL and self.judgments[-1:] and self.judgments[-1]["year"] == self.year
@@ -2667,9 +2677,10 @@ class Game:
         if not self.ending and len(self.judgments) >= const.DEADLINE_YEARS:
             self.ending = judging.ending(self.judgments, self.funds)
             self.events.append(("ending", 0, 0, self.ending))
-            if self.hard:  # ハードは、そのまま第 2 章へ
-                self.start_chapter()
-            self.events.append(("chapter", 0, 0, bool(self.hard)))
+            if self.can_start_chapter():
+                if self.hard:  # ハードは、そのまま第 2 章へ
+                    self.start_chapter()
+                self.events.append(("chapter", 0, 0, bool(self.hard)))
         elif self.chapter and not self.finale and not self.chapter_left:
             self.finale = judging.finale(self.chapter_results, self.funds - self.loan - self.shark)
             self.chapter["end"] = self.month  # 物価の上昇は、ここまで

@@ -129,9 +129,9 @@ LANDMARK_NOTES = {
     "pier": ("湖に飛びこむ、12℃の水風呂", "だれにでも合い、冷やす電気代なし", "店の話題と、審査の『個性』も上がる"),
 }
 LANDMARK_NEEDS = "建てるのに要るもの"
-LANDMARK_ROWS = {"built": "建っている", "work": "工事中", "chapter": "第2章に入る", "first": "1つめの名物",
+LANDMARK_ROWS = {"built": "建っている", "work": "工事中", "ending": "5年目の結末のあと", "first": "1つめの名物",
                  "rating": "口コミ ★{v}", "floor2": "2階を建てる", "extend": "増築を最後まで", "funds": "資金 {v}"}
-LANDMARK_NOW = {"chapter": "まだ", "first": "まだ", "rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
+LANDMARK_NOW = {"ending": "まだ", "first": "まだ", "rating": "いま ★{v}", "floor2": "まだ", "extend": "{v}/{n}", "funds": "いま {v}"}
 LANDMARK_OK = "OK"
 LANDMARK_CLOSE = "とじる"
 BAR_MASTER_ROOM = "熱波師にロウリュを！"  # 熱波師はいるのに、アウフグースをする部屋がない（タップで、改修か建てる一覧へ）
@@ -452,7 +452,7 @@ def set_stage(rooftop):
     ZONE_HINT["open"] = "屋上へ" if rooftop else "浴場の手前（屋外）へ"
 
 MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
-CARD_CHAPTER = "第2章で"  # 二つめの名物のカード
+CARD_AFTER_ENDING = "5年のあと"  # 二つめの名物のカード
 CARD_LOCKED = "★{v}で解放"
 MSG_LOCKED = "★{v}になると建てられる"
 MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
@@ -1007,12 +1007,14 @@ PASS_DRAW_HATS = "ハット1個で回す"
 PASS_DRAW_GOLD = "金のハットで回す"
 PASS_ODDS = "名店が出る確率 {p}%"
 PASS_GACHA_DONE = "この弾は、ぜんぶそろった"
+PASS_GACHA_HOW_1 = ("毎年11月、ムシュランの発表で取れる。", "5年目まで。ハードは3倍。")  # 第 2 章を隠しているあいだ
 PASS_GACHA_HOW = ("毎年11月、ムシュランの発表で取れる。", "5年目まで。第2章は2倍、ハードは3倍。")
 PASS_HELP = "もらい方"
 PASS_HELP_TITLE = "ハットのもらい方"
 PASS_HELP_HATS = ("ハット", "毎年11月のムシュランで取った数（1回に3個まで）")
 PASS_HELP_GOLD = ("金のハット", "「今行くべき11施設」に選ばれた年に1個。",
                   "選ばれた年にハットも3個なら、5年目の終わりにもう1個。")
+PASS_HELP_TERM_1 = ("もらえるのは、1つの店につき5年目の発表まで。", "ハードの店は、ハットが3倍になる。（金は1個のまま）")
 PASS_HELP_TERM = ("もらえるのは、1つの店につき5年目の発表まで。", "第2章を始めると、もう5回もらえて、ハットは2倍になる。",
                   "ハードの店は、はじめから第2章までずっと3倍。（金は1個のまま）",
                   "第2章とハードは、ハットを取った年に「宣言」もできる。")
@@ -1026,7 +1028,7 @@ PASS_MENU_SOON = "準備中"
 PASS_MENU_NEW = "NEW"
 PASS_MENU_DONE = "コンプリート"
 PASS_MENU_ALL = "全 {n} 枚"
-PASS_DEV_OPEN = "開発用 新ガチャ {v}"
+PASS_DEV_OPEN = "開発用 先の中身 {v}"  # 日付で開くガチャと、第 2 章・宣言
 PASS_NEWS_HEAD = "新しいガチャができました！"
 PASS_NEWS_BODY = ("ムシュランで取ったハットで、", "新しいステッカーを集めよう")
 PASS_NEWS_GO = "見にいく"
@@ -1570,3 +1572,4 @@ BAR_CHAPTER = "第2章 発表 あと{n}回"
 BAR_CHAPTER_LAST = "第2章 最後の年！"
 ENDING_STATS = ("来たお客さん {v}万人", "ととのった人 {v}万人", "いちばんの点 {v}点", "5年の利益 {v}")
 ENDING_NOTE = "5回目の発表が終わった。このまま続けられる"
+ENDING_NOTE_LANDMARK = "このまま続けられる。二つめの名物もめざせる"  # 二つめの名物があるステージ

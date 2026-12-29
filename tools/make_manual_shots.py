@@ -234,13 +234,7 @@ for _ in range(150):
 save("ending", keep_effects=True)
 v.overlay = v.overlay_data = None
 
-# --- 第 2 章の案内・ガチャ・むずかしさ --------------------------------------------
-v._show_overlay("chapter", "offer")
-for _ in range(60):
-    a.draw()
-    pyxel.flip()
-save("chapter")
-v.overlay = v.overlay_data = None
+# --- ガチャ・むずかしさ --------------------------------------------------------
 
 
 class Shot:

@@ -2417,7 +2417,7 @@ class MainView:
         g, age, S = self.game, self.overlay_age, c.UI_SCALE
         title, sub = (t.FINALES if chapter else t.ENDINGS)[key]
         head, note, stats = ((t.FINALE_HEAD, t.FINALE_NOTE, t.FINALE_STATS) if chapter
-                             else (t.ENDING_HEAD, t.ENDING_NOTE, t.ENDING_STATS))
+                             else (t.ENDING_HEAD, t.ENDING_NOTE_LANDMARK if len(g.landmarks()) > 1 else t.ENDING_NOTE, t.ENDING_STATS))
         results = g.chapter_results if chapter else g.judgments[:c.DEADLINE_YEARS]
         party = key not in ("struggle", "close")
         grand = key in ("legend", "listed", "popular", "hall")

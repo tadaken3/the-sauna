@@ -514,7 +514,7 @@ class Passport:
         status = t.PASS_VISA_LEFT.format(n=n) if n else t.PASS_GACHA_DONE
         self._text(x, y + 50, status, "accent0")
         self._text(x + 100 if n else x, y + 50 if n else y + 66, t.PASS_DUPES.format(n=rule.points(self.state)), "muted")
-        for i, line in enumerate(t.PASS_GACHA_HOW):
+        for i, line in enumerate(t.PASS_GACHA_HOW if c.CHAPTER2 else t.PASS_GACHA_HOW_1):
             self._text(x - 2, y + 84 + i * 14 if n else y + 90 + i * 14, line, "muted", self.small)
         for kind, rect in self._draw_buttons().items():
             on = rule.can_draw(self.state, self.log, self.series, kind)
@@ -596,7 +596,7 @@ class Passport:
             for i, line in enumerate(lines):
                 self._text(x + 42, yy + 17 + i * 13, line, "sumi2", self.small)
         px.line(x + 16, y + 126, x + 347, y + 126, C["wall1"])
-        for i, line in enumerate(t.PASS_HELP_TERM):
+        for i, line in enumerate(t.PASS_HELP_TERM if c.CHAPTER2 else t.PASS_HELP_TERM_1):
             self._text(x + 16, y + 134 + i * 14, line, "sumi2", self.small)
         if self.rounds is not None:
             self._center(x + 182, y + 195, t.PASS_HELP_LEFT.format(n=self.rounds) if self.rounds

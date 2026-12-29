@@ -939,7 +939,7 @@ class Panel:
                 continue
             star = fa.landmark(kind)
             built = bool(star) and any(r["kind"] == kind for r in g.rooms)
-            later = bool(star) and not g.landmark_open(kind)  # 二つめの名物: 第 2 章から
+            later = bool(star) and not g.landmark_open(kind)  # 二つめの名物: 5 年目の結末のあと
             locked = not built and (later or not g.is_unlocked(kind))
             cost = g.build_cost(kind)
             style = "normal" if built else "disabled" if locked or cost > g.funds else "normal"
@@ -955,7 +955,7 @@ class Panel:
             if built:
                 self._text(rx + 3, ry + 25, t.LANDMARK_ROWS["built" if kind in g.kinds else "work"], c.LIME)
             elif later:
-                self._text(rx + 3, ry + 25, t.CARD_CHAPTER, c.GRAY)
+                self._text(rx + 3, ry + 25, t.CARD_AFTER_ENDING, c.GRAY)
             elif locked:
                 self._text(rx + 3, ry + 25, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), c.GRAY)
             else:

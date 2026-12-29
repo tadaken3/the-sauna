@@ -434,6 +434,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         plan = [step for step in plan if step != ("rule", "sign", True)]
         if env["SIGN"] == "1" and style != "idle":
             plan.insert(0, ("rule", "sign", True))
+    const.CHAPTER2 = env.get("CHAPTER") == "1"  # 第 2 章と宣言は、ふだんは隠してある
     game = Game(seed, stage, hard=env.get("HARD") == "1")
     bankrupt, year_funds = 0, []  # つぶれた月（0 はつぶれていない）/ 年の終わりの資金
     plan = fit_stage(game, plan)

@@ -20,12 +20,13 @@ class Achievements:
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.got = set(got)
+        self.keys = achievements.shown(self.got)
         self.back = back   # 閉じたあとにもどる画面（なければタイトル）
         self.page = 0
 
     @property
     def pages(self):
-        return (len(achievements.KEYS) + ROWS * 2 - 1) // (ROWS * 2)
+        return (len(self.keys) + ROWS * 2 - 1) // (ROWS * 2)
 
     def _buttons(self):
         x = self.ox
@@ -48,7 +49,7 @@ class Achievements:
         ui.cls(C["ui4"])
         ui.rect(0, 0, self.w, 18, c.BLACK)
         ui.text(self.ox + 6, 3, t.ACH_TITLE, c.YELLOW, self.font)
-        count = t.ACH_COUNT.format(n=len(self.got & set(achievements.KEYS)), total=len(achievements.KEYS))
+        count = t.ACH_COUNT.format(n=len(self.got & set(self.keys)), total=len(self.keys))
         ui.text(self.ox + 34, 3, count, c.WHITE, self.font)
         b = self._buttons()
         uikit.button(b["prev"], "<", font, "normal")
@@ -56,7 +57,7 @@ class Achievements:
         uikit.button(b["close"], t.ACH_CLOSE, font, "primary")
         page = f"{self.page + 1}/{self.pages}"
         ui.text(b["prev"][0] - 4 - self.font.text_width(page), 3, page, c.GRAY, self.font)
-        keys = achievements.KEYS[self.page * ROWS * 2:(self.page + 1) * ROWS * 2]
+        keys = self.keys[self.page * ROWS * 2:(self.page + 1) * ROWS * 2]
         col_w = (c.CORE_W - 14) // 2
         for i, key in enumerate(keys):
             x = self.ox + 5 + (i // ROWS) * (col_w + 4)
