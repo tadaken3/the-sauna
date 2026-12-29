@@ -5,7 +5,7 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 
 署名には、**自分で作って持つ配布用の証明書**を使う。App Store Connect の API キーは送信にだけ使うので、強い権限（Admin）は要らない。
 
-この手順で、ビルド番号 4 を App Store Connect に送れることを確認し（2026-11-30）、そのあとも `develop` に変更が入るたびに送れている（2026-12-04 のビルド番号 26 まで）。`main` での App Store のバージョンへの紐付けは、まだ一度も動かしていない。アプリが iPhone の実機でどう動くかは、TestFlight で入れて確かめる。
+この手順で、ビルド番号 4 を App Store Connect に送れることを確認し（2026-11-30）、そのあとも送れている。`main` での App Store のバージョンへの紐付けも動いている（2026-12-28 の 1.2.1・ビルド 151 など）。アプリが iPhone の実機でどう動くかは、TestFlight で入れて確かめる。
 
 ## 全体の流れ
 
@@ -28,12 +28,13 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 | `main` | 出す版。`develop` から、出すと決めたときにプルリクエストで入れる | ビルドを送り、**App Store のバージョンに紐付ける**（`tools/asc_prepare_release.py`） |
 
 - どちらも同じワークフロー（`ios-testflight.yml`）で動く。ビルド番号はワークフローの通し番号なので、develop と main で重ならない。**ファイル名を変えると番号が 1 に戻るので変えない。**
-- App Store に出す版の番号（1.0 など）は `ios/App/App.xcodeproj` の `MARKETING_VERSION`。審査を通った版と同じ番号のまま main に入れると、紐付けで止まる。**次の版を出す前に番号を上げる。**
+- App Store に出す版の番号（1.2.1 など）は `ios/App/App.xcodeproj` の `MARKETING_VERSION`。審査を通った版と同じ番号のまま main に入れると、紐付けで止まる。**次の版を出す前に番号を上げる。**
 - main での紐付けは、ビルドの処理（10〜30 分）が終わるのを最大 40 分待つ。審査への提出（スクリーンショット・説明文・「審査へ提出」）は App Store Connect で手で行う。
 - ゲームやアプリに関わるファイル（`sauna_inc/`・`ios/` など）が変わらないマージでは動かない。
 - `testflight-` で始まるタグをプッシュしても動く。
-- **main 以外のビルドは開発用**（`SAUNA_DEV=1` で `tools/build_web.sh` が `build_info.DEV = True` にする）。開発用のビルドでは、研修を終えていても、都心で新しく店を開くたびに研修を受けるか聞く。また、ステージ選びではどのステージも最初から選べる（受賞の記録は書きかえない。追加パックのステージは別）。どちらも main（App Store）のビルドでは起きない。手元の PC では `SAUNA_DEV=1` を付けて起動する。
-- ワークフローの名前は「iOS 配信（TestFlight / App Store）」。ただし GitHub の Actions の一覧に出る名前は既定のブランチ（`main`）のファイルで決まるので、`develop` を `main` に入れるまでは古い名前「iOS TestFlight」で出る。
+- `main` に入れたあとは、`main` を `develop` に戻すプルリクエスト（履歴をそろえるだけ）も出す。
+- **main 以外のビルドは開発用**（`SAUNA_DEV=1` で `tools/build_web.sh` が `build_info.DEV = True` にする）。開発用のビルドでは、研修を終えていても、都心で新しく店を開くたびに研修を受けるか聞く。また、ステージ選びではどのステージも最初から選べる（受賞の記録は書きかえない。追加パックのステージは別）。2 ページめに試作のステージ（大型スパ）が出て、パスポートに「開発用 新ガチャ」（日付を待たずに台を開く）も出る。どれも main（App Store）のビルドでは起きない。手元の PC では `SAUNA_DEV=1` を付けて起動する。
+- ワークフローの名前は「iOS 配信（TestFlight / App Store）」。ただし GitHub の Actions の一覧に出る名前は既定のブランチ（`main`）のファイルで決まるので、`develop` を `main` に入れるまでは古い名前で出る。
 
 ## ① Apple 側の登録（済み）
 
@@ -129,6 +130,7 @@ Actions のログの赤い行を教えてもらえれば、こちらで原因を
 | `このプロファイルは tadaken3.saunainc 用ではありません` | ②-3 で別の App ID をえらんでいる |
 | `端末を指定する種類のプロファイルです` | ②-3 で Ad Hoc や Development をえらんでいる。App Store Connect で作り直す |
 | `No signing certificate ... found` / `doesn't include signing certificate` | プロファイルを作るときにえらんだ証明書と、Secrets に入れた証明書が違う。②-3 からやり直す |
+| `The job was not acquired by Runner` | GitHub の Mac が混んでいて、15 分ほど待っても割り当てられなかった。アプリの問題ではないので、しばらくして新しく実行する |
 | `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ番号がすでに使われている。番号は実行ごとの通し番号なので、**新しく実行する**（ラベルの付け直しや手動実行。「Re-run」では番号が変わらないはず。未確認） |
 
 ## 参考: ほかのやり方

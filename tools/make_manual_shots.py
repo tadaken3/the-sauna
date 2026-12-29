@@ -128,9 +128,10 @@ save("main")
 g.funds += 30_000_000
 g.extend()
 g.funds = 31_200_000
+g.unlocked = list(c.UNLOCK_RATING)
 tapc(v.lay.btn_build)
 cards = v.panel._cards()
-i = cards.index(("build", "open_bath"))
+i = cards.index(("build", "jet"))   # 都心の 1 階に屋外はない（露天風呂は屋上）。屋内に置けるお風呂で見せる
 v.panel.scroll = 0
 v.panel.scroll_by(-max(0, i - 2) * 52)
 a.update()
@@ -169,6 +170,31 @@ for name, tab in (("manage_settings", "料金・温度"), ("manage_policy", "方
         v.manage.goods = False
     v.manage.close()
 
+v.manage.open()        # 熱波師の技と道具
+v.manage.tab, v.manage.masters, v.manage.person, v.manage.moves = t.TABS.index("スタッフ"), True, "aufguss", True
+g.staff["aufguss"]["tool"] = "sensu"
+a.update()
+save("manage_moves")
+v.manage.close()
+
+# --- 名物の条件・「もう一杯！」 ------------------------------------------------
+g.unlocked = [k for k in g.unlocked if k != "theater"]
+v.open_landmark(kind="theater")
+save("landmark")
+v.overlay = v.overlay_data = None
+from view import onemore  # noqa: E402
+show = onemore.OneMore(g, v.lay, v.font, v.screen_w, g.start_show(0.5))
+show.help = False
+show.show.set_goal(4)
+show.show.pour()
+show._pour("perfect")
+v.show = show
+for _ in range(onemore.LADLE + 20):
+    a.draw()
+    pyxel.flip()
+save("onemore")
+v.show = None
+
 # --- 宣伝・評価カード・珍客 ---------------------------------------------------
 v.ads.open()
 save("ads")
@@ -206,3 +232,38 @@ for _ in range(150):
     a.draw()
     pyxel.flip()
 save("ending", keep_effects=True)
+v.overlay = v.overlay_data = None
+
+# --- 第 2 章の案内・ガチャ・むずかしさ --------------------------------------------
+v._show_overlay("chapter", "offer")
+for _ in range(60):
+    a.draw()
+    pyxel.flip()
+save("chapter")
+v.overlay = v.overlay_data = None
+
+
+class Shot:
+    """save() で撮るための、画面 1 枚ぶんの入れもの。"""
+    def __init__(self, scene):
+        self.scene, self.message, self.confetti = scene, None, []
+
+    def draw(self):
+        self.scene.draw()
+
+
+from sim import archive, passport as rule  # noqa: E402
+from view.passport import Passport  # noqa: E402
+from view.select import Select  # noqa: E402
+book = rule.new()
+book["got"] = {"daruma": 1, "sora": 1}
+page = Passport(W, a.font, a.small, book, {"a": {"stage": "tokyo", "results": [[2, 0, 0], [3, 1, 1]], "ending": ""}},
+                archive.entry(g), today="2026-12-31")
+page.page = "gacha"
+page.result, page.t = ("daruma", True, "hats", False), 112
+a.scene = Shot(page)
+save("gacha")
+pick = Select(a.ui_w, a.font, 100, ["tokyo", "city"])
+pick.hard = True
+a.scene = Shot(pick)
+save("hard")

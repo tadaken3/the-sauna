@@ -2,6 +2,8 @@
 
 ビルドを送るところ（TestFlight）は `docs/ios_testflight.md`。ここは、そのあと **ストアに出す** までの準備。
 
+いまの状態: `main` からは 1.0.0 ～ 1.2.1 を送った（1.2.1 はビルド 151）。`MARKETING_VERSION` は、次に出す 1.3.0。
+
 ## ファイルの置き場所
 
 | 何 | どこ | 送り方 |
@@ -66,6 +68,7 @@ gh api -X POST repos/tadaken3/the-sauna/actions/workflows/asc-metadata.yml/dispa
 
 ## 残っていること
 
+- [ ] スクリーンショットの 03・10・11 は 1.2.0 のときの画面のまま（部屋のタブと、熱波師の道具・動きが前のもの）。撮り直して差しかえる
 - [ ] スクリーンショットを App Store Connect に入れる（App Store Connect が求める枠に合うフォルダのものを入れる: 6.9 インチは `iphone69/`、6.5 インチは `iphone65/`、6.3 インチは `iphone63/`。枠と大きさが合わないと受けつけられない）。実機の画面と見え方が合っているかを確かめてから
 - [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
 - [ ] main にマージ → ビルドがそのときのバージョン（いま 1.3.0）に紐付く → App Store Connect で「審査へ提出」

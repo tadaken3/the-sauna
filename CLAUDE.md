@@ -14,6 +14,8 @@ python3 -m http.server 8000 --directory sauna_inc
 
 # バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild・begin・steam・bsteam）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
+HARD=1 python3 tools/balance.py 5 1 pro        # ハードモード
+CHAPTER=1 python3 tools/balance.py 10 1 pro    # 5 年目のあと、第 2 章に入る
 
 # 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる
 python3 tools/balance.py matrix 5 3 /tmp/before.json
@@ -22,6 +24,12 @@ python3 tools/balance.py guests /tmp/after.json /tmp/before.json   # 客層（�
 
 # 研修を、タップだけで最後まで通せるかの点検（テストからも呼ばれる）
 SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/check_tutorial.py
+
+# 増築の札を、タップだけで最後まで押せるかの点検（テストからも呼ばれる）
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/check_extend.py
+
+# 遊び方の説明書（docs/manual.md）の画像を撮り直す
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_manual_shots.py
 
 # ストア用の文言と設定の点検
 python3 tools/asc_metadata.py check
@@ -41,7 +49,8 @@ python3 tools/asc_metadata.py check
 | `tests/test_game.py` | テスト。試験用のステージ `lab` を先頭で登録している |
 | `tools/` | バランス計測、紹介動画（`make_pv.py`、第 3 弾とストア用の別版は `pv3/`、ガチャを回す動画は `make_gacha_video.py`）、ストア用の画像と設定、ビルドの補助 |
 | `store/` | App Store に出す文言・設定・スクリーンショット |
-| `docs/sauna_inc_design.md` | 設計書。仕様を変えたら 7 章に節を足す |
+| `docs/sauna_inc_design.md` | 設計書。仕様を変えたら 7 章に節を足し、はじめの「いまの仕様（早見）」も合わせる |
+| `docs/manual.md` | 遊び方の説明書（遊ぶ人向け）。画面や機能を変えたら合わせる |
 
 画面は 512×288（横は端末に合わせて 640 まで）。UI の部品は半分の 256×144 の座標で書き、`view/gfx.py` が 2 倍にして描く。
 
