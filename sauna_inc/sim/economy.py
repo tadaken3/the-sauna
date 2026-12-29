@@ -139,9 +139,9 @@ def shark_payment(debt):
     return min(debt, max(s["unit"] // 2, round(debt * s["repay"]))), round(debt * s["interest"])
 
 
-def loan_payment(loan):
-    """(元金の返済, 利息)。"""
+def loan_payment(loan, interest=c.LOAN_INTEREST):
+    """(元金の返済, 利息)。interest: 月利（店ごとの値は Game.loan_interest）。"""
     if loan <= 0:
         return 0, 0
     rate, minimum = c.LOAN_REPAY
-    return min(loan, max(minimum, round(loan * rate))), round(loan * c.LOAN_INTEREST)
+    return min(loan, max(minimum, round(loan * rate))), round(loan * interest)

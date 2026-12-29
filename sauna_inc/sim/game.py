@@ -1486,6 +1486,11 @@ class Game:
     def loan_limit(self):
         return eco.loan_limit(self)
 
+    @property
+    def loan_interest(self):
+        """銀行の月利。灼熱は高い（7-232）。"""
+        return const.HARD_LOAN_INTEREST if self.hard else const.LOAN_INTEREST
+
     def borrow(self):
         if self.loan + const.LOAN_UNIT > self.loan_limit():
             return False
@@ -1829,7 +1834,7 @@ class Game:
     def month_bill(self):
         """今月末に払う見こみ（内訳）。水道代と消耗品は、今月ここまでの客のぶん（月末までに増える）。"""
         costs = eco.monthly_costs(self)
-        costs["repay"] = sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
+        costs["repay"] = sum(eco.loan_payment(self.loan, self.loan_interest)) + sum(eco.shark_payment(self.shark))
         if self.tough:
             costs["tax"] = eco.tax(self)
         return costs
@@ -1918,7 +1923,7 @@ class Game:
 
     def repay_monthly(self):
         """借入（銀行 ＋ まちかど金融）の毎月の返済と利息。借りていなければ 0。"""
-        return sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
+        return sum(eco.loan_payment(self.loan, self.loan_interest)) + sum(eco.shark_payment(self.shark))
 
     def build(self, kind, floor, x, side, w=None, d=None):
         """部屋を建てる。建てた部屋の id、できなければ None。"""
@@ -2834,7 +2839,7 @@ class Game:
         """月末の決算: 支出、返済、スタッフのやる気、応募者の入れ替え。"""
         self._wear_rooms()
         costs = eco.monthly_costs(self)
-        principal, interest = eco.loan_payment(self.loan)
+        principal, interest = eco.loan_payment(self.loan, self.loan_interest)
         self.loan -= principal
         costs["repay"] = principal + interest
         s_principal, s_interest = eco.shark_payment(self.shark)  # まちかど金融は利息が重い

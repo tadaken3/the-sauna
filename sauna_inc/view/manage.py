@@ -1362,14 +1362,14 @@ class Manage:
 
     def _draw_bank(self):
         g, ox = self.game, self.lay.ox
-        principal, interest = eco.loan_payment(g.loan)
+        principal, interest = eco.loan_payment(g.loan, g.loan_interest)
         rows = ((t.BANK_LOAN, t.yen(g.loan), c.YELLOW if g.loan else c.WHITE),
                 (t.BANK_LIMIT, t.yen(g.loan_limit()), c.WHITE),
                 (t.BANK_MONTHLY, f"{t.yen(principal)} + 利息 {t.yen(interest)}", c.WHITE))
         for i, (label, value, col) in enumerate(rows):
             self._text(ox + 6, TOP + 4 + i * 14, label, c.LBLUE)
             self._right(ox + c.CORE_W - 8, TOP + 4 + i * 14, value, col)
-        self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1, c.GRAY)
+        self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1.format(v=f"{g.loan_interest * 100:g}"), c.GRAY)
         if g.debt_months:
             self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_DEBT.format(n=g.debt_months), c.RED)
         else:  # 借りる前に、月末にいくら残るか（損益の「月末の着地」と同じ数）

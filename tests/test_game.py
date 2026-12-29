@@ -6445,3 +6445,14 @@ def test_hard_shops_lose_guests_when_the_fee_is_far_above_the_guide():
             hard.price = hard.guide_price() * rate
             steps.append(sum(hard.demand().values()))
         assert steps == sorted(steps, reverse=True)
+
+
+def test_hard_shops_pay_more_interest_to_the_bank():
+    """灼熱: 銀行の月利が高い。月末の支払い・見こみのどちらにも効く。「ふつう」は変わらない（7-232）。"""
+    easy, hard = Game(1, "tokyo"), Game(1, "tokyo", hard=True)
+    easy.loan = hard.loan = 50_000_000
+    assert (easy.loan_interest, hard.loan_interest) == (const.LOAN_INTEREST, const.HARD_LOAN_INTEREST)
+    assert hard.month_bill()["repay"] - easy.month_bill()["repay"] == 250_000
+    before = hard.loan
+    hard._close_month()
+    assert before - hard.loan == eco.loan_payment(before)[0]                # 元金の返し方は同じ
