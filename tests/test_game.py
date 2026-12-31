@@ -5060,7 +5060,7 @@ def test_guests_wear_the_house_robe_in_the_lobby_rooms():
 # --- 第 2 章「のれんを守る 5 年」（7-203）---------------------------------------
 @pytest.fixture
 def chapter2(monkeypatch):
-    """第 2 章と点の宣言を遊べるようにする（1.3.0 では隠してある。7-230）。"""
+    """第 2 章と点の宣言を遊べるようにする（1.4.0 では隠してある。7-230）。"""
     monkeypatch.setattr(const, "CHAPTER2", True)
 
 
