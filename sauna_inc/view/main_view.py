@@ -237,11 +237,15 @@ class MainView:
                     self._start_practice(seat)
             return None
         if self.watch:  # 眺めるモード: タップで「もどる」を出す・しまう
-            if self.watch["menu"] and hit(self._photo_buttons()["back"], px, py):
+            key = next((k for k, rect in self._watch_buttons().items() if self.watch["menu"] and hit(rect, px, py)), None)
+            if key == "back":
                 self.stop_watch()
-            elif self.watch["menu"] and hit(self._photo_buttons()["shoot"], px, py):  # 時計を出す・しまう（つぎに眺めるときも同じ）
+            elif key:  # 時計・日付を出す・しまう（つぎに眺めるときも同じ）
                 import device
-                device.clock_on = not device.clock_on
+                if key == "clock":
+                    device.clock_on = not device.clock_on
+                else:
+                    device.date_on = not device.date_on
                 self.manage.sound_changed = True  # app.py が設定を残す
                 self.watch["menu"] = WATCH_MENU_FRAMES
             else:
@@ -1380,6 +1384,11 @@ class MainView:
         return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
                 "guests": (ox + 92, y, 44, c.BAR_H), "watch": (ox + 142, y, 46, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
 
+    def _watch_buttons(self):
+        """眺めるモードで、タップしたときに出るボタン。"""
+        ox = self.lay.ox
+        return {"back": self._photo_buttons()["back"], "clock": (ox + c.CORE_W - 94, 1, 45, c.BAR_H), "date": (ox + c.CORE_W - 47, 1, 45, c.BAR_H)}
+
     def _draw_photo(self):
         """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
         import device
@@ -1454,18 +1463,28 @@ class MainView:
         finally:
             self.game = real
         import device
-        if device.clock_on:
-            self._draw_clock(*device.clock())
+        if device.clock_on or device.date_on:
+            self._draw_clock(*device.clock(), clock=device.clock_on, date=device.date_on)
         if self.watch["menu"]:
-            self._button(self._photo_buttons()["shoot"], t.WATCH_CLOCK[0 if device.clock_on else 1])
-            back = self._photo_buttons()["back"]
+            b = self._watch_buttons()
+            back = b["back"]
+            self._button(b["clock"], t.WATCH_CLOCK[0 if device.clock_on else 1])
+            self._button(b["date"], t.WATCH_DATE[0 if device.date_on else 1])
             self._button(back, t.PHOTO_BACK)
             x, w = back[0] + back[2] + 4, self.font.text_width(t.WATCH_HINT)
             ui.rect(x, back[1] + 1, w + 8, c.BAR_H - 2, c.BLACK)
             self._text(x + 4, back[1] + 3, t.WATCH_HINT, c.WHITE)
 
-    def _draw_clock(self, hour, minute):
-        """いまの時刻（24 時間）を、左下のすみに大きめのドットの数字で（店は右下へのびるので、左下は客と重ならない）。昼でも夜でも読めるように、黒くふちどる。"""
+    def _draw_clock(self, month, day, week, hour, minute, clock=True, date=False):
+        """いまの時刻（24 時間）と日付を、左下のすみに大きめのドットの数字で（店は右下へのびるので、左下は客と重ならない）。昼でも夜でも読めるように、黒くふちどる。日付と曜日は、その上に小さく。"""
+        if date:
+            text = t.WATCH_TODAY.format(m=month, d=day, w=t.WATCH_WEEK[week])
+            x, y = 10, c.CORE_H - 10 - (5 * CLOCK_DOT + 14 if clock else 11)
+            for dx, dy in ((-0.5, 0), (0.5, 0), (0, -0.5), (0, 0.5)):  # 画面の 1 ドットぶん。太いと字がつぶれる
+                self._text(x + dx, y + dy, text, c.BLACK)
+            self._text(x, y, text, c.WHITE)
+        if not clock:
+            return
         text = f"{hour:02d}:{minute:02d}"
         x, y = 10, c.CORE_H - 5 * CLOCK_DOT - 10
         dots = []
