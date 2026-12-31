@@ -273,6 +273,23 @@ MSG_RENEWED = "{name}を全面改装！ 半月の工事"
 MSG_PRICES = "物価が{v}%上がった。時給・光熱費・家賃が上がる"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
+CARD_REPAIR_AUTO = "オート修繕"  # 部屋のパネル → 管理。いまの状態を見せるだけ（切りかえは清掃スタッフの画面）
+CARD_REPAIR_AUTO_GO = "清掃スタッフへ→"
+CARD_REPAIR_AUTO_AT = "オン・傷み{v}%で"
+MSG_REPAIR_AUTO_ON = "オン: 月末に、傷み{v}%以上の部屋をぜんぶ直す"
+CARD_REPAIR_AUTO_WAIT = ("清掃スタッフの仕事", "やとう→")  # 清掃スタッフがいないとき
+BTN_REPAIR_AUTO = ("オート修繕 傷み{v}%で", "オート修繕 オフ")  # 清掃スタッフの画面。タップするたびに切りかわる
+MSG_REPAIR_AUTO_STAFF = "清掃スタッフをやとうと、オート修繕が使える"
+MSG_REPAIR_AUTO_STOPPED = "清掃スタッフがいなくなり、オート修繕が止まった"
+MSG_REPAIR_AUTO_OFF = "オフ: オート修繕をやめた"
+
+
+def repair_auto_label(v):
+    return BTN_REPAIR_AUTO[0].format(v=v) if v else BTN_REPAIR_AUTO[1]
+
+
+MSG_AUTO_REPAIRED = "オート修繕: {n}部屋を直した（{cost}）"
+MSG_AUTO_REPAIR_FAILED = "お金が足りず、{n}部屋のオート修繕を見送った"
 MSG_WORN = "{name}が故障 -{cost}"
 PL_GUESTS = "来店 {n:,}人（1日{d:,}人）"
 PL_PROFIT = "利益"
@@ -291,6 +308,8 @@ BTN_JOBS_AD_RUNNING = "求人広告は来月また出せる"
 MSG_JOBS_AD = "求人広告を出した！ 応募者が入れかわった"
 STAFF_NO_TRAIT = "ふつう"
 BTN_CHOOSE = "えらぶ"
+STAFF_FIX = {"room": "つくる→", "jobs": "求人広告"}  # 空いている席のボタン: まだやとえないとき、次にすること
+MSG_JOBS_AD_NEW = "求人広告を出した！ 応募が来た"
 BTN_OPEN = "ひらく"                 # スタッフの一覧 → 1 人の画面
 STAFF_NOTE_WAGE = "時給が希望より安い"   # 一覧の右のひと言（手を打ったほうがよいとき）
 STAFF_NOTE_MORALE = "やめてしまいそう"
@@ -327,6 +346,7 @@ QUIT_TITLE = "{role}がやめてしまった…"
 QUIT_SUB = "やる気が 0 になった"
 QUIT_SUB_POACH = "やる気の低い人は、引き抜かれる"
 QUIT_ADVICE = ("時給が希望より低い・深夜営業で下がる", "スタッフの画面で、新しい人をやとえる")
+QUIT_REPAIR = "オート修繕も止まった。やとうと、また動く"  # 清掃スタッフがやめたとき（QUIT_ADVICE の 2 行目のかわり）
 QUIT_STAFF = "スタッフへ"
 MSG_LOW_MORALE = "{role}のやる気が低い"
 
@@ -513,6 +533,10 @@ INCIDENTS = {
 INCIDENT_NEXT = "つづける"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
 MSG_EVENT_NO_ROOM = "ロウリュサウナが要る"
+MSG_EVENT_NO_APPLICANT = "熱波師の応募がない"
+# 宣伝の「熱波師イベント」の行の右はし: 足りないものをそろえる所へ進む（値段のかわりに出す）
+EVENT_FIX = {"room": "つくる→", "hire": "やとう→", "jobs": "求人広告へ→"}
+MSG_EVENT_JOBS = "求人広告を出すと、すぐ応募が来る"
 # 熱波師イベントを開けないわけ: いま客足を動かしている、ほかのできごと（EVENTS と同じキー）
 EVENT_BUSY = {"cold_wave": "寒波", "tv": "テレビの反響", "snow": "大雪", "rival": "ライバルの催し", "nuru": "ぬるいサウナ",
               "warm_water": "ぬるい水風呂", "viral": "SNSの行列", "storm": "台風"}
@@ -662,7 +686,7 @@ SELECT_RESTORE = "購入を復元"
 TUTORIAL = {  # 章ごとの 2 行（1 行は全角 18 字ほどまで）
     "ask": ("研修を受ける？", "2分ほどで、お店の回し方がわかる"),
     "welcome": ("ようこそ！ 上の帯に資金・客の数・★", "★は、お客さんの口コミの点（5点満点）"),
-    "award": ("毎年11月に名店ガイド『ムシュラン』の発表", "5年のうちに『今行くべき11施設』に入ろう"),
+    "award": ("毎年11月にサウナの賞『ムシュラン』の発表", "5年のうちに『今行くべき11施設』に入ろう"),
     "goal": ("下の帯に、いまの目標と順位", "目標をタップすると、やり方が出る"),
     "water": ("水風呂がないと、ととのえない！", "『建てる』から水風呂を建てよう"),
     "guest": ("廊下のお客さんを", "タップしてみよう"),
@@ -1097,7 +1121,7 @@ MINUS_HINTS = {
     "far": ("水風呂と休憩所をサウナの近くへ", "部屋は長押しで動かせる"),
     "few_baths": ("お風呂の種類をふやす", "露天・炭酸泉・ジェットバス"),
     "nothing_to_do": ("食事処・休憩ラウンジを建てる", "家族連れはとくに欲しがる"),
-    "worn": ("傷んだ部屋を修繕する", "部屋をタップ →『修繕する』"),
+    "worn": ("傷んだ部屋を修繕する", "部屋の管理 →『オート修繕』も"),
     "manners": ("ルールで黙浴・巡回をする", "方針で客層をしぼる手も"),
 }
 
@@ -1138,11 +1162,16 @@ NAMING_LOGO = (("mark", "マーク"), ("color", "色"))
 NAMING_DROPPED = "使えない字をのぞいた"
 
 # --- シェア -----------------------------------------------------------------
-BTN_SHARE = "撮影してシェア"
+BTN_SHARE = "眺める・撮影"
 PHOTO_SHOOT = "撮る"
 PHOTO_BACK = "もどる"
-PHOTO_BANNER = ("帯あり", "帯なし")
-PHOTO_GUESTS = ("客あり", "客なし")
+PHOTO_OPTIONS = {  # 眺めるモードで、うつすものの切りかえ（いまの状態。あり / なし）
+    "banner": ("帯あり", "帯なし"), "guests": ("人あり", "人なし"), "clock": ("時計あり", "時計なし"),
+    "date": ("日付あり", "日付なし"), "logo": ("ロゴあり", "ロゴなし")}
+WATCH_STILL = ("うごかす", "とめる")  # 客も止めて、構図を決める（いま止まっている / 動いている）
+MSG_WATCH = "眺めているあいだ、店の日付もお金も動かない"
+WATCH_TODAY = "{y}年{m}月{d}日（{w}）"
+WATCH_WEEK = "日月火水木金土"
 PHOTO_HINT = "指で動かす・2本指で拡大"
 SHARE_NOTE = "お店の絵と成績を SNS に"
 MSG_SHARED = "シェアの画面をひらいた"
@@ -1195,7 +1224,8 @@ PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
 MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
-STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
+STAFF_NO_APPLICANT = "今月は応募なし"
+STAFF_JOBS_HINT = "応募なし。求人広告ですぐ来る（{cost}）"  # 右のボタンで、その場で出せるとき
 STAFF_CLEANING = "清掃中"  # ロウリュの部屋がないあいだの熱波師
 STAFF_NEEDS = {"cook": "食事処を建てると募集できる", "aufguss": "ロウリュサウナを建てると募集できる",
                "aufguss2": "ロウリュサウナを建てると募集できる"}

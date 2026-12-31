@@ -59,6 +59,7 @@ class Panel:
         self.on_sameshi = None  # 食事処の「サ飯」をえらんだとき（メイン画面が入れる）
         self.on_floor = None     # 建てる階が変わったとき（同じ）
         self.on_landmark = None  # まだ建てられない名物設備をえらんだとき（メイン画面が入れる）
+        self.on_cleaner = None  # オート修繕のカード: 清掃スタッフの画面へ（main_view が入れる）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
@@ -395,6 +396,8 @@ class Panel:
         if self.game.tough and kind not in ("reception", "locker"):  # ハードモード: 古びた部屋を新しくする
             groups["care"] += [("renew", kind)]
         groups["care"] += [("repair", kind)]
+        if kind != "reception":  # 受付はカードが少ないので、分けずに見せる（どの部屋で変えても、店ぜんぶに効く）
+            groups["care"] += [("repair_auto", kind)]
         if kind != "reception" and not fixed:
             groups["care"] += [("move", kind)]  # 長押しと同じ。カードからも始められる
         if kind not in ("reception", "locker"):
@@ -707,6 +710,11 @@ class Panel:
             self.armed = None
             game.change_room_temp(self.room_id, 1 if action == "temp_up" else -1)
             return
+        if action == "repair_auto":  # オート修繕は清掃スタッフの仕事: ここは案内だけで、切りかえは清掃スタッフの画面（いなければ、やとう画面）
+            self.armed = None
+            if self.on_cleaner:
+                self.on_cleaner()
+            return None if game.can_auto_repair() else self.flash(t.MSG_REPAIR_AUTO_STAFF)
         cost = self._cost(card)
         if action != "demolish" and cost is None:
             return
@@ -1114,6 +1122,9 @@ class Panel:
             lines = [t.CARD_RENEW, t.CARD_PRICE.format(cost=t.yen(cost)) if cost is not None
                      else (t.CARD_RENEW_WORK if fac.broken else t.CARD_RENEW_NEW),
                      t.CARD_AGE.format(y=years, v=loss) if loss else t.CARD_AGE_NEW.format(y=years)]
+        elif action == "repair_auto":
+            v = game.repair_auto
+            lines = [t.CARD_REPAIR_AUTO, *((t.CARD_REPAIR_AUTO_AT.format(v=v) if v else t.OFF, t.CARD_REPAIR_AUTO_GO) if game.can_auto_repair() else t.CARD_REPAIR_AUTO_WAIT)]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      f"Lv{room['level']}" if cost is None else
@@ -1164,6 +1175,12 @@ class Panel:
         icon = {"demolish": "demolish", "temp_down": "thermo", "temp_up": "thermo"}.get(
             action, uikit.facility_icon(kind))
         cols = (c.WHITE, c.YELLOW, c.YELLOW if armed else c.LBLUE) if enabled else (c.GRAY,) * 3
+        if action == "repair_auto":  # オンは緑の字とわく、オフは灰色: ひと目でわかるように
+            ready = game.can_auto_repair()
+            on = ready and bool(game.repair_auto)
+            cols = (c.WHITE if ready else c.GRAY, c.LIME if on else c.GRAY, c.YELLOW)
+            if on:
+                pyxel.rectb(x, y, w, h, c.LIME)
         for i, line in enumerate(lines):
             tw = self.font.text_width(line) + (8 if i == 0 else 0)
             lx = x + max(1, (w - tw) // 2)
