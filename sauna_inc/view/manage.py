@@ -49,6 +49,7 @@ class Manage:
         self.instagram_result = None  # 「公式Instagram」を押した結果（下と同じ）
         self.contact_result = None    # 「お問い合わせ」を押した結果（開けた True / だめ False。MainView が見て知らせる）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
+        self.go_room = None           # 空いている席の「つくる→」: その役職をやとうのに要る部屋へ（役職。main_view が見て、建てる画面を開く）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.masters = False          # 熱波師 2 人の画面（スタッフのタブ）
         self.person = None            # 1 人の画面を開いている役職（スタッフのタブ。時給・研修・解雇はここ）
@@ -797,9 +798,21 @@ class Manage:
         for role, rect in rows:  # 札のどこを押しても開く
             if not hit(rect, px, py):
                 continue
-            self.armed = None
+            was, self.armed = self.armed, None
             if not game.staff[role]:
-                if game.applicants(role) and game.can_recruit(role):
+                fix = self.vacant_fix(role)
+                if fix == "room":
+                    self.close()
+                    self.go_room = role
+                elif fix == "jobs":  # 応募がない: その場で求人広告を出して、来た人をえらぶ画面へ
+                    if not game.can_run_ad("jobs"):
+                        self.flash(t.BTN_JOBS_AD_RUNNING if "jobs" in game.ads else t.MSG_NO_FUNDS)
+                    elif was != ("jobs", role):
+                        self.armed = ("jobs", role)
+                    elif game.run_ad("jobs"):
+                        self.flash(t.MSG_JOBS_AD_NEW)
+                        self.pick = role
+                elif game.applicants(role):
                     self.pick = role  # 応募者の特徴を見て、えらぶ
             elif role == "aufguss" and not self.masters:
                 self.masters = True
@@ -1143,8 +1156,7 @@ class Manage:
             self._text(ox + 10, y + 7, t.ROLES[role], c.WHITE)
             if not s:
                 self._draw_vacant(role, ox + 46, y + 2, 11)
-                able = bool(g.can_recruit(role) and g.applicants(role))
-                uikit.button(b["hire"], t.BTN_CHOOSE, self.font.font, "primary" if able else "disabled")
+                self._vacant_button(role, b["hire"])
                 continue
             self._text(ox + 46, y + 2, self._staff_name(role), c.YELLOW)
             self._text(ox + 100, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.WHITE)
@@ -1179,6 +1191,20 @@ class Manage:
             return t.ONEMORE_STAR_FULL, c.YELLOW
         return (t.STAFF_NOTE_TWO if len(people) == 2 else ""), c.GRAY
 
+    def vacant_fix(self, role):
+        """空いている席を、いますぐやとえないとき、次にすること: "room"（要る部屋を建てる）/ "jobs"（求人広告）。やとえるなら None。"""
+        g = self.game
+        if not g.can_recruit(role):
+            return "room"
+        return "jobs" if not g.applicants(role) and goals.is_open(g, "ads") else None
+
+    def _vacant_button(self, role, rect):
+        g, fix = self.game, self.vacant_fix(role)
+        able = {"room": True, "jobs": g.can_run_ad("jobs")}.get(fix, bool(g.applicants(role)))
+        armed = fix == "jobs" and self.armed == ("jobs", role)
+        uikit.button(rect, t.BTN_AGAIN if armed else t.STAFF_FIX.get(fix, t.BTN_CHOOSE), self.font.font,
+                     "armed" if armed else ("disabled" if not able else ("normal" if fix else "primary")))  # 赤は、すぐやとえる席だけ
+
     def _draw_vacant(self, role, x, y, pitch, short=False):
         """空いている席の 2 行: 応募のようすか、やとうのに要るもの。"""
         g = self.game
@@ -1187,7 +1213,8 @@ class Manage:
         if not g.can_recruit(role):  # 調理は食事処、熱波師はロウリュサウナが建ってから
             self._text(x, y + pitch, t.STAFF_NEEDS[role], c.GRAY)
         elif not cands:  # 人の集まりにくいステージでは、応募のない月がある
-            self._text(x, y + pitch, t.STAFF_NO_APPLICANT.split("。")[0] if short else t.STAFF_NO_APPLICANT, c.GRAY)
+            hint = not short and self.vacant_fix(role) == "jobs"
+            self._text(x, y + pitch, t.STAFF_JOBS_HINT.format(cost=t.yen_short(g.ad_cost("jobs"))) if hint else t.STAFF_NO_APPLICANT, c.GRAY)
         else:
             self._text(x, y + pitch, t.STAFF_APPLICANTS.format(n=len(cands)), c.LIME)
 
@@ -1216,8 +1243,7 @@ class Manage:
             if not s:
                 self._text(x + 6, y + 3, t.MASTER_SEATS[1], c.WHITE)
                 self._draw_vacant(seat, x + 6, y + 14, 12, short=True)
-                able = bool(g.can_recruit(seat) and g.applicants(seat))
-                uikit.button(rect, t.BTN_CHOOSE, self.font.font, "primary" if able else "disabled")
+                self._vacant_button(seat, rect)
                 continue
             isov.master_portrait((x + w - 32) * c.UI_SCALE, (y + 5) * c.UI_SCALE, s.get("nick", 0))
             trait = (t.STAFF_CLEANING,) if g.masters_clean() else t.TRAITS.get(s.get("trait"), ("",))

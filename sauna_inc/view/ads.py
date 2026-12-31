@@ -23,6 +23,7 @@ class AdsMenu:
         self.is_open = False
         self.armed = None
         self.picking = MasterPick(game, lay, font)  # 熱波師が 2 人いるとき、イベントの担当をえらぶ
+        self.go = None        # 熱波師イベントに足りないものをそろえに行く先: "room" / "hire"（main_view が見て、その画面を開く）
         self.on_event = None  # 熱波師イベントを開いたあと（「もう一杯！」。main_view が入れる）
 
     def open(self):
@@ -52,21 +53,32 @@ class AdsMenu:
             else:
                 self.flash(t.ADS_DONE.format(name=t.ADS_NAMES["event"]))
 
+    def event_fix(self):
+        """熱波師イベントを開くのに、次にそろえるもの: "room"（部屋）→ "hire"（応募者をやとう）/ "jobs"（求人広告）。そろっていれば None。
+
+        熱波師は部屋ができてから募集できるので、部屋が先。
+        """
+        g = self.game
+        if g.loyly_room() is None:
+            return "room"
+        if g.staff["aufguss"] is None:
+            return "hire" if g.applicants("aufguss") else "jobs"
+        return None
+
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
         """(名前, 効き目の文, 費用, 出せない理由 or None)。"""
         g = self.game
         if key == "event":
-            why = None
-            if g.boost is not None and g.boost["name"] == "aufguss":
+            why = {"room": t.MSG_EVENT_NO_ROOM, "hire": t.MSG_EVENT_NO_STAFF,
+                   "jobs": t.MSG_EVENT_NO_APPLICANT}.get(self.event_fix())
+            if why:
+                pass
+            elif g.boost is not None and g.boost["name"] == "aufguss":
                 why = t.ADS_RUNNING
             elif g.boost is not None:
                 week = c.TICKS_PER_MONTH / 4
                 why = t.MSG_EVENT_BUSY.format(what=t.EVENT_BUSY[g.boost["name"]], n=math.ceil(g.boost["ticks"] / week))
-            elif g.staff["aufguss"] is None:
-                why = t.MSG_EVENT_NO_STAFF
-            elif g.loyly_room() is None:
-                why = t.MSG_EVENT_NO_ROOM
             effect = t.ADS_EFFECTS["event_soon" if g.event_wait else "event"].format(v=g.event_arrival(), n=g.event_wait)
             return t.ADS_NAMES["event"], effect, g.event_cost(), why
         cost = g.ad_cost(key)
@@ -91,7 +103,14 @@ class AdsMenu:
             if not hit(self._row(i), px, py):
                 continue
             _, _, cost, why = self._info(key)
-            if why:
+            fix = self.event_fix() if key == "event" else None
+            if fix == "jobs" and g.can_run_ad("jobs"):  # 応募がない: 下の求人広告をえらんでおく（もう一度タップで出す）
+                self.armed = "jobs"
+                self.flash(t.MSG_EVENT_JOBS)
+            elif fix in ("room", "hire"):
+                self.close()
+                self.go = fix
+            elif why:
                 self.flash(why)
             elif g.funds < cost:
                 self.flash(t.MSG_NO_FUNDS)
@@ -133,6 +152,9 @@ class AdsMenu:
             ty = ry + (rh - 10) // 2
             self._text(rx + 4, ty, name, c.GRAY if dim else c.WHITE)
             self._text(rx + NAME_W, ty, why or effect, c.PINK if why else c.LBLUE)
-            right = t.ADS_AGAIN if armed else t.yen(cost)
+            fix = self.event_fix() if key == "event" else None
+            if fix == "jobs" and not g.can_run_ad("jobs"):
+                fix = None
+            right = t.EVENT_FIX[fix] if fix else (t.ADS_AGAIN if armed else t.yen(cost))
             self._text(rx + rw - 4 - self.font.text_width(right), ty, right,
-                       c.YELLOW if not dim else c.GRAY)
+                       c.YELLOW if fix or not dim else c.GRAY)

@@ -1091,7 +1091,7 @@ class Panel:
                      t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "repair_auto":
             v = game.repair_auto
-            lines = [t.CARD_REPAIR_AUTO, t.REPAIR_AUTO_AT.format(v=v) if v else t.REPAIR_AUTO_OFF, t.CARD_REPAIR_AUTO_ALL]
+            lines = [t.CARD_REPAIR_AUTO, t.ON if v else t.OFF, t.CARD_REPAIR_AUTO_AT.format(v=v) if v else t.CARD_REPAIR_AUTO_ALL]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      f"Lv{room['level']}" if cost is None else
@@ -1142,6 +1142,11 @@ class Panel:
         icon = {"demolish": "demolish", "temp_down": "thermo", "temp_up": "thermo"}.get(
             action, uikit.facility_icon(kind))
         cols = (c.WHITE, c.YELLOW, c.YELLOW if armed else c.LBLUE) if enabled else (c.GRAY,) * 3
+        if action == "repair_auto":  # オンは緑の字とわく、オフは灰色: ひと目でわかるように
+            on = bool(game.repair_auto)
+            cols = (c.WHITE, c.LIME if on else c.GRAY, c.LBLUE if on else c.GRAY)
+            if on:
+                pyxel.rectb(x, y, w, h, c.LIME)
         for i, line in enumerate(lines):
             tw = self.font.text_width(line) + (8 if i == 0 else 0)
             lx = x + max(1, (w - tw) // 2)

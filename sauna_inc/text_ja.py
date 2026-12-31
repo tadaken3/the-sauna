@@ -246,10 +246,9 @@ CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
 CARD_REPAIR_AUTO = "オート修繕"  # 部屋のパネル → 管理。タップするたびに切りかわる
 CARD_REPAIR_AUTO_ALL = "全部屋・月末"
-REPAIR_AUTO_OFF = "なし"
-REPAIR_AUTO_AT = "傷み{v}%で"
-MSG_REPAIR_AUTO_ON = "月末に、傷み{v}%以上の部屋をぜんぶ直す"
-MSG_REPAIR_AUTO_OFF = "オート修繕をやめた"
+CARD_REPAIR_AUTO_AT = "全部屋・傷み{v}%で"
+MSG_REPAIR_AUTO_ON = "オン: 月末に、傷み{v}%以上の部屋をぜんぶ直す"
+MSG_REPAIR_AUTO_OFF = "オフ: オート修繕をやめた"
 MSG_AUTO_REPAIRED = "オート修繕: {n}部屋を直した（{cost}）"
 MSG_AUTO_REPAIR_FAILED = "お金が足りず、{n}部屋のオート修繕を見送った"
 MSG_WORN = "{name}が故障 -{cost}"
@@ -270,6 +269,8 @@ BTN_JOBS_AD_RUNNING = "求人広告は来月また出せる"
 MSG_JOBS_AD = "求人広告を出した！ 応募者が入れかわった"
 STAFF_NO_TRAIT = "ふつう"
 BTN_CHOOSE = "えらぶ"
+STAFF_FIX = {"room": "つくる→", "jobs": "求人広告"}  # 空いている席のボタン: まだやとえないとき、次にすること
+MSG_JOBS_AD_NEW = "求人広告を出した！ 応募が来た"
 BTN_OPEN = "ひらく"                 # スタッフの一覧 → 1 人の画面
 STAFF_NOTE_WAGE = "時給が希望より安い"   # 一覧の右のひと言（手を打ったほうがよいとき）
 STAFF_NOTE_MORALE = "やめてしまいそう"
@@ -480,6 +481,10 @@ INCIDENTS = {
 INCIDENT_NEXT = "つづける"
 MSG_EVENT_NO_STAFF = "熱波師がいない"
 MSG_EVENT_NO_ROOM = "ロウリュサウナが要る"
+MSG_EVENT_NO_APPLICANT = "熱波師の応募がない"
+# 宣伝の「熱波師イベント」の行の右はし: 足りないものをそろえる所へ進む（値段のかわりに出す）
+EVENT_FIX = {"room": "つくる→", "hire": "やとう→", "jobs": "求人広告へ→"}
+MSG_EVENT_JOBS = "求人広告を出すと、すぐ応募が来る"
 # 熱波師イベントを開けないわけ: いま客足を動かしている、ほかのできごと（EVENTS と同じキー）
 EVENT_BUSY = {"cold_wave": "寒波", "tv": "テレビの反響", "snow": "大雪", "rival": "ライバルの催し", "nuru": "ぬるいサウナ",
               "warm_water": "ぬるい水風呂", "viral": "SNSの行列", "storm": "台風"}
@@ -1149,7 +1154,8 @@ PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
 MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
-STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
+STAFF_NO_APPLICANT = "今月は応募なし"
+STAFF_JOBS_HINT = "応募なし。求人広告ですぐ来る（{cost}）"  # 右のボタンで、その場で出せるとき
 STAFF_CLEANING = "清掃中"  # ロウリュの部屋がないあいだの熱波師
 STAFF_NEEDS = {"cook": "食事処を建てると募集できる", "aufguss": "ロウリュサウナを建てると募集できる",
                "aufguss2": "ロウリュサウナを建てると募集できる"}

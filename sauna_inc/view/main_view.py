@@ -30,7 +30,7 @@ from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
-                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_NO_ROOM,
+                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_NO_ROOM, t.MSG_EVENT_NO_APPLICANT,
                    *(t.MSG_EVENT_BUSY.format(what=what, n=n) for what in t.EVENT_BUSY.values() for n in range(1, 5)))
 _GOOD_ENDINGS = ("完成！", "完了！", "広げた！", "できた！")
 # 知らせの重さ: (わくの色, 字の色)。good 成功・完成 / info ふつう / warn 注意 / bad 危険・失敗
@@ -285,6 +285,14 @@ class MainView:
             if self.tutorial.gate(self, px, py, hx, hy) != "pass":
                 return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
+            if self.ads.go:  # 熱波師イベントに足りないものを、そろえる画面へ
+                fix, self.ads.go = self.ads.go, None
+                if fix == "room":
+                    self._open_master_room()
+                else:
+                    self._close_panels()
+                    self.manage.open()
+                    self.manage.tab, self.manage.pick = t.TABS.index("スタッフ"), "aufguss"
             if self.scorecard.go:  # やることの行: 直せるところへ
                 place, self.scorecard.go = self.scorecard.go, None
                 self._go_fix(place)
@@ -302,6 +310,14 @@ class MainView:
             return None
         if self.manage.is_open:
             result = self.manage.tap(px, py)
+            if self.manage.go_room:  # スタッフの空いている席の「つくる→」: 要る部屋を建てる画面へ
+                role, self.manage.go_room = self.manage.go_room, None
+                if role == "cook":
+                    self.open_build()
+                    self.panel.point(("build", c.ROLE_NEEDS[role][0]))
+                    self.flash(t.STAFF_NEEDS[role], 240)
+                else:
+                    self._open_master_room()
             if self.manage.replay_tutorial:  # 経営 → その他 →「研修」: いまのお店のまま、もう一度
                 self.manage.replay_tutorial = False
                 self.manage.close()

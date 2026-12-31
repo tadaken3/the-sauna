@@ -2073,6 +2073,29 @@ def test_auto_repair_card_sits_next_to_repair_and_works_with_one_tap():
     assert g.repair_auto == 50 and g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
 
 
+def test_auto_repair_card_shows_on_or_off(monkeypatch):
+    import pyxel
+    import text_ja
+    from view import panel
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    p = Panel(g, Layout(256), font, lambda *a: None)
+    p.room_id, seen = SAUNA, []
+    monkeypatch.setattr(p, "_text", lambda x, y, s, col: seen.append((s, col)))
+    monkeypatch.setattr(panel.uikit, "button", lambda *a, **k: None)
+    monkeypatch.setattr(panel.uikit, "icon", lambda *a: None)
+    frames = []
+    monkeypatch.setattr(panel.pyxel, "rectb", lambda *a: frames.append(a))
+    for auto, word, col in ((0, text_ja.OFF, const.GRAY), (50, text_ja.ON, const.LIME), (30, text_ja.ON, const.LIME)):
+        g.repair_auto = auto
+        seen.clear(), frames.clear()
+        p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))
+        assert (word, col) in seen and bool(frames) == bool(auto) and all(font.text_width(s) <= 72 for s, _ in seen)
+
+
 def test_watching_moves_guests_but_never_the_shop():
     """眺めるモード: 写しの中で客が入れかわっても、もとの店（日付・お金・在庫・乱数）は変わらない。月末も来ない。"""
     g = rich()
@@ -5072,6 +5095,82 @@ def test_one_more_rules():
     show.close()
     assert show.result == "close" and show.cheers() == onemore.CHEERS[2]
     assert [onemore.goals_of(n) for n in (0, 4, 5, 7)] == [(4,), (4, 5), (4, 5, 6), (4, 5, 6, 7)]
+
+
+def test_aufguss_event_row_leads_to_what_is_missing(monkeypatch):
+    """熱波師イベントを開けない店: 行をタップすると、部屋づくり → 求人広告 → やとう画面 と、次にそろえる所へ進む。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    g.staff["aufguss"], g.candidates["aufguss"] = None, []
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+
+    def press_event():
+        v.ads.open()
+        x, y, w, h = v.ads._row(0)
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+    assert v.ads._info("event")[3] == text_ja.MSG_EVENT_NO_ROOM      # 部屋がなければ、熱波師は募集もできない: 部屋が先
+    press_event()
+    assert not v.ads.is_open and v.panel.is_open and v.panel.pointed[0] in ("convert", "build")
+    v._close_panels()
+    add(g, "loyly")
+    funds = g.funds
+    press_event()
+    assert v.ads.is_open and v.ads.armed == "jobs" and g.funds == funds   # 応募がない: 求人広告をえらぶだけ（まだ払わない）
+    assert g.run_ad("jobs") and g.applicants("aufguss")
+    press_event()
+    assert not v.ads.is_open and v.manage.is_open and v.manage.pick == "aufguss"
+    assert g.hire("aufguss", 0) and v.ads.event_fix() is None
+
+
+def test_vacant_staff_rows_lead_to_the_room_or_the_job_ad(monkeypatch):
+    """スタッフの空いている席: 部屋がなければ建てる画面へ、応募がなければその場で求人広告（2 タップ）→ 応募者をえらぶ画面へ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    g.staff = dict.fromkeys(g.staff)
+    g.candidates = {role: [] for role in const.STAFF_ROLES}
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+
+    def press(role):
+        x, y, w, h = v.manage._staff_buttons(const.STAFF_ROLES.index(role))["hire"]
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+
+    def staff_tab():
+        v._close_panels()
+        v.manage.open()
+        v.manage.tab = text_ja.TABS.index("スタッフ")
+    for role, cards in (("cook", {("build", "restaurant")}), ("aufguss", {("convert", "sauna"), ("build", "loyly")})):
+        staff_tab()
+        press(role)
+        assert not v.manage.is_open and v.panel.is_open and v.panel.pointed in cards
+    add(g, "loyly")
+    staff_tab()
+    funds = g.funds
+    press("aufguss")
+    assert g.funds == funds and v.manage.armed == ("jobs", "aufguss")          # 1 回目は、えらぶだけ
+    press("clean")
+    assert g.funds == funds and v.manage.armed == ("jobs", "clean")            # ほかの席を押したら、そちらの 1 回目
+    press("aufguss"), press("aufguss")
+    assert g.funds < funds and g.applicants("aufguss") and v.manage.pick == "aufguss"
+    g.candidates["aufguss"], v.manage.pick = [], None                          # 来月まで出せない: 押しても払わない
+    funds = g.funds
+    press("aufguss"), press("aufguss")
+    assert g.funds == funds and v.manage.pick is None
 
 
 def test_one_more_follows_the_event(monkeypatch):
