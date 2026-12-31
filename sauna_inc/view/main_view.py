@@ -39,6 +39,12 @@ GLOW_FRAMES = 45  # 建てた・広げた部屋が光る長さ
 CONFIRM_FRAMES = 90   # 「もう一度タップ」を待つ長さ
 TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
+CLOCK_DOT = 3  # 眺めるモードの時計の、1 ドットの大きさ
+CLOCK_FONT = {  # その数字（3×5。離れても読めるように、部品の字より大きく描く）
+    ch: rows.split() for ch, rows in {
+        "0": "### #.# #.# #.# ###", "1": ".#. ##. .#. .#. ###", "2": "### ..# ### #.. ###", "3": "### ..# ### ..# ###",
+        "4": "#.# #.# ### ..# ..#", "5": "### #.. ### ..# ###", "6": "### #.. ### #.# ###", "7": "### ..# ..# ..# ..#",
+        "8": "### #.# ### #.# ###", "9": "### #.# ### ..# ###", ":": ". # . # ."}.items()}
 WATCH_MENU_FRAMES = 4 * c.FPS  # 眺めるモードで「もどる」を見せておく長さ
 NOTICE_FRAMES = 8 * c.FPS  # 「できるようになった」の帯を見せる長さ
 
@@ -233,6 +239,11 @@ class MainView:
         if self.watch:  # 眺めるモード: タップで「もどる」を出す・しまう
             if self.watch["menu"] and hit(self._photo_buttons()["back"], px, py):
                 self.stop_watch()
+            elif self.watch["menu"] and hit(self._photo_buttons()["shoot"], px, py):  # 時計を出す・しまう（つぎに眺めるときも同じ）
+                import device
+                device.clock_on = not device.clock_on
+                self.manage.sound_changed = True  # app.py が設定を残す
+                self.watch["menu"] = WATCH_MENU_FRAMES
             else:
                 self.watch["menu"] = 0 if self.watch["menu"] else WATCH_MENU_FRAMES
             return None
@@ -1442,12 +1453,29 @@ class MainView:
                     fn(round(sx), round(sy), *args)
         finally:
             self.game = real
+        import device
+        if device.clock_on:
+            self._draw_clock(*device.clock())
         if self.watch["menu"]:
+            self._button(self._photo_buttons()["shoot"], t.WATCH_CLOCK[0 if device.clock_on else 1])
             back = self._photo_buttons()["back"]
             self._button(back, t.PHOTO_BACK)
             x, w = back[0] + back[2] + 4, self.font.text_width(t.WATCH_HINT)
             ui.rect(x, back[1] + 1, w + 8, c.BAR_H - 2, c.BLACK)
             self._text(x + 4, back[1] + 3, t.WATCH_HINT, c.WHITE)
+
+    def _draw_clock(self, hour, minute):
+        """いまの時刻（24 時間）を、左下のすみに大きめのドットの数字で（店は右下へのびるので、左下は客と重ならない）。昼でも夜でも読めるように、黒くふちどる。"""
+        text = f"{hour:02d}:{minute:02d}"
+        x, y = 10, c.CORE_H - 5 * CLOCK_DOT - 10
+        dots = []
+        for ch in text:
+            dots += [(x + i * CLOCK_DOT, y + j * CLOCK_DOT) for j, row in enumerate(CLOCK_FONT[ch]) for i, on in enumerate(row) if on == "#"]
+            x += (len(CLOCK_FONT[ch][0]) + 1) * CLOCK_DOT
+        for dx, dy in dots:
+            ui.rect(dx - 1, dy - 1, CLOCK_DOT + 2, CLOCK_DOT + 2, c.BLACK)
+        for dx, dy in dots:
+            ui.rect(dx, dy, CLOCK_DOT, CLOCK_DOT, c.WHITE)
 
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""

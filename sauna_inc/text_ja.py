@@ -1108,6 +1108,7 @@ PHOTO_BACK = "もどる"
 PHOTO_BANNER = ("帯あり", "帯なし")
 PHOTO_GUESTS = ("客あり", "客なし")
 PHOTO_WATCH = "眺める"  # 撮影モード → UI をぜんぶ消して、客が動くのを見るだけ
+WATCH_CLOCK = ("時計 オン", "時計 オフ")  # 眺めるモード: いまの時刻をすみに出す（いまの状態）
 WATCH_HINT = "日付もお金も動かない。タップで「もどる」"
 PHOTO_HINT = "指で動かす・2本指で拡大"
 SHARE_NOTE = "お店の絵と成績を SNS に"

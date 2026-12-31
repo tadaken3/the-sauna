@@ -173,6 +173,7 @@ def load_meta():
     return {**dev, "best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
+            "clock": meta.get("clock") is True,  # 眺めるモードの時計（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
             "slot": slot, "hat_log": hats, "passport": book}
 
@@ -274,6 +275,22 @@ def share(png, text):
         return "saved"
     except Exception:
         return None
+
+
+clock_on = False  # 眺めるモードに、いまの時刻を出すか（眺めるモードのボタン）
+
+
+def clock():
+    """端末のいまの時刻 (時, 分)。ブラウザでは、端末の時間帯がまちがいなく入る JavaScript の時計を見る。"""
+    if js is not None:
+        try:
+            now = js.Date.new()
+            return int(now.getHours()), int(now.getMinutes())
+        except Exception:
+            pass
+    import datetime
+    now = datetime.datetime.now()
+    return now.hour, now.minute
 
 
 awake_on = False  # 画面を消さない設定（経営 → その他）

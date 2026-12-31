@@ -1263,7 +1263,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": [], "review": [], "awake": False, "clock": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
@@ -1272,7 +1272,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "clock": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
@@ -2175,6 +2175,43 @@ def test_watch_mode_opens_from_photo_and_returns(monkeypatch):
     assert v.watch and v.watch["menu"] > 0
     press(b["back"])
     assert v.watch is None and v.photo and held == [True, False]
+
+
+def test_watch_clock_turns_on_and_off(monkeypatch):
+    """眺めるモードの時計: 「もどる」が出ているあいだのボタンで切りかえ、設定に残す。数字は画面におさまる。"""
+    import audio
+    import device
+    import pyxel
+    from view import gfx
+    from view.main_view import WATCH_MENU_FRAMES, MainView
+    font, small = gfx.UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    monkeypatch.setattr(device, "clock_on", False)
+    for width in (512, 640):
+        v = MainView(rich(), width, font, small)
+        v.overlay, v.photo = None, {"banner": True, "guests": False, "shoot": False}
+        v.start_watch()
+        b = v._photo_buttons()["shoot"]
+        press = lambda: v.tap((b[0] + b[2] // 2) * 2, (b[1] + b[3] // 2) * 2)
+        press()
+        assert device.clock_on and v.watch["menu"] == WATCH_MENU_FRAMES and v.manage.sound_changed and not v.photo["shoot"]
+        press()
+        assert not device.clock_on
+        v.watch["menu"] = 0
+        press()                                                   # ボタンが消えているあいだは、出すだけ
+        assert not device.clock_on and v.watch["menu"]
+        dots = []
+        monkeypatch.setattr("view.main_view.ui.rect", lambda x, y, w, h, k: dots.append((x, y, x + w, y + h)))
+        for time in ((0, 0), (12, 34), (23, 59), (6, 7), (18, 8)):
+            v._draw_clock(*time)
+        monkeypatch.undo()
+        monkeypatch.setattr(audio, "play", lambda name: None)
+        monkeypatch.setattr(device, "clock_on", False)
+        assert dots and min(d[0] for d in dots) > 0 and max(d[2] for d in dots) < width // 4 and max(d[3] for d in dots) < 144
+    hour, minute = device.clock()
+    assert 0 <= hour < 24 and 0 <= minute < 60
+    monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes"})
+    assert device.load_meta()["clock"] is False
 
 
 def test_hospitality_and_fun_come_from_the_visit():
