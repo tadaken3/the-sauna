@@ -292,6 +292,17 @@ def set_keep_awake(on):
         return False
 
 
+def hold_awake(on):
+    """眺めるモードのあいだだけ、画面を消さない。「画面を消さない」の設定（awake_on）は変えない。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaKeepAwake(bool(on) or awake_on)
+        return True
+    except Exception:
+        return False
+
+
 def open_url(url):
     """外のページを開く（お問い合わせの LINE など）。https だけ。開けたら True。"""
     if not (isinstance(url, str) and url.startswith("https://")):

@@ -381,6 +381,8 @@ class Panel:
             items = [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]
             groups["item"] += sorted(items, key=lambda card: card[0][5:] in self.game.items)
         groups["care"] += [("repair", kind)]
+        if kind != "reception":  # 受付はカードが少ないので、分けずに見せる（どの部屋で変えても、店ぜんぶに効く）
+            groups["care"] += [("repair_auto", kind)]
         if kind != "reception" and not fixed:
             groups["care"] += [("move", kind)]  # 長押しと同じ。カードからも始められる
         if kind not in ("reception", "locker"):
@@ -690,6 +692,11 @@ class Panel:
             self.armed = None
             game.change_room_temp(self.room_id, 1 if action == "temp_up" else -1)
             return
+        if action == "repair_auto":  # オート修繕（店ぜんぶの設定）: お金は直すときに払うので、1 回で変える
+            self.armed = None
+            game.cycle_repair_auto()
+            v = game.repair_auto
+            return self.flash(t.MSG_REPAIR_AUTO_ON.format(v=v) if v else t.MSG_REPAIR_AUTO_OFF)
         cost = self._cost(card)
         if action != "demolish" and cost is None:
             return
@@ -1082,6 +1089,9 @@ class Panel:
         elif action == "repair":
             lines = [t.CARD_REPAIR, t.CARD_NO_WEAR if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_WEAR.format(v=round(room["wear"]))]
+        elif action == "repair_auto":
+            v = game.repair_auto
+            lines = [t.CARD_REPAIR_AUTO, t.REPAIR_AUTO_AT.format(v=v) if v else t.REPAIR_AUTO_OFF, t.CARD_REPAIR_AUTO_ALL]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      f"Lv{room['level']}" if cost is None else

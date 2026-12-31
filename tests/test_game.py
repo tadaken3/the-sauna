@@ -2059,20 +2059,67 @@ def test_auto_repair_setting_is_saved_and_older_saves_still_load():
     assert Game.from_dict(data).repair_auto == 0
 
 
-def test_auto_repair_button_cycles_and_tells_what_it_does():
+def test_auto_repair_card_sits_next_to_repair_and_works_with_one_tap():
+    """オート修繕: 部屋の「管理」タブで、「修繕する」のとなり。どの部屋から変えても、店ぜんぶの設定。"""
     import text_ja
-    from view.manage import Manage
-    m = Manage.__new__(Manage)
-    m.lay, m.game = type("L", (), {"ox": 0})(), G(3)
-    said = []
-    m.flash = said.append
-    b = m._other_buttons()
-    rects = list(b.values())
-    assert not any(p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3]
-                   for i, p in enumerate(rects) for q in rects[i + 1:])   # ボタンどうしが重ならない
-    x, y, w, h = b["repair_auto"]
-    m._tap_other(x + w // 2, y + h // 2)
-    assert m.game.repair_auto == 50 and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
+    from view.panel import Panel
+    g, said = rich(), []
+    p = Panel(g, None, None, said.append)
+    p.room_id = SAUNA
+    care = [card[0] for card in p._room_groups()["care"]]
+    assert care[:2] == ["repair", "repair_auto"]
+    funds = g.funds
+    p._tap_card(("repair_auto", "sauna"))
+    assert g.repair_auto == 50 and g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
+
+
+def test_watching_moves_guests_but_never_the_shop():
+    """眺めるモード: 写しの中で客が入れかわっても、もとの店（日付・お金・在庫・乱数）は変わらない。月末も来ない。"""
+    g = rich()
+    add(g, "shop")
+    g.stock["hat"] = 5
+    run(g, 600)
+    before, rng, guests = json.dumps(g.to_dict()), g.rng.getstate(), [(cu.x, cu.y, cu.state) for cu in g.customers]
+    ghost = g.watch_copy()
+    first, left, seen = list(ghost.customers), 0, set()
+    for _ in range(MONTH * 3):                                    # 3 か月ぶんより長く眺める
+        ghost.watch_step()
+        seen.update(e[0] for e in ghost.events)
+        left += bool(ghost.customers)
+    assert left > MONTH * 2 and not any(cu in first for cu in ghost.customers)   # 客は入れかわりながら、いつづける
+    assert seen & {"pay", "totonou"} and not seen & {"incident", "judging", "inspector", "breakdown"}
+    assert (ghost.month, ghost.tick, ghost.stock) == (g.month, g.tick, g.stock)
+    assert json.dumps(g.to_dict()) == before and g.rng.getstate() == rng
+    assert [(cu.x, cu.y, cu.state) for cu in g.customers] == guests
+
+
+def test_watch_mode_opens_from_photo_and_returns(monkeypatch):
+    import audio
+    import device
+    import pyxel
+    from view.gfx import UIFont
+    from view.main_view import WATCH_MENU_FRAMES, MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    held = []
+    monkeypatch.setattr(device, "hold_awake", held.append)
+    g = rich()
+    v = MainView(g, 512, font, small)
+    v.overlay, v.photo = None, {"banner": True, "guests": False, "shoot": False}
+    press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
+    b = v._photo_buttons()
+    row = sorted(b.values())
+    assert all(p[0] + p[2] <= q[0] for p, q in zip(row, row[1:]))  # ボタンどうしが重ならない
+    press(b["watch"])
+    assert v.watch and v.watch["game"] is not g and v.speed == 0 and held == [True]
+    assert not v.begin_move(256, 150) and v.can_pan(256, 4)       # 部屋は持ち上がらない。上のはしからもなぞれる
+    for _ in range(WATCH_MENU_FRAMES):
+        v.step_watch()
+    assert v.watch["menu"] == 0
+    press(b["back"])                                              # 消えているあいだは、同じ場所を押しても出るだけ
+    assert v.watch and v.watch["menu"] > 0
+    press(b["back"])
+    assert v.watch is None and v.photo and held == [True, False]
 
 
 def test_hospitality_and_fun_come_from_the_visit():

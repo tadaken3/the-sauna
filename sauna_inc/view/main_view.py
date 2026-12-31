@@ -39,6 +39,7 @@ GLOW_FRAMES = 45  # 建てた・広げた部屋が光る長さ
 CONFIRM_FRAMES = 90   # 「もう一度タップ」を待つ長さ
 TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
+WATCH_MENU_FRAMES = 4 * c.FPS  # 眺めるモードで「もどる」を見せておく長さ
 NOTICE_FRAMES = 8 * c.FPS  # 「できるようになった」の帯を見せる長さ
 
 
@@ -142,6 +143,7 @@ class MainView:
         self.confetti = []            # 紙ふぶき [x, y, vx, vy, 色, 残りフレーム]（実際の px）
         self.full_month = -1          # 「満員御礼」を出した月（月に 1 回）
         self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
+        self.watch = None             # 眺めるモード {"game": 店の写し, "menu": 「もどる」を見せる残りフレーム}（撮影モードの中）
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
@@ -227,6 +229,12 @@ class MainView:
                 if again:  # 練習を、同じ人でもう一回
                     self._start_practice(seat)
             return None
+        if self.watch:  # 眺めるモード: タップで「もどる」を出す・しまう
+            if self.watch["menu"] and hit(self._photo_buttons()["back"], px, py):
+                self.stop_watch()
+            else:
+                self.watch["menu"] = 0 if self.watch["menu"] else WATCH_MENU_FRAMES
+            return None
         if self.photo:  # 撮影モード: 下のボタンだけ受ける
             b = self._photo_buttons()
             if hit(b["back"], px, py):
@@ -235,6 +243,8 @@ class MainView:
                 self.photo["banner"] = not self.photo["banner"]
             elif hit(b["guests"], px, py):
                 self.photo["guests"] = not self.photo["guests"]
+            elif hit(b["watch"], px, py):
+                self.start_watch()
             elif hit(b["shoot"], px, py):
                 self.photo["shoot"] = True
             return None
@@ -787,6 +797,8 @@ class MainView:
             self.manage.draw(self.message if showing else None, TOAST_KINDS[self.message_kind])
             self._draw_tutorial()
             return
+        if self.watch:
+            return self._draw_watch()
         if self.photo:
             return self._draw_photo()
         if self.share_pending:
@@ -967,6 +979,8 @@ class MainView:
         """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
         S = c.UI_SCALE
         self.drag_mode = "pan"
+        if self.watch:  # 眺めるモード: 帯もボタンもないので、どこからでも
+            return True
         self._sync_panel_side()
         if self.panel.strip_open() and not self.panel.place and not self.panel.look \
                 and hit(self.panel._pick_area(), sx // S, sy // S):
@@ -994,7 +1008,7 @@ class MainView:
 
     def begin_move(self, sx, sy):
         """長押し: 指の下の部屋を持ち上げる。持ち上げたら True。"""
-        if self.tutorial is not None:  # 研修のあいだは持ち上げない
+        if self.tutorial is not None or self.photo:  # 研修・撮影・眺めるモードのあいだは持ち上げない
             return False
         room = self._room_at_screen(sx, sy)
         if room is None:
@@ -1328,7 +1342,7 @@ class MainView:
     def _photo_buttons(self):
         ox, y = self.lay.ox, 1  # 上のはし（下にはシェアの帯が出るので）
         return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
-                "guests": (ox + 92, y, 44, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
+                "guests": (ox + 92, y, 44, c.BAR_H), "watch": (ox + 142, y, 46, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
 
     def _draw_photo(self):
         """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
@@ -1358,8 +1372,57 @@ class MainView:
         self._button(b["back"], t.PHOTO_BACK)
         self._button(b["banner"], t.PHOTO_BANNER[0 if p["banner"] else 1])
         self._button(b["guests"], t.PHOTO_GUESTS[0 if p["guests"] else 1])
+        self._button(b["watch"], t.PHOTO_WATCH)
         self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
         self._draw_toast()
+
+    # --- 眺めるモード（7-231）: UI を消して、店の写しの中で客だけが動く ------------
+    def start_watch(self):
+        import device
+        self.watch = {"game": self.game.watch_copy(), "menu": WATCH_MENU_FRAMES}
+        self.sparkles = []
+        device.hold_awake(True)
+
+    def stop_watch(self):
+        """写しを捨てて、撮影モードにもどる。"""
+        import device
+        self.watch = None
+        self.sparkles = []
+        device.hold_awake(False)
+
+    def step_watch(self):
+        """毎フレーム: 写しを ×1 の速さで進める。"""
+        g = self.watch["game"]
+        self.watch["menu"] = max(0, self.watch["menu"] - 1)
+        g.watch_step()
+        for kind, x, y, _ in g.events:
+            if kind == "totonou":  # 札は出さず、きらめきだけ
+                floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1 for cu in g.customers) else 0
+                self._sparkle(x + 4, y + 4, floor)
+
+    def _draw_watch(self):
+        real, self.game = self.game, self.watch["game"]  # 描くあいだだけ、写しの店を見る
+        try:
+            self._draw_scene()
+            isov.LABELS = []
+            isov.steam(self.iso, self.game, self.floor)
+            self._draw_guests(solid=True)
+            isov.scenery(self.iso, self.game, self.floor)
+            self._draw_sparkles()
+            isov.LABELS = None
+            self._present_world()
+            for fn, x, y, args in self.scene_labels:  # 温度などの札は消す。店の看板とのれんの字は、建物の一部なので残す
+                if fn is not isov._draw_sign:
+                    sx, sy = self.to_screen(x, y)
+                    fn(round(sx), round(sy), *args)
+        finally:
+            self.game = real
+        if self.watch["menu"]:
+            back = self._photo_buttons()["back"]
+            self._button(back, t.PHOTO_BACK)
+            x, w = back[0] + back[2] + 4, self.font.text_width(t.WATCH_HINT)
+            ui.rect(x, back[1] + 1, w + 8, c.BAR_H - 2, c.BLACK)
+            self._text(x + 4, back[1] + 3, t.WATCH_HINT, c.WHITE)
 
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""

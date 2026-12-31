@@ -417,6 +417,8 @@ class App:
             self.review_pending = None
 
         steps = 0 if view.menu_open() else view.speed  # メニューを開いている間は時間を止める（落ちついて決められる）
+        if view.watch:  # 眺めるモード: 店の写しだけを動かす
+            view.step_watch()
         for _ in range(steps):
             month_changed = game.step()
             view.on_events(game.events)

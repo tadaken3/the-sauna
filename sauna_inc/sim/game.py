@@ -1,5 +1,6 @@
 """店 1 つぶんの状態と、1 ティックの進行。Pyxel には依存しない。"""
 
+import copy
 import random
 
 import const
@@ -2464,6 +2465,31 @@ class Game:
         self.event_wait = max(0, self.event_wait - 1)
         self._random_event()
         return True
+
+    # --- 眺めるモード（日付もお金も動かさず、客だけが動く）------------------
+    def watch_copy(self):
+        """眺めるための店の写し。中で何が起きても、もとの店は変わらない（見終わったら捨てる）。"""
+        ghost = copy.deepcopy(self)
+        ghost.events.clear()
+        ghost.action_events.clear()
+        ghost._watch_stock = dict(ghost.stock), dict(ghost.stock_new)
+        return ghost
+
+    def watch_step(self):
+        """写しの店を 1 ティック動かす。客が来て、過ごして、帰るだけ（月末・評価・珍客・審査員の来店はない）。"""
+        self.events.clear()
+        if self.preopen:
+            return
+        self._in_step = True
+        try:
+            if len(self.customers) < const.MAX_GUESTS and self.rng.random() < self.arrival_rate():
+                self._arrive()
+            for customer in self.customers:
+                customer.update(self)
+        finally:
+            self._in_step = False
+        self.customers = [cu for cu in self.customers if not cu.done]
+        self.stock, self.stock_new = (dict(d) for d in self._watch_stock)  # 長く眺めても、品切れにしない
 
     def _arrive(self, inspector=None):
         demand = self.demand()
