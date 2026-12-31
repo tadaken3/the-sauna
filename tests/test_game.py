@@ -2256,6 +2256,23 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
     assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False and device.load_meta()["logo"] is False
 
 
+def test_watch_mode_without_people_is_an_empty_shop():
+    """「人なし」: 描くあいだだけ客もスタッフもいない店にし、描きおわったら元どおり（だれも消えない）。"""
+    from view.main_view import _empty_shop
+    g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    run(g, 600)
+    look = lambda: (list(g.customers), dict(g.staff), [(list(f.occupants), list(f.queue)) for f in g.world.facilities])
+    before = look()
+    assert before[0] and any(any(seats) for seats, _ in before[2])
+    restore = _empty_shop(g)
+    assert not g.customers and not any(g.staff.values()) and g.staff.keys() == before[1].keys()
+    assert not any(any(f.occupants) or f.queue for f in g.world.facilities)
+    assert [len(f.occupants) for f in g.world.facilities] == [len(seats) for seats, _ in before[2]]
+    restore()
+    assert look() == before
+
+
 def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
     """眺めるモードの「撮る」: 時計を描いたあと、ボタンを描く前の絵を 1 回だけシェアする。撮ったあとも眺めつづける。"""
     import audio

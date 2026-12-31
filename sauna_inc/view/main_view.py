@@ -138,6 +138,20 @@ WALL_LIFTS = (6, 12, 18, 24)  # 奥の壁・上の段をタップしたとき、
 GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足もとから左右と上）
 
 
+def _empty_shop(game):
+    """店をだれもいないことにする（客もスタッフも）。開いたロッカー・波紋・丼など、人に合わせて動く絵も、まとめて止まる。もとにもどす関数を返す。"""
+    kept = game.customers, game.staff, [(fac, fac.occupants, fac.queue) for fac in game.world.facilities]
+    game.customers, game.staff = [], {role: None for role in game.staff}
+    for fac, seats, _ in kept[2]:
+        fac.occupants, fac.queue = [None] * len(seats), []
+
+    def restore():
+        game.customers, game.staff = kept[:2]
+        for fac, seats, queue in kept[2]:
+            fac.occupants, fac.queue = seats, queue
+    return restore
+
+
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
@@ -1414,16 +1428,16 @@ class MainView:
 
     def _draw_watch(self):
         real, self.game = self.game, self.watch["game"]  # 描くあいだだけ、写しの店を見る
+        people = self.watch["guests"]
+        hidden = None if people else _empty_shop(self.game)
         try:
             self._draw_scene()
             isov.LABELS = []
             isov.steam(self.iso, self.game, self.floor)
-            if self.watch["guests"]:
-                self._draw_guests(solid=True)
-            else:
-                self._draw_guest_list(self.iso, [])  # 客は消しても、熱波師は見せる
+            self._draw_guests(solid=True)
             isov.scenery(self.iso, self.game, self.floor)
-            self._draw_sparkles()
+            if people:
+                self._draw_sparkles()
             isov.LABELS = None
             self._present_world()
             for fn, x, y, args in self.scene_labels:  # 温度などの札は消す。店の看板とのれんの字は、建物の一部なので残す
@@ -1431,6 +1445,8 @@ class MainView:
                     sx, sy = self.to_screen(x, y)
                     fn(round(sx), round(sy), *args)
         finally:
+            if hidden:
+                hidden()
             self.game = real
         self._draw_watch_extras()
         self._draw_toast()
