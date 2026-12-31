@@ -2061,19 +2061,33 @@ def test_auto_repair_setting_is_saved_and_older_saves_still_load():
     assert Game.from_dict(data).repair_auto == 0
 
 
-def test_auto_repair_card_sits_next_to_repair_and_works_with_one_tap():
-    """オート修繕: 部屋の「管理」タブで、「修繕する」のとなり。どの部屋から変えても、店ぜんぶの設定。"""
+def test_auto_repair_is_set_on_the_cleaners_page(monkeypatch):
+    """オート修繕: 切りかえは清掃スタッフの画面だけ。部屋の「管理」のカードは「修繕する」のとなりで、押すとその画面へ進む。"""
+    import audio
+    import pyxel
     import text_ja
-    from view.panel import Panel
-    g, said = rich(), []
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
     g.staff["clean"] = g._new_staff(1, 1_200)
-    p = Panel(g, None, None, said.append)
-    p.room_id = SAUNA
-    care = [card[0] for card in p._room_groups()["care"]]
-    assert care[:2] == ["repair", "repair_auto"]
-    funds = g.funds
-    p._tap_card(("repair_auto", "sauna"))
-    assert g.repair_auto == 50 and g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.open_room(SAUNA)
+    assert [card[0] for card in v.panel._room_groups()["care"]][:2] == ["repair", "repair_auto"]
+    v.panel._tap_card(("repair_auto", "sauna"))
+    m = v.manage
+    assert g.repair_auto == 0 and m.is_open and text_ja.TABS[m.tab] == "スタッフ" and m.person == "clean" and v.panel.room_id is None
+    x, y, w, h = m._person_buttons()["moves"]
+    funds, said = g.funds, []
+    m.flash = lambda msg, *a: said.append(msg)
+    for auto in (50, 30, 0):
+        m._tap_staff(x + w // 2, y + h // 2)
+        assert g.repair_auto == auto and font.text_width(text_ja.repair_auto_label(auto)) <= w - 6
+        assert m._staff_note("clean")[0] == text_ja.repair_auto_label(auto)
+        assert m._staff_buttons(0)["row"][0] + 122 + font.text_width(text_ja.repair_auto_label(auto)) <= m._staff_buttons(0)["hire"][0]
+    assert g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50), text_ja.MSG_REPAIR_AUTO_ON.format(v=30), text_ja.MSG_REPAIR_AUTO_OFF]
 
 
 def test_auto_repair_is_the_cleaners_job():
@@ -2082,7 +2096,7 @@ def test_auto_repair_is_the_cleaners_job():
     from view.panel import Panel
     g, said, asked = rich(), [], []
     p = Panel(g, None, None, said.append)
-    p.room_id, p.on_hire = SAUNA, asked.append
+    p.room_id, p.on_cleaner = SAUNA, lambda: asked.append("clean")
     g.staff["clean"] = None
     p._tap_card(("repair_auto", "sauna"))
     assert g.repair_auto == 0 and asked == ["clean"] and said == [text_ja.MSG_REPAIR_AUTO_STAFF]
@@ -2117,7 +2131,7 @@ def test_auto_repair_card_shows_on_or_off(monkeypatch):
     monkeypatch.setattr(panel.uikit, "icon", lambda *a: None)
     frames = []
     monkeypatch.setattr(panel.pyxel, "rectb", lambda *a: frames.append(a))
-    for auto, word, col in ((0, text_ja.OFF, const.GRAY), (50, text_ja.ON, const.LIME), (30, text_ja.ON, const.LIME)):
+    for auto, word, col in ((0, text_ja.OFF, const.GRAY), (50, "オン・傷み50%で", const.LIME), (30, "オン・傷み30%で", const.LIME)):
         g.repair_auto = auto
         seen.clear(), frames.clear()
         p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))

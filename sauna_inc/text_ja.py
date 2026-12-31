@@ -244,14 +244,21 @@ PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス�
 CARD_REPAIR = "修繕する"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
-CARD_REPAIR_AUTO = "オート修繕"  # 部屋のパネル → 管理。タップするたびに切りかわる
-CARD_REPAIR_AUTO_ALL = "全部屋・月末"
-CARD_REPAIR_AUTO_AT = "全部屋・傷み{v}%で"
+CARD_REPAIR_AUTO = "オート修繕"  # 部屋のパネル → 管理。いまの状態を見せるだけ（切りかえは清掃スタッフの画面）
+CARD_REPAIR_AUTO_GO = "清掃スタッフへ→"
+CARD_REPAIR_AUTO_AT = "オン・傷み{v}%で"
 MSG_REPAIR_AUTO_ON = "オン: 月末に、傷み{v}%以上の部屋をぜんぶ直す"
 CARD_REPAIR_AUTO_WAIT = ("清掃スタッフの仕事", "やとう→")  # 清掃スタッフがいないとき
+BTN_REPAIR_AUTO = ("オート修繕 傷み{v}%で", "オート修繕 オフ")  # 清掃スタッフの画面。タップするたびに切りかわる
 MSG_REPAIR_AUTO_STAFF = "清掃スタッフをやとうと、オート修繕が使える"
 MSG_REPAIR_AUTO_STOPPED = "清掃スタッフがいなくなり、オート修繕が止まった"
 MSG_REPAIR_AUTO_OFF = "オフ: オート修繕をやめた"
+
+
+def repair_auto_label(v):
+    return BTN_REPAIR_AUTO[0].format(v=v) if v else BTN_REPAIR_AUTO[1]
+
+
 MSG_AUTO_REPAIRED = "オート修繕: {n}部屋を直した（{cost}）"
 MSG_AUTO_REPAIR_FAILED = "お金が足りず、{n}部屋のオート修繕を見送った"
 MSG_WORN = "{name}が故障 -{cost}"

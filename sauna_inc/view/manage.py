@@ -121,7 +121,7 @@ class Manage:
         x = self.lay.ox
         return {"back": (x + 206, TOP + 1, 48, 15), "minus": (x + 46, TOP + 60, 20, 17), "plus": (x + 112, TOP + 60, 20, 17),
                 "train": (x + 142, TOP + 85, 64, 17), "fire": (x + 212, TOP + 85, 38, 17),
-                "moves": (x + 162, TOP + 36, 88, 17)}
+                "moves": (x + 162, TOP + 36, 88, 17)}  # 熱波師は「技と道具」、清掃は「オート修繕」
 
     def _moves_buttons(self):
         """技と道具をえらぶ画面: もどる、左に技ごとの行とボタン、右に道具の札と [<] [>]。"""
@@ -823,6 +823,11 @@ class Manage:
     def _tap_person(self, px, py):
         """1 人の画面。研修と解雇は、2 回押すときまる。"""
         game, role, b = self.game, self.person, self._person_buttons()
+        if role == "clean" and hit(b["moves"], px, py):  # オート修繕（店ぜんぶの設定）: お金は直すときに払うので、1 回で変える
+            self.armed = None
+            game.cycle_repair_auto()
+            v = game.repair_auto
+            return self.flash(t.MSG_REPAIR_AUTO_ON.format(v=v) if v else t.MSG_REPAIR_AUTO_OFF)
         if self.moves and game.staff[role]:
             return self._tap_moves(px, py)
         if role in c.MASTER_SEATS and hit(b["moves"], px, py):
@@ -1183,6 +1188,8 @@ class Manage:
             return t.STAFF_NOTE_WAGE, c.PINK
         if any(s["morale"] < 30 for s in people):
             return t.STAFF_NOTE_MORALE, c.PINK
+        if role == "clean":
+            return t.repair_auto_label(g.repair_auto), c.LIME if g.repair_auto else c.GRAY
         if role != "aufguss":
             return "", c.GRAY
         if g.masters_clean():  # アウフグースをする部屋がないあいだ
@@ -1295,7 +1302,7 @@ class Manage:
             self._text(ox + 10, y + 7, label, c.WHITE)
         cheap = s["wage"] < s["ask"]
         master = role in c.MASTER_SEATS
-        y = TOP + (36 if master else 39)
+        y = TOP + (36 if master or role == "clean" else 39)
         self._morale_bar(ox + 46, y + 2, 86, s["morale"])
         self._text(ox + 142, y, str(round(s["morale"])), c.WHITE)
         note, col = ((t.STAFF_FEEL_CHEAP, c.PINK) if cheap else (t.STAFF_FEEL_REST, c.LIME) if role in c.MASTER_SEATS and g.master_rest(role)
@@ -1303,6 +1310,12 @@ class Manage:
         if master:  # 右は「技と道具」のボタン。ひと言は、やる気の下に
             self._text(ox + 46, y + 10, note, col)
             self._button(b["moves"], t.BTN_MOVES)
+        elif role == "clean":  # 右は「オート修繕」。オンのときは緑のわく
+            self._text(ox + 46, y + 10, note, col)
+            self._button(b["moves"], t.repair_auto_label(g.repair_auto))
+            if g.repair_auto:
+                rx, ry, rw, rh = b["moves"]
+                pyxel.rectb(rx, ry, rw, rh, c.LIME)
         else:
             self._text(ox + 160, y, note, col)
         self._button(b["minus"], "-")

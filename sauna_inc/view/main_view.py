@@ -191,7 +191,7 @@ class MainView:
         self.panel = Panel(game, self.lay, font, self.flash)
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
-        self.panel.on_hire = self.open_hire
+        self.panel.on_cleaner = self.open_cleaner
         self.panel.on_landmark = self.open_landmark
         self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
         self.extend_sign = None        # 増築の札の、画面の範囲。描いたときに控える
@@ -1059,8 +1059,14 @@ class MainView:
     def open_hire(self, role):
         """その役職をやとう画面へ: 応募者がいればえらぶ画面、いなければスタッフの一覧（求人広告のボタンがある）。"""
         self._go_fix(("tab", "スタッフ"))
-        if self.manage.is_open and self.game.can_recruit(role) and self.game.applicants(role):
+        if self.manage.is_open and not self.game.staff[role] and self.game.can_recruit(role) and self.game.applicants(role):
             self.manage.pick = role
+
+    def open_cleaner(self):
+        """清掃スタッフの画面へ（オート修繕の切りかえがある）。いなければ、やとう画面へ。"""
+        self.open_hire("clean")
+        if self.manage.is_open and self.game.staff["clean"]:
+            self.manage.person = "clean"
 
     def open_sameshi(self):
         """サ飯の画面へ（食事処のパネル・『サ飯の開発』のカードから）。"""
