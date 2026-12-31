@@ -121,6 +121,7 @@ class Game:
         self.goods_fill = [0, 0]  # 今年度（発表から次の発表まで）に [品をほしがった組の数, ほしい品が棚にあった組の数]。審査の「物」のもと
         self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
         self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
+        self.repair_auto = 0     # オート修繕: 傷みがこの % 以上の部屋を月末に直す（const.REPAIR_AUTO。0 はしない）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
         self.pressure = 1.0      # ライバルの 2 号店に取られて減った来店の倍率
@@ -2045,6 +2046,33 @@ class Game:
         self._rooms_changed()
         return True
 
+    def cycle_repair_auto(self):
+        """オート修繕を、次の設定に変える（const.REPAIR_AUTO の順にひと回り）。"""
+        steps = const.REPAIR_AUTO
+        self.repair_auto = steps[(steps.index(self.repair_auto) + 1) % len(steps)]
+
+    def _auto_repairs(self):
+        """月末: 傷みが設定以上の部屋を、傷みの大きい順に直す（費用は手で直すときと同じ）。
+
+        今月末の支払いのぶんは残す。足りなければ、その部屋は見送る。
+        """
+        if not self.repair_auto:
+            return
+        spare = self.funds - sum(self.month_bill().values())
+        count = paid = skipped = 0
+        for room in sorted(self.rooms, key=lambda r: -r["wear"]):
+            cost = self.repair_cost(room["id"])
+            if room["wear"] < self.repair_auto or cost is None:
+                continue
+            if cost <= spare and self.repair(room["id"]):
+                count, paid, spare = count + 1, paid + cost, spare - cost
+            else:
+                skipped += 1
+        if count:
+            self.events.append(("auto_repaired", count, 0, paid))
+        if skipped:
+            self.events.append(("auto_repair_failed", 0, 0, skipped))
+
     def _wear_rooms(self):
         """月末: 部屋は年月と使われた回数で傷む。傷みが進むと、ときどき故障する。"""
         threshold, scale = const.WEAR_BREAK
@@ -2052,6 +2080,9 @@ class Game:
             fac = self.world.by_id[room["id"]]
             room["wear"] = round(min(100.0, room["wear"] + const.WEAR_PER_MONTH + const.WEAR_PER_USE * fac.uses), 1)
             fac.uses = 0
+        self._auto_repairs()  # 故障するかを決める前に直す
+        for room in self.rooms:
+            fac = self.world.by_id[room["id"]]
             if not fac.broken and self.rng.random() < max(0.0, room["wear"] - threshold) / scale:
                 build = fa.build_cost(room["kind"], room["w"], room["d"]) or fa.FACILITIES[room["kind"]]["up_cost"]
                 cost = int(round(build * const.WEAR_REPAIR_COST / 10_000) * 10_000)
@@ -2672,7 +2703,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps", "aufguss", "share", "cup_best", "show_seen", "fan_first",
-                 "spare_moves")
+                 "spare_moves", "repair_auto")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2856,6 +2887,8 @@ class Game:
             return None
         game = cls(seed)
         data = cls._rename_goods(data)
+        if type(data.get("repair_auto")) is not int or data["repair_auto"] not in const.REPAIR_AUTO:
+            data.pop("repair_auto", None)  # ない・おかしい: オート修繕はしない
         if isinstance(data.get("rooms"), list):  # 版 7 のはじめのセーブには、ストーブと温度がない
             data = dict(data)
             data["rooms"] = [dict(r) if isinstance(r, dict) else r for r in data["rooms"]]

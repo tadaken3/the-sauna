@@ -2011,6 +2011,70 @@ def test_repairs_show_up_in_the_monthly_accounts():
     assert g.history[-1]["costs"]["repair"] >= cost
 
 
+def test_auto_repair_fixes_worn_rooms_at_month_end(monkeypatch):
+    """オート修繕: はじめは「なし」。入れると、傷みが設定以上の部屋だけを、月末に、手で直すのと同じ費用で直す。"""
+    monkeypatch.setattr(const, "WEAR_BREAK", (50, 0.001))        # 50% を超えたままなら、かならず故障する
+    g = rich()
+    room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
+    assert g.repair_auto == 0
+    room["wear"] = 45.0
+    g._wear_rooms()
+    assert room["wear"] > 45                                     # なし: 直さない
+    g.cycle_repair_auto()
+    assert g.repair_auto == 50
+    room["wear"], other["wear"] = 80.0, 20.0
+    cost, funds, repairs = g.repair_cost(SAUNA), g.funds, g.month_repairs
+    g.events.clear()
+    g._wear_rooms()
+    assert room["wear"] == 0 and other["wear"] > 20 and not g.world.by_id[SAUNA].broken   # 故障の前に直す
+    assert g.funds == funds - cost and g.month_repairs == repairs + cost
+    assert g.events == [("auto_repaired", 1, 0, cost)]
+    g.cycle_repair_auto()
+    assert g.repair_auto == 30
+    g.cycle_repair_auto()
+    assert g.repair_auto == 0
+
+
+def test_auto_repair_keeps_the_money_for_the_monthly_bill():
+    g = rich()
+    g.repair_auto = 30
+    room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
+    room["wear"], other["wear"] = 50.0, 40.0
+    g._rooms_changed()
+    bill = sum(g.month_bill().values())
+    g.funds = bill + g.repair_cost(SAUNA)                        # 1 部屋ぶんだけ余る: 傷みの大きいほうを直す
+    g._auto_repairs()
+    assert room["wear"] == 0 and other["wear"] == 40 and g.funds == bill
+    assert g.events[-1] == ("auto_repair_failed", 0, 0, 1)
+
+
+def test_auto_repair_setting_is_saved_and_older_saves_still_load():
+    g = G(1)
+    g.repair_auto = 30
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).repair_auto == 30
+    for bad in (None, 31, "50", True, []):
+        assert Game.from_dict(dict(data, repair_auto=bad)).repair_auto == 0
+    del data["repair_auto"]
+    assert Game.from_dict(data).repair_auto == 0
+
+
+def test_auto_repair_button_cycles_and_tells_what_it_does():
+    import text_ja
+    from view.manage import Manage
+    m = Manage.__new__(Manage)
+    m.lay, m.game = type("L", (), {"ox": 0})(), G(3)
+    said = []
+    m.flash = said.append
+    b = m._other_buttons()
+    rects = list(b.values())
+    assert not any(p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3]
+                   for i, p in enumerate(rects) for q in rects[i + 1:])   # ボタンどうしが重ならない
+    x, y, w, h = b["repair_auto"]
+    m._tap_other(x + w // 2, y + h // 2)
+    assert m.game.repair_auto == 50 and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
+
+
 def test_hospitality_and_fun_come_from_the_visit():
     from types import SimpleNamespace
     g = rich()

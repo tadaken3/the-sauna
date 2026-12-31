@@ -87,7 +87,8 @@ class Manage:
         """左: 設定（オン・オフ）、右: この店のこと、下: 遊び方と問い合わせ。"""
         x = self.lay.ox
         b = {key: (x + 82, TOP + 12 + i * 18, 40, 16) for i, key in enumerate(("bgm", "se", "awake"))}
-        b.update({key: (x + 134, TOP + 12 + i * 18, 118, 16) for i, key in enumerate(("achievements", "share", "title"))})
+        b.update({"repair_auto": (x + 134, TOP + 12, 118, 16), "achievements": (x + 134, TOP + 30, 38, 16),
+                  "share": (x + 175, TOP + 30, 77, 16), "title": (x + 134, TOP + 48, 118, 16)})
         helps = ["tutorial"] + (["contact"] if c.CONTACT_LINE_URL else []) \
             + (["instagram"] if c.INSTAGRAM_URL else []) + ["licenses"]
         w = (248 - 4 * (len(helps) - 1)) // len(helps)
@@ -731,6 +732,10 @@ class Manage:
         elif hit(b["awake"], px, py):  # 画面を消さない（放っておいても店を眺めていられる）
             device.set_keep_awake(not device.awake_on)
             self.sound_changed = True
+        elif hit(b["repair_auto"], px, py):
+            self.game.cycle_repair_auto()
+            v = self.game.repair_auto
+            self.flash(t.MSG_REPAIR_AUTO_ON.format(v=v) if v else t.MSG_REPAIR_AUTO_OFF)
         elif hit(b["share"], px, py):
             self.share_requested = True
         elif hit(b["title"], px, py):
@@ -945,6 +950,9 @@ class Manage:
                                ("awake", t.OTHER_AWAKE, device.awake_on)):
             self._text(ox + 8, b[key][1] + 3, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
+        v = self.game.repair_auto
+        self._button(b["repair_auto"], t.REPAIR_AUTO_BUTTON.format(v=t.REPAIR_AUTO_AT.format(v=v) if v else t.REPAIR_AUTO_OFF),
+                     enabled=bool(v))
         for key, label in (("achievements", t.BTN_ACHIEVEMENTS), ("share", t.BTN_SHARE), ("title", t.BTN_TO_TITLE),
                            ("tutorial", t.TUTORIAL_BUTTON),
                            ("contact", t.BTN_CONTACT_SHORT if "instagram" in b else t.BTN_CONTACT),

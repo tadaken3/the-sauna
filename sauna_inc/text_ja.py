@@ -244,6 +244,13 @@ PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス�
 CARD_REPAIR = "修繕する"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
+REPAIR_AUTO_BUTTON = "オート修繕: {v}"  # 経営 → その他。タップするたびに切りかわる
+REPAIR_AUTO_OFF = "なし"
+REPAIR_AUTO_AT = "傷み{v}%"
+MSG_REPAIR_AUTO_ON = "月末に、傷み{v}%以上の部屋を直す（費用は同じ）"
+MSG_REPAIR_AUTO_OFF = "オート修繕をやめた"
+MSG_AUTO_REPAIRED = "オート修繕: {n}部屋を直した（{cost}）"
+MSG_AUTO_REPAIR_FAILED = "お金が足りず、{n}部屋のオート修繕を見送った"
 MSG_WORN = "{name}が故障 -{cost}"
 PL_GUESTS = "来店 {n:,}人（1日{d:,}人）"
 PL_PROFIT = "利益"
@@ -1044,7 +1051,7 @@ MINUS_HINTS = {
     "far": ("水風呂と休憩所をサウナの近くへ", "部屋は長押しで動かせる"),
     "few_baths": ("お風呂の種類をふやす", "露天・炭酸泉・ジェットバス"),
     "nothing_to_do": ("食事処・休憩ラウンジを建てる", "家族連れはとくに欲しがる"),
-    "worn": ("傷んだ部屋を修繕する", "部屋をタップ →『修繕する』"),
+    "worn": ("傷んだ部屋を修繕する", "その他 →『オート修繕』でも直せる"),
     "manners": ("ルールで黙浴・巡回をする", "方針で客層をしぼる手も"),
 }
 

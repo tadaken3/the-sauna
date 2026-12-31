@@ -696,6 +696,10 @@ class MainView:
                 self.flash((t.MSG_SOLD_OUT_AUTO if auto else t.MSG_SOLD_OUT).format(name=t.GOODS_NAMES[amount]), 150 if auto else 120, "warn")
             elif kind == "clearance":
                 self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
+            elif kind == "auto_repaired":
+                self.flash(t.MSG_AUTO_REPAIRED.format(n=x, cost=t.yen(amount)), 150)
+            elif kind == "auto_repair_failed":
+                self.flash(t.MSG_AUTO_REPAIR_FAILED.format(n=amount), 180, "warn")
             elif kind == "auto_ordered":
                 self.flash(t.MSG_AUTO_ORDERED.format(cost=t.yen(amount)), 150)
             elif kind == "auto_order_failed":

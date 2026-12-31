@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）、REPAIR（50 / 30。手で直さず、オート修繕にまかせる）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -328,11 +328,12 @@ def habits(style, env):
            always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
     TVCM:  1 なら、1 億円の余裕ができるたびにテレビ CM を流す（お金の使い道としての効き目を測る）
     LAYOUT: near なら、毎月、水風呂と外気浴を、動かせる場所のうちサウナ（水風呂）にいちばん近いところへ動かす（動線を考える人）
+    REPAIR: 50 / 30 なら、手で直すかわりに、オート修繕（その傷み % 以上を月末に直す）にまかせる
     """
     if style == "idle":
-        return {"goods": None, "ads": "0", "tv": False, "layout": None}
+        return {"goods": None, "ads": "0", "tv": False, "layout": None, "repair": 0}
     return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1",
-            "layout": env.get("LAYOUT")}
+            "layout": env.get("LAYOUT"), "repair": int(env.get("REPAIR", 0))}
 
 
 def tidy_layout(game):
@@ -442,6 +443,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
     if tuned:  # 温度を「ガチ勢向け」に寄せる
         game.sauna_temp, game.water_temp = 96, 13
     habit = habits(style, env)
+    game.repair_auto = habit["repair"]
     season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
     # 月ごとに足していく数（まとめ用）
     total = dict(profit=0, shop=0, goods_cost=0, ads_cost=0, missed=0, guests=0, repeat=0, months=0)
@@ -493,7 +495,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")
-            if tick % 300 == 0 and style != "idle":
+            if tick % 300 == 0 and style != "idle" and not habit["repair"]:
                 for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
                     cost = game.repair_cost(room["id"])
                     if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
