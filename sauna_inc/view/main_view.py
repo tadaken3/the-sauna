@@ -1394,7 +1394,7 @@ class MainView:
         self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
         self._draw_toast()
 
-    # --- 眺めるモード（7-231）: UI を消して、店の写しの中で客だけが動く ------------
+    # --- 眺めるモード（7-234）: UI を消して、店の写しの中で客だけが動く ------------
     def start_watch(self):
         import device
         self.watch = {"game": self.game.watch_copy(), "menu": WATCH_MENU_FRAMES}
@@ -1430,7 +1430,7 @@ class MainView:
             isov.LABELS = None
             self._present_world()
             for fn, x, y, args in self.scene_labels:  # 温度などの札は消す。店の看板とのれんの字は、建物の一部なので残す
-                if fn is not isov._draw_sign:
+                if fn not in (isov._draw_sign, isov._draw_sign_above):
                     sx, sy = self.to_screen(x, y)
                     fn(round(sx), round(sy), *args)
         finally:
