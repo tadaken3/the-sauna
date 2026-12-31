@@ -2015,6 +2015,7 @@ def test_auto_repair_fixes_worn_rooms_at_month_end(monkeypatch):
     """オート修繕: はじめは「なし」。入れると、傷みが設定以上の部屋だけを、月末に、手で直すのと同じ費用で直す。"""
     monkeypatch.setattr(const, "WEAR_BREAK", (50, 0.001))        # 50% を超えたままなら、かならず故障する
     g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
     room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
     assert g.repair_auto == 0
     room["wear"] = 45.0
@@ -2037,6 +2038,7 @@ def test_auto_repair_fixes_worn_rooms_at_month_end(monkeypatch):
 
 def test_auto_repair_keeps_the_money_for_the_monthly_bill():
     g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
     g.repair_auto = 30
     room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
     room["wear"], other["wear"] = 50.0, 40.0
@@ -2064,6 +2066,7 @@ def test_auto_repair_card_sits_next_to_repair_and_works_with_one_tap():
     import text_ja
     from view.panel import Panel
     g, said = rich(), []
+    g.staff["clean"] = g._new_staff(1, 1_200)
     p = Panel(g, None, None, said.append)
     p.room_id = SAUNA
     care = [card[0] for card in p._room_groups()["care"]]
@@ -2071,6 +2074,30 @@ def test_auto_repair_card_sits_next_to_repair_and_works_with_one_tap():
     funds = g.funds
     p._tap_card(("repair_auto", "sauna"))
     assert g.repair_auto == 50 and g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50)]
+
+
+def test_auto_repair_is_the_cleaners_job():
+    """オート修繕は清掃スタッフの仕事: いなければ直さず、カードからやとう画面へ。やめたら知らせて、次の人が来たら同じ設定で再開する。"""
+    import text_ja
+    from view.panel import Panel
+    g, said, asked = rich(), [], []
+    p = Panel(g, None, None, said.append)
+    p.room_id, p.on_hire = SAUNA, asked.append
+    g.staff["clean"] = None
+    p._tap_card(("repair_auto", "sauna"))
+    assert g.repair_auto == 0 and asked == ["clean"] and said == [text_ja.MSG_REPAIR_AUTO_STAFF]
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    g.repair_auto = 50
+    g.action_events.clear()
+    assert g.fire("clean") and ("auto_repair_stopped", 0, 0, 0) in g.action_events
+    g.room(SAUNA)["wear"] = 55.0
+    g._rooms_changed()
+    funds = g.funds
+    g._auto_repairs()
+    assert g.funds == funds and g.room(SAUNA)["wear"] == 55 and g.repair_auto == 50
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    g._auto_repairs()
+    assert g.room(SAUNA)["wear"] == 0
 
 
 def test_auto_repair_card_shows_on_or_off(monkeypatch):
@@ -2084,6 +2111,7 @@ def test_auto_repair_card_shows_on_or_off(monkeypatch):
     g = rich()
     p = Panel(g, Layout(256), font, lambda *a: None)
     p.room_id, seen = SAUNA, []
+    g.staff["clean"] = g._new_staff(1, 1_200)
     monkeypatch.setattr(p, "_text", lambda x, y, s, col: seen.append((s, col)))
     monkeypatch.setattr(panel.uikit, "button", lambda *a, **k: None)
     monkeypatch.setattr(panel.uikit, "icon", lambda *a: None)
@@ -2094,6 +2122,10 @@ def test_auto_repair_card_shows_on_or_off(monkeypatch):
         seen.clear(), frames.clear()
         p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))
         assert (word, col) in seen and bool(frames) == bool(auto) and all(font.text_width(s) <= 72 for s, _ in seen)
+    g.staff["clean"] = None                                        # 設定がオンでも、清掃スタッフがいなければ「オン」と見せない
+    seen.clear(), frames.clear()
+    p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))
+    assert [s for s, _ in seen][1:] == list(text_ja.CARD_REPAIR_AUTO_WAIT) and not frames
 
 
 def test_watching_moves_guests_but_never_the_shop():

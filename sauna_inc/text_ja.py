@@ -248,6 +248,9 @@ CARD_REPAIR_AUTO = "オート修繕"  # 部屋のパネル → 管理。タッ�
 CARD_REPAIR_AUTO_ALL = "全部屋・月末"
 CARD_REPAIR_AUTO_AT = "全部屋・傷み{v}%で"
 MSG_REPAIR_AUTO_ON = "オン: 月末に、傷み{v}%以上の部屋をぜんぶ直す"
+CARD_REPAIR_AUTO_WAIT = ("清掃スタッフの仕事", "やとう→")  # 清掃スタッフがいないとき
+MSG_REPAIR_AUTO_STAFF = "清掃スタッフをやとうと、オート修繕が使える"
+MSG_REPAIR_AUTO_STOPPED = "清掃スタッフがいなくなり、オート修繕が止まった"
 MSG_REPAIR_AUTO_OFF = "オフ: オート修繕をやめた"
 MSG_AUTO_REPAIRED = "オート修繕: {n}部屋を直した（{cost}）"
 MSG_AUTO_REPAIR_FAILED = "お金が足りず、{n}部屋のオート修繕を見送った"
@@ -307,6 +310,7 @@ QUIT_TITLE = "{role}がやめてしまった…"
 QUIT_SUB = "やる気が 0 になった"
 QUIT_SUB_POACH = "やる気の低い人は、引き抜かれる"
 QUIT_ADVICE = ("時給が希望より低い・深夜営業で下がる", "スタッフの画面で、新しい人をやとえる")
+QUIT_REPAIR = "オート修繕も止まった。やとうと、また動く"  # 清掃スタッフがやめたとき（QUIT_ADVICE の 2 行目のかわり）
 QUIT_STAFF = "スタッフへ"
 MSG_LOW_MORALE = "{role}のやる気が低い"
 

@@ -828,6 +828,8 @@ class Game:
 
     def _leave(self, role):
         """その席の人がいなくなる。ファンもその人といなくなる。1 人目の熱波師がいなくなったら、2 人目が 1 人目になる。"""
+        if role == "clean" and self.repair_auto:  # 直す人がいなくなった（設定はそのまま。次の人をやとえば、また動く）
+            self._emit(("auto_repair_stopped", 0, 0, 0))
         first, second = const.MASTER_SEATS
         self.staff[role] = None
         if role == first and self.staff[second]:
@@ -2047,17 +2049,21 @@ class Game:
         self._rooms_changed()
         return True
 
+    def can_auto_repair(self):
+        """オート修繕ができるか: 清掃スタッフの仕事なので、いないあいだは止まる。"""
+        return self.staff["clean"] is not None
+
     def cycle_repair_auto(self):
         """オート修繕を、次の設定に変える（const.REPAIR_AUTO の順にひと回り）。"""
         steps = const.REPAIR_AUTO
         self.repair_auto = steps[(steps.index(self.repair_auto) + 1) % len(steps)]
 
     def _auto_repairs(self):
-        """月末: 傷みが設定以上の部屋を、傷みの大きい順に直す（費用は手で直すときと同じ）。
+        """月末: 清掃スタッフが、傷みが設定以上の部屋を、傷みの大きい順に直す（費用は手で直すときと同じ）。
 
         今月末の支払いのぶんは残す。足りなければ、その部屋は見送る。
         """
-        if not self.repair_auto:
+        if not self.repair_auto or not self.can_auto_repair():
             return
         spare = self.funds - sum(self.month_bill().values())
         count = paid = skipped = 0

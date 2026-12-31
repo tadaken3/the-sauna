@@ -57,6 +57,7 @@ class Panel:
         self.on_sameshi = None  # 食事処の「サ飯」をえらんだとき（メイン画面が入れる）
         self.on_floor = None     # 建てる階が変わったとき（メイン画面が入れる）
         self.on_landmark = None  # まだ建てられない名物設備をえらんだとき（メイン画面が入れる）
+        self.on_hire = None  # オート修繕のカード: 清掃スタッフをやとう画面へ（main_view が入れる）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
@@ -694,6 +695,10 @@ class Panel:
             return
         if action == "repair_auto":  # オート修繕（店ぜんぶの設定）: お金は直すときに払うので、1 回で変える
             self.armed = None
+            if not game.can_auto_repair():  # 清掃スタッフがいない: やとう画面へ
+                if self.on_hire:
+                    self.on_hire("clean")
+                return self.flash(t.MSG_REPAIR_AUTO_STAFF)
             game.cycle_repair_auto()
             v = game.repair_auto
             return self.flash(t.MSG_REPAIR_AUTO_ON.format(v=v) if v else t.MSG_REPAIR_AUTO_OFF)
@@ -1091,7 +1096,7 @@ class Panel:
                      t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "repair_auto":
             v = game.repair_auto
-            lines = [t.CARD_REPAIR_AUTO, t.ON if v else t.OFF, t.CARD_REPAIR_AUTO_AT.format(v=v) if v else t.CARD_REPAIR_AUTO_ALL]
+            lines = [t.CARD_REPAIR_AUTO, *t.CARD_REPAIR_AUTO_WAIT] if not game.can_auto_repair() else [t.CARD_REPAIR_AUTO, t.ON if v else t.OFF, t.CARD_REPAIR_AUTO_AT.format(v=v) if v else t.CARD_REPAIR_AUTO_ALL]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      f"Lv{room['level']}" if cost is None else
@@ -1143,8 +1148,9 @@ class Panel:
             action, uikit.facility_icon(kind))
         cols = (c.WHITE, c.YELLOW, c.YELLOW if armed else c.LBLUE) if enabled else (c.GRAY,) * 3
         if action == "repair_auto":  # オンは緑の字とわく、オフは灰色: ひと目でわかるように
-            on = bool(game.repair_auto)
-            cols = (c.WHITE, c.LIME if on else c.GRAY, c.LBLUE if on else c.GRAY)
+            ready = game.can_auto_repair()
+            on = ready and bool(game.repair_auto)
+            cols = (c.WHITE, c.LIME if on else c.GRAY, c.LBLUE if on else c.GRAY) if ready else (c.GRAY, c.GRAY, c.YELLOW)
             if on:
                 pyxel.rectb(x, y, w, h, c.LIME)
         for i, line in enumerate(lines):

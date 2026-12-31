@@ -328,7 +328,7 @@ def habits(style, env):
            always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
     TVCM:  1 なら、1 億円の余裕ができるたびにテレビ CM を流す（お金の使い道としての効き目を測る）
     LAYOUT: near なら、毎月、水風呂と外気浴を、動かせる場所のうちサウナ（水風呂）にいちばん近いところへ動かす（動線を考える人）
-    REPAIR: 50 / 30 なら、手で直すかわりに、オート修繕（その傷み % 以上を月末に直す）にまかせる
+    REPAIR: 50 / 30 なら、手で直すかわりに、オート修繕（その傷み % 以上を月末に直す）にまかせる（清掃スタッフがいないあいだは手で直す）
     """
     if style == "idle":
         return {"goods": None, "ads": "0", "tv": False, "layout": None, "repair": 0}
@@ -495,7 +495,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")
-            if tick % 300 == 0 and style != "idle" and not habit["repair"]:
+            if tick % 300 == 0 and style != "idle" and not (habit["repair"] and game.can_auto_repair()):
                 for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
                     cost = game.repair_cost(room["id"])
                     if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:

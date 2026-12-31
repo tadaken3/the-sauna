@@ -185,6 +185,7 @@ class MainView:
         self.panel = Panel(game, self.lay, font, self.flash)
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
+        self.panel.on_hire = self.open_hire
         self.panel.on_landmark = self.open_landmark
         self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
         self.extend_sign = None        # 増築の札の、画面の範囲。描いたときに控える
@@ -290,9 +291,7 @@ class MainView:
                 if fix == "room":
                     self._open_master_room()
                 else:
-                    self._close_panels()
-                    self.manage.open()
-                    self.manage.tab, self.manage.pick = t.TABS.index("スタッフ"), "aufguss"
+                    self.open_hire("aufguss")
             if self.scorecard.go:  # やることの行: 直せるところへ
                 place, self.scorecard.go = self.scorecard.go, None
                 self._go_fix(place)
@@ -724,6 +723,8 @@ class MainView:
                 self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
             elif kind == "auto_repaired":
                 self.flash(t.MSG_AUTO_REPAIRED.format(n=x, cost=t.yen(amount)), 150)
+            elif kind == "auto_repair_stopped":
+                self.flash(t.MSG_REPAIR_AUTO_STOPPED, 240, "warn")
             elif kind == "auto_repair_failed":
                 self.flash(t.MSG_AUTO_REPAIR_FAILED.format(n=amount), 180, "warn")
             elif kind == "auto_ordered":
@@ -1039,6 +1040,12 @@ class MainView:
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
+
+    def open_hire(self, role):
+        """その役職をやとう画面へ: 応募者がいればえらぶ画面、いなければスタッフの一覧（求人広告のボタンがある）。"""
+        self._go_fix(("tab", "スタッフ"))
+        if self.manage.is_open and self.game.can_recruit(role) and self.game.applicants(role):
+            self.manage.pick = role
 
     def open_sameshi(self):
         """サ飯の画面へ（食事処のパネル・『サ飯の開発』のカードから）。"""
@@ -2028,7 +2035,8 @@ class MainView:
                 role = t.ROLES[data["role"]]
                 title = t.RIVAL_NEWS["poach"].format(name=data["rival"], role=role) if data["rival"] else t.QUIT_TITLE.format(role=role)
                 sub = t.QUIT_SUB_POACH if data["rival"] else t.QUIT_SUB
-                for i, line in enumerate(t.QUIT_ADVICE):
+                advice = (t.QUIT_ADVICE[0], t.QUIT_REPAIR) if data["role"] == "clean" and self.game.repair_auto else t.QUIT_ADVICE
+                for i, line in enumerate(advice):
                     self._text(x + (w - self.font.text_width(line)) // 2, y + 40 + i * 10, line, c.GRAY)
             elif self.overlay == "debt":
                 title, label = t.DEBT_TITLE, t.DEBT_BANK
