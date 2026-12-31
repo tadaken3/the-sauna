@@ -240,6 +240,8 @@ class MainView:
             key = next((k for k, rect in self._watch_buttons().items() if self.watch["menu"] and hit(rect, px, py)), None)
             if key == "back":
                 self.stop_watch()
+            elif key == "shoot":  # 見えているまま写真にする（ボタンは写さない）
+                self.watch["shoot"], self.watch["menu"] = True, WATCH_MENU_FRAMES
             elif key:  # 時計・日付を出す・しまう（つぎに眺めるときも同じ）
                 import device
                 if key == "clock":
@@ -1390,10 +1392,17 @@ class MainView:
         return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
                 "guests": (ox + 92, y, 44, c.BAR_H), "watch": (ox + 142, y, 46, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
 
+    def _shoot(self, name):
+        """いま描いてある絵を画像にして、シェアの画面をひらく（PC では保存する）。"""
+        import device
+        outcome = device.share(sharev.capture_png(), sharev.share_text(self.game, name))
+        self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+
     def _watch_buttons(self):
         """眺めるモードで、タップしたときに出るボタン。"""
         ox = self.lay.ox
-        return {"back": self._photo_buttons()["back"], "clock": (ox + c.CORE_W - 94, 1, 45, c.BAR_H), "date": (ox + c.CORE_W - 47, 1, 45, c.BAR_H)}
+        return {"back": self._photo_buttons()["back"], "shoot": (ox + c.CORE_W - 131, 1, 35, c.BAR_H),
+                "clock": (ox + c.CORE_W - 94, 1, 45, c.BAR_H), "date": (ox + c.CORE_W - 47, 1, 45, c.BAR_H)}
 
     def _draw_photo(self):
         """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
@@ -1417,8 +1426,7 @@ class MainView:
             sharev.draw_banner(g, name, self.font, self.screen_w)
         if p["shoot"]:  # ボタンを描く前の絵を画像にする
             p["shoot"] = False
-            outcome = device.share(sharev.capture_png(), sharev.share_text(g, name))
-            self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+            self._shoot(name)
         b = self._photo_buttons()
         self._button(b["back"], t.PHOTO_BACK)
         self._button(b["banner"], t.PHOTO_BANNER[0 if p["banner"] else 1])
@@ -1430,8 +1438,9 @@ class MainView:
     # --- 眺めるモード（7-234）: UI を消して、店の写しの中で客だけが動く ------------
     def start_watch(self):
         import device
-        self.watch = {"game": self.game.watch_copy(), "menu": WATCH_MENU_FRAMES}
+        self.watch = {"game": self.game.watch_copy(), "menu": WATCH_MENU_FRAMES, "shoot": False}
         self.sparkles = []
+        self.message = None  # 店の画面の知らせは持ちこまない
         device.hold_awake(True)
 
     def stop_watch(self):
@@ -1471,8 +1480,13 @@ class MainView:
         import device
         if device.clock_on or device.date_on:
             self._draw_clock(*device.clock(), clock=device.clock_on, date=device.date_on)
+        if self.watch["shoot"]:  # ボタンを描く前の絵を画像にする
+            self.watch["shoot"] = False
+            self._shoot(isov.store_name(self.game))
+        self._draw_toast()
         if self.watch["menu"]:
             b = self._watch_buttons()
+            self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
             back = b["back"]
             self._button(b["clock"], t.WATCH_CLOCK[0 if device.clock_on else 1])
             self._button(b["date"], t.WATCH_DATE[0 if device.date_on else 1])
@@ -1887,6 +1901,8 @@ class MainView:
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
         if self.scorecard.is_open or self.ads.is_open:  # 重ねた画面の中身にかぶらないよう、上の帯に出す
             y = 1
+        if self.watch:  # 時計とボタンにかぶらないよう、ボタンのすぐ下に出す
+            y = c.HUD_H + 8
         uikit.panel((x - 6, y - 1, tw + 12, 13), border=border)
         if mark:
             self._toast_mark(x + 3, y + 5, self.message_kind, col)

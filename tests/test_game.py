@@ -2208,8 +2208,8 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
         v.overlay, v.photo = None, {"banner": True, "guests": False, "shoot": False}
         v.start_watch()
         b = v._watch_buttons()
-        assert b["back"][0] + b["back"][2] + 4 + font.text_width(text_ja.WATCH_HINT) + 8 <= b["clock"][0]   # 案内の文とぶつからない
-        assert b["clock"][0] + b["clock"][2] <= b["date"][0]
+        assert b["back"][0] + b["back"][2] + 4 + font.text_width(text_ja.WATCH_HINT) + 8 <= b["shoot"][0]   # 案内の文とぶつからない
+        assert b["shoot"][0] + b["shoot"][2] <= b["clock"][0] and b["clock"][0] + b["clock"][2] <= b["date"][0]
         press = lambda key: v.tap((b[key][0] + b[key][2] // 2) * 2, (b[key][1] + b[key][3] // 2) * 2)
         press("clock")
         assert device.clock_on and not device.date_on and v.watch["menu"] == WATCH_MENU_FRAMES and v.manage.sound_changed
@@ -2235,6 +2235,46 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
     assert year >= 2026 and 1 <= month <= 12 and 1 <= day <= 31 and 0 <= week < 7 and 0 <= hour < 24 and 0 <= minute < 60
     monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes", "date": 1})
     assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False
+
+
+def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
+    """眺めるモードの「撮る」: 時計を描いたあと、ボタンを描く前の絵を 1 回だけシェアする。撮ったあとも眺めつづける。"""
+    import audio
+    import device
+    import pyxel
+    import text_ja
+    from view import main_view
+    from view.gfx import UIFont
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    monkeypatch.setattr(device, "hold_awake", lambda on: None)
+    monkeypatch.setattr(device, "clock_on", True)
+    monkeypatch.setattr(device, "date_on", False)
+    v = main_view.MainView(rich(), 512, font, small)
+    v.overlay, v.photo = None, {"banner": True, "guests": True, "shoot": False}
+    v.message = "店の画面の知らせ"
+    v.start_watch()
+    assert v.message is None
+    order = []
+    for name in ("_draw_scene", "_draw_guests", "_draw_sparkles", "_present_world"):
+        monkeypatch.setattr(v, name, lambda *a, **k: None)
+    monkeypatch.setattr(main_view.isov, "steam", lambda *a: None)
+    monkeypatch.setattr(main_view.isov, "scenery", lambda *a: None)
+    monkeypatch.setattr(main_view.ui, "rect", lambda *a: None)
+    v.scene_labels = []
+    monkeypatch.setattr(v, "_draw_clock", lambda *a, **k: order.append("clock"))
+    monkeypatch.setattr(v, "_button", lambda *a, **k: order.append("button"))
+    monkeypatch.setattr(v, "_draw_toast", lambda: None)
+    monkeypatch.setattr(v, "_text", lambda *a: None)
+    monkeypatch.setattr(main_view.sharev, "capture_png", lambda: order.append("photo") or b"png")
+    monkeypatch.setattr(device, "share", lambda png, text: "shared")
+    x, y, w, h = v._watch_buttons()["shoot"]
+    v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+    v._draw_watch()
+    assert order == ["clock", "photo"] + ["button"] * 4 and v.message == text_ja.MSG_SHARED and v.watch
+    order.clear()
+    v._draw_watch()
+    assert "photo" not in order
 
 
 def test_hospitality_and_fun_come_from_the_visit():
