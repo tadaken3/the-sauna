@@ -2263,14 +2263,16 @@ def test_watch_mode_without_people_is_an_empty_shop():
     g.staff["clean"] = g._new_staff(1, 1_200)
     run(g, 600)
     look = lambda: (list(g.customers), dict(g.staff), [(list(f.occupants), list(f.queue)) for f in g.world.facilities])
+    g.staff["aufguss"], g.aufguss, g.loyly = g._new_staff(1, 1_200), 1, 0
     before = look()
     assert before[0] and any(any(seats) for seats, _ in before[2])
     restore = _empty_shop(g)
     assert not g.customers and not any(g.staff.values()) and g.staff.keys() == before[1].keys()
     assert not any(any(f.occupants) or f.queue for f in g.world.facilities)
     assert [len(f.occupants) for f in g.world.facilities] == [len(seats) for seats, _ in before[2]]
+    assert g.loyly                                                # 熱波師がかけていたロウリュの蒸気は、立ちつづける
     restore()
-    assert look() == before
+    assert look() == before and g.loyly == 0
 
 
 def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):

@@ -139,14 +139,20 @@ GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足�
 
 
 def _empty_shop(game):
-    """店をだれもいないことにする（客もスタッフも）。開いたロッカー・波紋・丼など、人に合わせて動く絵も、まとめて止まる。もとにもどす関数を返す。"""
-    kept = game.customers, game.staff, [(fac, fac.occupants, fac.queue) for fac in game.world.facilities]
+    """店をだれもいないことにする（客もスタッフも）。開いたロッカー・波紋・丼など、人に合わせて動く絵も、まとめて止まる。もとにもどす関数を返す。
+
+    お湯の湯気・水面・ストーブの蒸気は動いたまま。熱波師がかけていたロウリュの蒸気は、オートロウリュとして立てる。
+    """
+    kept = game.customers, game.staff, [(fac, fac.occupants, fac.queue) for fac in game.world.facilities], game.loyly
+    if game.staff["aufguss"] and game.aufguss and not game.loyly:
+        game.loyly = 2
     game.customers, game.staff = [], {role: None for role in game.staff}
     for fac, seats, _ in kept[2]:
         fac.occupants, fac.queue = [None] * len(seats), []
 
     def restore():
         game.customers, game.staff = kept[:2]
+        game.loyly = kept[3]
         for fac, seats, queue in kept[2]:
             fac.occupants, fac.queue = seats, queue
     return restore
