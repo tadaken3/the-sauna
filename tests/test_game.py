@@ -1263,7 +1263,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "clock": False, "date": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": [], "review": [], "awake": False, "clock": False, "date": False, "logo": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
@@ -1272,7 +1272,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "clock": False, "date": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "clock": False, "date": False, "logo": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
@@ -2162,7 +2162,8 @@ def test_watching_moves_guests_but_never_the_shop():
     assert [(cu.x, cu.y, cu.state) for cu in g.customers] == guests
 
 
-def test_watch_mode_opens_from_photo_and_returns(monkeypatch):
+def test_watch_mode_opens_stops_and_returns(monkeypatch):
+    """眺める・撮影: 店の画面から 1 つの画面で。「とめる」で客も止まり、ボタンは出たままになる。もどると店の画面。"""
     import audio
     import device
     import pyxel
@@ -2173,22 +2174,30 @@ def test_watch_mode_opens_from_photo_and_returns(monkeypatch):
     held = []
     monkeypatch.setattr(device, "hold_awake", held.append)
     g = rich()
+    run(g, 600)
     v = MainView(g, 512, font, small)
-    v.overlay, v.photo = None, {"banner": True, "guests": False, "shoot": False}
+    v.overlay = None
     press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
-    b = v._photo_buttons()
-    row = sorted(b.values())
-    assert all(p[0] + p[2] <= q[0] for p, q in zip(row, row[1:]))  # ボタンどうしが重ならない
-    press(b["watch"])
-    assert v.watch and v.watch["game"] is not g and v.speed == 0 and held == [True]
+    v.manage.open()
+    v.manage.tab = len(__import__("text_ja").TABS) - 1
+    press(v.manage._other_buttons()["share"])
+    b = v._watch_buttons()
+    assert v.watch and not v.manage.is_open and v.watch["game"] is not g and v.speed == 0 and held == [True]
     assert not v.begin_move(256, 150) and v.can_pan(256, 4)       # 部屋は持ち上がらない。上のはしからもなぞれる
+    where = lambda: [(cu.x, cu.y, cu.state) for cu in v.watch["game"].customers]
+    press(b["still"])
+    still = where()
+    for _ in range(WATCH_MENU_FRAMES * 2):
+        v.step_watch()
+    assert still and where() == still and v.watch["menu"]
+    press(b["still"])
     for _ in range(WATCH_MENU_FRAMES):
         v.step_watch()
-    assert v.watch["menu"] == 0
+    assert where() != still and v.watch["menu"] == 0
     press(b["back"])                                              # 消えているあいだは、同じ場所を押しても出るだけ
     assert v.watch and v.watch["menu"] > 0
     press(b["back"])
-    assert v.watch is None and v.photo and held == [True, False]
+    assert v.watch is None and held == [True, False]
 
 
 def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
@@ -2203,13 +2212,17 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
     monkeypatch.setattr(audio, "play", lambda name: None)
     monkeypatch.setattr(device, "clock_on", False)
     monkeypatch.setattr(device, "date_on", False)
+    monkeypatch.setattr(device, "logo_on", False)
     for width in (512, 640):
         v = MainView(rich(), width, font, small)
-        v.overlay, v.photo = None, {"banner": True, "guests": False, "shoot": False}
+        v.overlay = None
         v.start_watch()
         b = v._watch_buttons()
-        assert b["back"][0] + b["back"][2] + 4 + font.text_width(text_ja.WATCH_HINT) + 8 <= b["shoot"][0]   # 案内の文とぶつからない
-        assert b["shoot"][0] + b["shoot"][2] <= b["clock"][0] and b["clock"][0] + b["clock"][2] <= b["date"][0]
+        assert b["back"][0] + b["back"][2] + 4 + font.text_width(text_ja.PHOTO_HINT) + 8 <= b["still"][0]   # 案内の文とぶつからない
+        for p in b.values():                                      # ボタンどうしが重ならない
+            assert v.lay.ox <= p[0] and p[0] + p[2] <= v.lay.ox + 256
+            assert sum(p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3] for q in b.values()) == 1
+        assert all(font.text_width(s) + 4 <= b[k][2] for k, labels in (*text_ja.PHOTO_OPTIONS.items(), ("still", text_ja.WATCH_STILL)) for s in labels)
         press = lambda key: v.tap((b[key][0] + b[key][2] // 2) * 2, (b[key][1] + b[key][3] // 2) * 2)
         press("clock")
         assert device.clock_on and not device.date_on and v.watch["menu"] == WATCH_MENU_FRAMES and v.manage.sound_changed
@@ -2221,6 +2234,12 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
         assert device.date_on and v.watch["menu"]
         press("date")
         assert not device.date_on
+        press("logo")
+        assert device.logo_on and not device.clock_on and not device.date_on
+        press("logo")
+        press("banner")
+        press("guests")
+        assert not device.logo_on and v.watch["banner"] and not v.watch["guests"]
         for clock, date in ((True, False), (False, True), (True, True)):
             dots, words = [], []
             with monkeypatch.context() as m:
@@ -2233,8 +2252,8 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
             assert not (clock and date) or max(r[3] for r in words) <= min(r[1] for r in dots)   # 日付と時刻が重ならない
     year, month, day, week, hour, minute = device.clock()
     assert year >= 2026 and 1 <= month <= 12 and 1 <= day <= 31 and 0 <= week < 7 and 0 <= hour < 24 and 0 <= minute < 60
-    monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes", "date": 1})
-    assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False
+    monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes", "date": 1, "logo": "on"})
+    assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False and device.load_meta()["logo"] is False
 
 
 def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
@@ -2250,11 +2269,12 @@ def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
     monkeypatch.setattr(device, "hold_awake", lambda on: None)
     monkeypatch.setattr(device, "clock_on", True)
     monkeypatch.setattr(device, "date_on", False)
+    monkeypatch.setattr(device, "logo_on", True)
     v = main_view.MainView(rich(), 512, font, small)
-    v.overlay, v.photo = None, {"banner": True, "guests": True, "shoot": False}
+    v.overlay = None
     v.message = "店の画面の知らせ"
     v.start_watch()
-    assert v.message is None
+    assert v.message == text_ja.MSG_WATCH                         # 店の画面の知らせは持ちこまない
     order = []
     for name in ("_draw_scene", "_draw_guests", "_draw_sparkles", "_present_world"):
         monkeypatch.setattr(v, name, lambda *a, **k: None)
@@ -2263,6 +2283,7 @@ def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
     monkeypatch.setattr(main_view.ui, "rect", lambda *a: None)
     v.scene_labels = []
     monkeypatch.setattr(v, "_draw_clock", lambda *a, **k: order.append("clock"))
+    monkeypatch.setattr(main_view.titlev, "edged_logo", lambda x, y, *a: order.append("logo" if y < 40 else "logo below"))
     monkeypatch.setattr(v, "_button", lambda *a, **k: order.append("button"))
     monkeypatch.setattr(v, "_draw_toast", lambda: None)
     monkeypatch.setattr(v, "_text", lambda *a: None)
@@ -2271,10 +2292,10 @@ def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
     x, y, w, h = v._watch_buttons()["shoot"]
     v.tap((x + w // 2) * 2, (y + h // 2) * 2)
     v._draw_watch()
-    assert order == ["clock", "photo"] + ["button"] * 4 and v.message == text_ja.MSG_SHARED and v.watch
+    assert order == ["clock", "logo", "photo"] + ["button"] * 8 and v.message == text_ja.MSG_SHARED and v.watch
     order.clear()
     v._draw_watch()
-    assert "photo" not in order
+    assert "photo" not in order and order[1] == "logo below"      # ボタンが出ているあいだは、下へよける
 
 
 def test_hospitality_and_fun_come_from_the_visit():

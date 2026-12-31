@@ -174,6 +174,7 @@ def load_meta():
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
             "clock": meta.get("clock") is True,  # 眺めるモードの時計（古い記録にはない: オフ）
+            "logo": meta.get("logo") is True,  # 眺めるモードのゲームのロゴ（古い記録にはない: オフ）
             "date": meta.get("date") is True,  # 眺めるモードの日付と曜日（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
             "slot": slot, "hat_log": hats, "passport": book}
@@ -280,6 +281,7 @@ def share(png, text):
 
 clock_on = False  # 眺めるモードに、いまの時刻を出すか（眺めるモードのボタン）
 date_on = False  # 同じく、日付と曜日を出すか
+logo_on = False  # 同じく、ゲームのロゴを出すか
 
 
 def clock():

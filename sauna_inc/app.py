@@ -48,7 +48,7 @@ class App:
         self.meta.setdefault("passport", passport.new())
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         plat.set_keep_awake(self.meta.get("awake", False))
-        plat.clock_on, plat.date_on = self.meta.get("clock", False), self.meta.get("date", False)
+        plat.clock_on, plat.date_on, plat.logo_on = (self.meta.get(k, False) for k in ("clock", "date", "logo"))
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
         self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
@@ -388,7 +388,7 @@ class App:
         if view.manage.sound_changed:
             view.manage.sound_changed = False
             self.meta["bgm"], self.meta["se"], self.meta["awake"] = audio.bgm_on, audio.se_on, plat.awake_on
-            self.meta["clock"], self.meta["date"] = plat.clock_on, plat.date_on
+            self.meta["clock"], self.meta["date"], self.meta["logo"] = plat.clock_on, plat.date_on, plat.logo_on
             plat.save_meta(self.meta)
         if view.manage.show_achievements:  # 経営 → その他 → 実績
             view.manage.show_achievements = False
