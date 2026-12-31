@@ -32,6 +32,21 @@ _GLYPHS = {
 LOGO, LOGO_PX = t.GAME_TITLE, 5  # ロゴの 1 ドット = 5px
 
 
+def logo_size(dot):
+    """点で書いた THE SAUNA の (幅, 高さ)。画面のドットで。"""
+    return (len(LOGO) * 6 - 1) * dot, 7 * dot
+
+
+def edged_logo(x, y, dot, col, edge):
+    """点で書いた THE SAUNA を、ふちどりつきで（絵の上でも読めるように）。x, y, dot は画面のドット。"""
+    dots = [(x + (i * 6 + k) * dot, y + row * dot) for i, ch in enumerate(LOGO)
+            for row, line in enumerate(_GLYPHS[ch]) for k, bit in enumerate(line) if bit == "1"]
+    for dx, dy in dots:
+        px.rect(dx - 2, dy - 2, dot + 4, dot + 4, edge)
+    for dx, dy in dots:
+        px.rect(dx, dy, dot, dot, col)
+
+
 class Title:
     def __init__(self, screen_w, font, has_save, shop=None, hats=False):
         self.w = screen_w
