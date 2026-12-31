@@ -1263,7 +1263,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": [], "review": [], "awake": False, "clock": False, "date": False, "logo": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     g = rich(2)
     run(g, MONTH + 3)
@@ -1272,7 +1272,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0, "hat_log": {},
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "clock": False, "date": False, "logo": False, "guide": False, "slot": 0, "hat_log": {},
                                   "passport": {"spent": {"hats": 0, "gold": 0}, "got": {}, "swapped": 0, "opened": [], "since": ""}}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
@@ -2009,6 +2009,312 @@ def test_repairs_show_up_in_the_monthly_accounts():
     g.repair(SAUNA)
     run(g, MONTH)
     assert g.history[-1]["costs"]["repair"] >= cost
+
+
+def test_auto_repair_fixes_worn_rooms_at_month_end(monkeypatch):
+    """オート修繕: はじめは「なし」。入れると、傷みが設定以上の部屋だけを、月末に、手で直すのと同じ費用で直す。"""
+    monkeypatch.setattr(const, "WEAR_BREAK", (50, 0.001))        # 50% を超えたままなら、かならず故障する
+    g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
+    assert g.repair_auto == 0
+    room["wear"] = 45.0
+    g._wear_rooms()
+    assert room["wear"] > 45                                     # なし: 直さない
+    g.cycle_repair_auto()
+    assert g.repair_auto == 50
+    room["wear"], other["wear"] = 80.0, 20.0
+    cost, funds, repairs = g.repair_cost(SAUNA), g.funds, g.month_repairs
+    g.events.clear()
+    g._wear_rooms()
+    assert room["wear"] == 0 and other["wear"] > 20 and not g.world.by_id[SAUNA].broken   # 故障の前に直す
+    assert g.funds == funds - cost and g.month_repairs == repairs + cost
+    assert g.events == [("auto_repaired", 1, 0, cost)]
+    g.cycle_repair_auto()
+    assert g.repair_auto == 30
+    g.cycle_repair_auto()
+    assert g.repair_auto == 0
+
+
+def test_auto_repair_keeps_the_money_for_the_monthly_bill():
+    g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    g.repair_auto = 30
+    room, other = g.room(SAUNA), next(r for r in g.rooms if r["id"] != SAUNA)
+    room["wear"], other["wear"] = 50.0, 40.0
+    g._rooms_changed()
+    bill = sum(g.month_bill().values())
+    g.funds = bill + g.repair_cost(SAUNA)                        # 1 部屋ぶんだけ余る: 傷みの大きいほうを直す
+    g._auto_repairs()
+    assert room["wear"] == 0 and other["wear"] == 40 and g.funds == bill
+    assert g.events[-1] == ("auto_repair_failed", 0, 0, 1)
+
+
+def test_auto_repair_setting_is_saved_and_older_saves_still_load():
+    g = G(1)
+    g.repair_auto = 30
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).repair_auto == 30
+    for bad in (None, 31, "50", True, []):
+        assert Game.from_dict(dict(data, repair_auto=bad)).repair_auto == 0
+    del data["repair_auto"]
+    assert Game.from_dict(data).repair_auto == 0
+
+
+def test_auto_repair_is_set_on_the_cleaners_page(monkeypatch):
+    """オート修繕: 切りかえは清掃スタッフの画面だけ。部屋の「管理」のカードは「修繕する」のとなりで、押すとその画面へ進む。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    v.open_room(SAUNA)
+    assert [card[0] for card in v.panel._room_groups()["care"]][:2] == ["repair", "repair_auto"]
+    v.panel._tap_card(("repair_auto", "sauna"))
+    m = v.manage
+    assert g.repair_auto == 0 and m.is_open and text_ja.TABS[m.tab] == "スタッフ" and m.person == "clean" and v.panel.room_id is None
+    x, y, w, h = m._person_buttons()["moves"]
+    funds, said = g.funds, []
+    m.flash = lambda msg, *a: said.append(msg)
+    for auto in (50, 30, 0):
+        m._tap_staff(x + w // 2, y + h // 2)
+        assert g.repair_auto == auto and font.text_width(text_ja.repair_auto_label(auto)) <= w - 6
+        assert m._staff_note("clean")[0] == text_ja.repair_auto_label(auto)
+        assert m._staff_buttons(0)["row"][0] + 122 + font.text_width(text_ja.repair_auto_label(auto)) <= m._staff_buttons(0)["hire"][0]
+    assert g.funds == funds and said == [text_ja.MSG_REPAIR_AUTO_ON.format(v=50), text_ja.MSG_REPAIR_AUTO_ON.format(v=30), text_ja.MSG_REPAIR_AUTO_OFF]
+
+
+def test_auto_repair_is_the_cleaners_job():
+    """オート修繕は清掃スタッフの仕事: いなければ直さず、カードからやとう画面へ。やめたら知らせて、次の人が来たら同じ設定で再開する。"""
+    import text_ja
+    from view.panel import Panel
+    g, said, asked = rich(), [], []
+    p = Panel(g, None, None, said.append)
+    p.room_id, p.on_cleaner = SAUNA, lambda: asked.append("clean")
+    g.staff["clean"] = None
+    p._tap_card(("repair_auto", "sauna"))
+    assert g.repair_auto == 0 and asked == ["clean"] and said == [text_ja.MSG_REPAIR_AUTO_STAFF]
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    g.repair_auto = 50
+    g.action_events.clear()
+    assert g.fire("clean") and ("auto_repair_stopped", 0, 0, 0) in g.action_events
+    g.room(SAUNA)["wear"] = 55.0
+    g._rooms_changed()
+    funds = g.funds
+    g._auto_repairs()
+    assert g.funds == funds and g.room(SAUNA)["wear"] == 55 and g.repair_auto == 50
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    g._auto_repairs()
+    assert g.room(SAUNA)["wear"] == 0
+
+
+def test_auto_repair_card_shows_on_or_off(monkeypatch):
+    import pyxel
+    import text_ja
+    from view import panel
+    from view.gfx import UIFont
+    from view.layout import Layout
+    from view.panel import Panel
+    font = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf"))
+    g = rich()
+    p = Panel(g, Layout(256), font, lambda *a: None)
+    p.room_id, seen = SAUNA, []
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    monkeypatch.setattr(p, "_text", lambda x, y, s, col: seen.append((s, col)))
+    monkeypatch.setattr(panel.uikit, "button", lambda *a, **k: None)
+    monkeypatch.setattr(panel.uikit, "icon", lambda *a: None)
+    frames = []
+    monkeypatch.setattr(panel.pyxel, "rectb", lambda *a: frames.append(a))
+    for auto, word, col in ((0, text_ja.OFF, const.GRAY), (50, "オン・傷み50%で", const.LIME), (30, "オン・傷み30%で", const.LIME)):
+        g.repair_auto = auto
+        seen.clear(), frames.clear()
+        p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))
+        assert (word, col) in seen and bool(frames) == bool(auto) and all(font.text_width(s) <= 72 for s, _ in seen)
+    g.staff["clean"] = None                                        # 設定がオンでも、清掃スタッフがいなければ「オン」と見せない
+    seen.clear(), frames.clear()
+    p._draw_card((10, 10, 72, 37), ("repair_auto", "sauna"))
+    assert [s for s, _ in seen][1:] == list(text_ja.CARD_REPAIR_AUTO_WAIT) and not frames
+
+
+def test_watching_moves_guests_but_never_the_shop():
+    """眺めるモード: 写しの中で客が入れかわっても、もとの店（日付・お金・在庫・乱数）は変わらない。月末も来ない。"""
+    g = rich()
+    add(g, "shop")
+    g.stock["hat"] = 5
+    run(g, 600)
+    before, rng, guests = json.dumps(g.to_dict()), g.rng.getstate(), [(cu.x, cu.y, cu.state) for cu in g.customers]
+    ghost = g.watch_copy()
+    first, left, seen = list(ghost.customers), 0, set()
+    for _ in range(MONTH * 3):                                    # 3 か月ぶんより長く眺める
+        ghost.watch_step()
+        seen.update(e[0] for e in ghost.events)
+        left += bool(ghost.customers)
+    assert left > MONTH * 2 and not any(cu in first for cu in ghost.customers)   # 客は入れかわりながら、いつづける
+    assert seen & {"pay", "totonou"} and not seen & {"incident", "judging", "inspector", "breakdown"}
+    assert (ghost.month, ghost.tick, ghost.stock) == (g.month, g.tick, g.stock)
+    assert json.dumps(g.to_dict()) == before and g.rng.getstate() == rng
+    assert [(cu.x, cu.y, cu.state) for cu in g.customers] == guests
+
+
+def test_watch_mode_opens_stops_and_returns(monkeypatch):
+    """眺める・撮影: 店の画面から 1 つの画面で。「とめる」で客も止まり、ボタンは出たままになる。もどると店の画面。"""
+    import audio
+    import device
+    import pyxel
+    from view.gfx import UIFont
+    from view.main_view import WATCH_MENU_FRAMES, MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    held = []
+    monkeypatch.setattr(device, "hold_awake", held.append)
+    g = rich()
+    run(g, 600)
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+    press = lambda rect: v.tap((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
+    v.manage.open()
+    v.manage.tab = len(__import__("text_ja").TABS) - 1
+    press(v.manage._other_buttons()["share"])
+    b = v._watch_buttons()
+    assert v.watch and not v.manage.is_open and v.watch["game"] is not g and v.speed == 0 and held == [True]
+    assert not v.begin_move(256, 150) and v.can_pan(256, 4)       # 部屋は持ち上がらない。上のはしからもなぞれる
+    where = lambda: [(cu.x, cu.y, cu.state) for cu in v.watch["game"].customers]
+    press(b["still"])
+    still = where()
+    for _ in range(WATCH_MENU_FRAMES * 2):
+        v.step_watch()
+    assert still and where() == still and v.watch["menu"]
+    press(b["still"])
+    for _ in range(WATCH_MENU_FRAMES):
+        v.step_watch()
+    assert where() != still and v.watch["menu"] == 0
+    press(b["back"])                                              # 消えているあいだは、同じ場所を押しても出るだけ
+    assert v.watch and v.watch["menu"] > 0
+    press(b["back"])
+    assert v.watch is None and held == [True, False]
+
+
+def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
+    """眺めるモードの時計と日付: 「もどる」が出ているあいだのボタンで別々に切りかえ、設定に残す。文字は左下におさまる。"""
+    import audio
+    import device
+    import pyxel
+    import text_ja
+    from view import gfx
+    from view.main_view import WATCH_MENU_FRAMES, MainView
+    font, small = gfx.UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    monkeypatch.setattr(device, "clock_on", False)
+    monkeypatch.setattr(device, "date_on", False)
+    monkeypatch.setattr(device, "logo_on", False)
+    for width in (512, 640):
+        v = MainView(rich(), width, font, small)
+        v.overlay = None
+        v.start_watch()
+        b = v._watch_buttons()
+        assert b["back"][0] + b["back"][2] + 4 + font.text_width(text_ja.PHOTO_HINT) + 8 <= b["still"][0]   # 案内の文とぶつからない
+        for p in b.values():                                      # ボタンどうしが重ならない
+            assert v.lay.ox <= p[0] and p[0] + p[2] <= v.lay.ox + 256
+            assert sum(p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3] for q in b.values()) == 1
+        assert all(font.text_width(s) + 4 <= b[k][2] for k, labels in (*text_ja.PHOTO_OPTIONS.items(), ("still", text_ja.WATCH_STILL)) for s in labels)
+        press = lambda key: v.tap((b[key][0] + b[key][2] // 2) * 2, (b[key][1] + b[key][3] // 2) * 2)
+        press("clock")
+        assert device.clock_on and not device.date_on and v.watch["menu"] == WATCH_MENU_FRAMES and v.manage.sound_changed
+        press("date")
+        press("clock")
+        assert device.date_on and not device.clock_on              # 片方だけでも出せる
+        v.watch["menu"] = 0
+        press("date")                                             # ボタンが消えているあいだは、出すだけ
+        assert device.date_on and v.watch["menu"]
+        press("date")
+        assert not device.date_on
+        press("logo")
+        assert device.logo_on and not device.clock_on and not device.date_on
+        press("logo")
+        press("banner")
+        press("guests")
+        assert not device.logo_on and v.watch["banner"] and not v.watch["guests"]
+        for clock, date in ((True, False), (False, True), (True, True)):
+            dots, words = [], []
+            with monkeypatch.context() as m:
+                m.setattr("view.main_view.ui.rect", lambda x, y, w, h, k: dots.append((x, y, x + w, y + h)))
+                m.setattr(v, "_text", lambda x, y, s, k: words.append((x, y, x + font.text_width(s), y + 9, s)))
+                v._draw_clock(2026, 12, 31, 4, 23, 59, clock=clock, date=date)
+            assert bool(dots) == clock and bool(words) == date
+            assert all(r[0] > 0 and r[2] < width // 4 and r[3] < 144 for r in dots + words)
+            assert not date or words[-1][4] == "2026年12月31日（木）"
+            assert not (clock and date) or max(r[3] for r in words) <= min(r[1] for r in dots)   # 日付と時刻が重ならない
+    year, month, day, week, hour, minute = device.clock()
+    assert year >= 2026 and 1 <= month <= 12 and 1 <= day <= 31 and 0 <= week < 7 and 0 <= hour < 24 and 0 <= minute < 60
+    monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes", "date": 1, "logo": "on"})
+    assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False and device.load_meta()["logo"] is False
+
+
+def test_watch_mode_without_people_is_an_empty_shop():
+    """「人なし」: 描くあいだだけ客もスタッフもいない店にし、描きおわったら元どおり（だれも消えない）。"""
+    from view.main_view import _empty_shop
+    g = rich()
+    g.staff["clean"] = g._new_staff(1, 1_200)
+    run(g, 600)
+    look = lambda: (list(g.customers), dict(g.staff), [(list(f.occupants), list(f.queue)) for f in g.world.facilities])
+    g.staff["aufguss"], g.aufguss, g.loyly = g._new_staff(1, 1_200), 1, 0
+    before = look()
+    assert before[0] and any(any(seats) for seats, _ in before[2])
+    restore = _empty_shop(g)
+    assert not g.customers and not any(g.staff.values()) and g.staff.keys() == before[1].keys()
+    assert not any(any(f.occupants) or f.queue for f in g.world.facilities)
+    assert [len(f.occupants) for f in g.world.facilities] == [len(seats) for seats, _ in before[2]]
+    assert g.loyly                                                # 熱波師がかけていたロウリュの蒸気は、立ちつづける
+    restore()
+    assert look() == before and g.loyly == 0
+
+
+def test_watch_mode_takes_a_photo_without_buttons(monkeypatch):
+    """眺めるモードの「撮る」: 時計を描いたあと、ボタンを描く前の絵を 1 回だけシェアする。撮ったあとも眺めつづける。"""
+    import audio
+    import device
+    import pyxel
+    import text_ja
+    from view import main_view
+    from view.gfx import UIFont
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    monkeypatch.setattr(device, "hold_awake", lambda on: None)
+    monkeypatch.setattr(device, "clock_on", True)
+    monkeypatch.setattr(device, "date_on", False)
+    monkeypatch.setattr(device, "logo_on", True)
+    v = main_view.MainView(rich(), 512, font, small)
+    v.overlay = None
+    v.message = "店の画面の知らせ"
+    v.start_watch()
+    assert v.message == text_ja.MSG_WATCH                         # 店の画面の知らせは持ちこまない
+    order = []
+    for name in ("_draw_scene", "_draw_guests", "_draw_sparkles", "_present_world"):
+        monkeypatch.setattr(v, name, lambda *a, **k: None)
+    monkeypatch.setattr(main_view.isov, "steam", lambda *a: None)
+    monkeypatch.setattr(main_view.isov, "scenery", lambda *a: None)
+    monkeypatch.setattr(main_view.ui, "rect", lambda *a: None)
+    v.scene_labels = []
+    monkeypatch.setattr(v, "_draw_clock", lambda *a, **k: order.append("clock"))
+    monkeypatch.setattr(main_view.titlev, "edged_logo", lambda x, y, *a: order.append("logo" if y < 40 else "logo below"))
+    monkeypatch.setattr(v, "_button", lambda *a, **k: order.append("button"))
+    monkeypatch.setattr(v, "_draw_toast", lambda: None)
+    monkeypatch.setattr(v, "_text", lambda *a: None)
+    monkeypatch.setattr(main_view.sharev, "capture_png", lambda: order.append("photo") or b"png")
+    monkeypatch.setattr(device, "share", lambda png, text: "shared")
+    x, y, w, h = v._watch_buttons()["shoot"]
+    v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+    v._draw_watch()
+    assert order == ["clock", "logo", "photo"] + ["button"] * 8 and v.message == text_ja.MSG_SHARED and v.watch
+    order.clear()
+    v._draw_watch()
+    assert "photo" not in order and order[1] == "logo below"      # ボタンが出ているあいだは、下へよける
 
 
 def test_hospitality_and_fun_come_from_the_visit():
@@ -4963,6 +5269,82 @@ def test_one_more_rules():
     assert [onemore.goals_of(n) for n in (0, 4, 5, 7)] == [(4,), (4, 5), (4, 5, 6), (4, 5, 6, 7)]
 
 
+def test_aufguss_event_row_leads_to_what_is_missing(monkeypatch):
+    """熱波師イベントを開けない店: 行をタップすると、部屋づくり → 求人広告 → やとう画面 と、次にそろえる所へ進む。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    g.staff["aufguss"], g.candidates["aufguss"] = None, []
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+
+    def press_event():
+        v.ads.open()
+        x, y, w, h = v.ads._row(0)
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+    assert v.ads._info("event")[3] == text_ja.MSG_EVENT_NO_ROOM      # 部屋がなければ、熱波師は募集もできない: 部屋が先
+    press_event()
+    assert not v.ads.is_open and v.panel.is_open and v.panel.pointed[0] in ("convert", "build")
+    v._close_panels()
+    add(g, "loyly")
+    funds = g.funds
+    press_event()
+    assert v.ads.is_open and v.ads.armed == "jobs" and g.funds == funds   # 応募がない: 求人広告をえらぶだけ（まだ払わない）
+    assert g.run_ad("jobs") and g.applicants("aufguss")
+    press_event()
+    assert not v.ads.is_open and v.manage.is_open and v.manage.pick == "aufguss"
+    assert g.hire("aufguss", 0) and v.ads.event_fix() is None
+
+
+def test_vacant_staff_rows_lead_to_the_room_or_the_job_ad(monkeypatch):
+    """スタッフの空いている席: 部屋がなければ建てる画面へ、応募がなければその場で求人広告（2 タップ）→ 応募者をえらぶ画面へ。"""
+    import audio
+    import pyxel
+    import text_ja
+    from view.gfx import UIFont
+    from view.main_view import MainView
+    font, small = UIFont(pyxel.Font("sauna_inc/assets/umplus_j12r.bdf")), pyxel.Font("sauna_inc/assets/umplus_j10r.bdf")
+    monkeypatch.setattr(audio, "play", lambda name: None)
+    g = rich()
+    g.goal = len(goals.GOALS)
+    g.staff = dict.fromkeys(g.staff)
+    g.candidates = {role: [] for role in const.STAFF_ROLES}
+    v = MainView(g, 512, font, small)
+    v.overlay = None
+
+    def press(role):
+        x, y, w, h = v.manage._staff_buttons(const.STAFF_ROLES.index(role))["hire"]
+        v.tap((x + w // 2) * 2, (y + h // 2) * 2)
+
+    def staff_tab():
+        v._close_panels()
+        v.manage.open()
+        v.manage.tab = text_ja.TABS.index("スタッフ")
+    for role, cards in (("cook", {("build", "restaurant")}), ("aufguss", {("convert", "sauna"), ("build", "loyly")})):
+        staff_tab()
+        press(role)
+        assert not v.manage.is_open and v.panel.is_open and v.panel.pointed in cards
+    add(g, "loyly")
+    staff_tab()
+    funds = g.funds
+    press("aufguss")
+    assert g.funds == funds and v.manage.armed == ("jobs", "aufguss")          # 1 回目は、えらぶだけ
+    press("clean")
+    assert g.funds == funds and v.manage.armed == ("jobs", "clean")            # ほかの席を押したら、そちらの 1 回目
+    press("aufguss"), press("aufguss")
+    assert g.funds < funds and g.applicants("aufguss") and v.manage.pick == "aufguss"
+    g.candidates["aufguss"], v.manage.pick = [], None                          # 来月まで出せない: 押しても払わない
+    funds = g.funds
+    press("aufguss"), press("aufguss")
+    assert g.funds == funds and v.manage.pick is None
+
+
 def test_one_more_follows_the_event(monkeypatch):
     """熱波師イベントのあとに始まる。1 杯で締めれば、いまのイベントと同じ結果。"""
     import audio
@@ -5555,3 +5937,25 @@ def test_every_recorded_sound_is_in_the_app():
         with wave.open("sauna_inc/" + path) as w:
             assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
             assert 1.0 < w.getnframes() / w.getframerate() < 2.5
+
+
+def test_temperature_sign_never_covers_the_wall_clock():
+    """12 分計と温度の札は、部屋の広さ・置く側・拡大率がどうでも重ならない（札だけは拡大しない）。"""
+    from view import iso as isov
+    iso = type("I", (), {"plan": staticmethod(lambda x, y, z=0: (x - y, (x + y) / 2 - z))})()
+    game = type("G", (), {"items": ["timer"]})()
+    for side in ("up", "down"):
+        for w in range(3, 9):
+            fac = type("F", (), {"side": side, "kind": "sauna", "temp": 90, "d": 3})()
+            box = (0, 0, w * const.CELL, 3 * const.CELL)
+            isov.LABELS = []
+            try:
+                isov._heat_sign(iso, game, fac, *box, None, "fire1", "line")
+                (fn, x, y, _), = isov.LABELS
+            finally:
+                isov.LABELS = None
+            cx, cy = isov._timer_at(iso, fac, *box)
+            assert x == cx
+            for zoom in const.ZOOMS:
+                top = y * zoom - (isov.SIGN_H if fn is isov._draw_sign_above else 0)
+                assert top + isov.SIGN_H <= (cy - 5) * zoom or top >= (cy + 5) * zoom

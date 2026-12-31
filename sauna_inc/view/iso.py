@@ -1701,14 +1701,19 @@ def _mats(iso, fac):
         pyxel.line(*iso.plan(a, fy + 0.5, h), *iso.plan(b, fy + 0.5, h), C["ui3"])
 
 
-TIMER_X, TIMER_Z = 14, -9
+TIMER_Z = -9
+
+
+def _timer_at(iso, fac, x0, y0, x1, y1):
+    """12 分計のまん中（絵の座標）。温度の札と縦にならべる。"""
+    fy, z = _wall_spot(fac, x0, y0, x1, y1)
+    ax, ay = iso.plan(_sign_x(fac, x0, x1), fy, z + TIMER_Z)
+    return ax, ay - 5
 
 
 def _timer(iso, fac, x0, y0, x1, y1):
     """12 分計: 壁かけの丸い時計。白い文字盤に、赤い長い針（12 分で一周）と黒い短い針。"""
-    fy, z = _wall_spot(fac, x0, y0, x1, y1)
-    ax, ay = iso.plan(x0 + TIMER_X, fy, z + TIMER_Z)
-    cy = ay - 5
+    ax, cy = _timer_at(iso, fac, x0, y0, x1, y1)
     pyxel.circ(ax, cy, 5, C["line"])
     pyxel.circ(ax, cy, 4, C["white0"])
     for k in range(4):  # 3 分ごとの目もり
@@ -1827,15 +1832,46 @@ def _draw_text(sx, sy, text, col, font):
         pyxel.text(sx, sy, text, C[col], font)
 
 
+SIGN_H = 12
+
+
 def _draw_sign(sx, sy, text, font, fg, bg):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, C[bg])
     pyxel.text(sx - tw // 2, sy + 1, text, C[fg], font)
 
 
+def _draw_sign_above(sx, sy, *args):
+    """(sx, sy) の上にのせる札（_draw_sign は、そこから下へ描く）。"""
+    _draw_sign(sx, sy - SIGN_H, *args)
+
+
 def _sign(iso, px, py, z, text, font, fg, bg):
     sx, sy = iso.plan(px, py, z)
     label(_draw_sign, sx, sy, text, font, fg, bg)
+
+
+def _heat_sign(iso, game, fac, x0, y0, x1, y1, font, fg, bg):
+    """サウナ室の温度の札。奥の部屋は奥の壁（ストーブの上。左の入口の看板とかさならないように）、手前の部屋は手前の低い壁に。
+
+    12 分計があれば、奥の部屋はその上に、手前の部屋はその下に付ける。札は拡大しても大きさが変わらないので、
+    時計のふちを起点にして、どの拡大率でもかさならないようにする。
+    """
+    text, up = f"{fac.temp}℃", fac.side == "up"
+    if "timer" in getattr(game, "items", ()) and fac.kind in c.ITEMS["timer"]["rooms"]:
+        ax, cy = _timer_at(iso, fac, x0, y0, x1, y1)
+        if up:
+            label(_draw_sign_above, ax, cy - 6, text, font, fg, bg)
+        else:
+            label(_draw_sign, ax, cy + 7, text, font, fg, bg)
+    elif up:
+        _sign(iso, _sign_x(fac, x0, x1), y0, 22 + 5 * fac.d, text, font, fg, bg)
+    else:
+        _sign(iso, _sign_x(fac, x0, x1), y1, 16, text, font, fg, bg)
+
+
+def _sign_x(fac, x0, x1):
+    return max((x0 + x1) / 2, x1 - fa.STOVE_W) if fac.side == "up" else (x0 + x1) / 2
 
 
 def _far_edge(fac, y0, y1):
@@ -1871,10 +1907,7 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
     if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss") and not iso.animated and _master_home(game, fac):  # 熱波師（動く画面では live が描く）
         _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _tool_of(game),
                 game.staff["aufguss"].get("nick"))
-    if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
-        _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
-    else:
-        _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
+    _heat_sign(iso, game, fac, x0, y0, x1, y1, font, "fire1", "line")
 
 
 def _mild(iso, game, fac, x0, y0, x1, y1, font):
@@ -1919,10 +1952,7 @@ def _mild(iso, game, fac, x0, y0, x1, y1, font):
         middle()
     if fac.side != "up":
         back_bench()
-    if fac.side == "up":
-        _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "water3", "noren0")
-    else:
-        _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "water3", "noren0")
+    _heat_sign(iso, game, fac, x0, y0, x1, y1, font, "water3", "noren0")
 
 
 def _wall_spot(fac, x0, y0, x1, y1, high=26):

@@ -19,6 +19,7 @@ from view import onemore
 from view import share as sharev
 from view.ads import AdsMenu
 from view.scorecard import Scorecard
+from view import title as titlev
 from view import tutorial as tutorialv
 from view import uikit
 from view.layout import Layout, hit
@@ -30,7 +31,7 @@ from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
-                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_NO_ROOM,
+                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_NO_ROOM, t.MSG_EVENT_NO_APPLICANT,
                    *(t.MSG_EVENT_BUSY.format(what=what, n=n) for what in t.EVENT_BUSY.values() for n in range(1, 5)))
 _GOOD_ENDINGS = ("完成！", "完了！", "広げた！", "できた！")
 # 知らせの重さ: (わくの色, 字の色)。good 成功・完成 / info ふつう / warn 注意 / bad 危険・失敗
@@ -39,6 +40,14 @@ GLOW_FRAMES = 45  # 建てた・広げた部屋が光る長さ
 CONFIRM_FRAMES = 90   # 「もう一度タップ」を待つ長さ
 TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
+PHOTO_LOGO_DOT = 3  # 撮影・眺めるモードのロゴの、1 ドットの大きさ（画面のドット）
+CLOCK_DOT = 3  # 眺めるモードの時計の、1 ドットの大きさ
+CLOCK_FONT = {  # その数字（3×5。離れても読めるように、部品の字より大きく描く）
+    ch: rows.split() for ch, rows in {
+        "0": "### #.# #.# #.# ###", "1": ".#. ##. .#. .#. ###", "2": "### ..# ### #.. ###", "3": "### ..# ### ..# ###",
+        "4": "#.# #.# ### ..# ..#", "5": "### #.. ### ..# ###", "6": "### #.. ### #.# ###", "7": "### ..# ..# ..# ..#",
+        "8": "### #.# ### #.# ###", "9": "### #.# ### ..# ###", ":": ". # . # ."}.items()}
+WATCH_MENU_FRAMES = 4 * c.FPS  # 眺めるモードで「もどる」を見せておく長さ
 NOTICE_FRAMES = 8 * c.FPS  # 「できるようになった」の帯を見せる長さ
 
 
@@ -129,6 +138,26 @@ WALL_LIFTS = (6, 12, 18, 24)  # 奥の壁・上の段をタップしたとき、
 GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足もとから左右と上）
 
 
+def _empty_shop(game):
+    """店をだれもいないことにする（客もスタッフも）。開いたロッカー・波紋・丼など、人に合わせて動く絵も、まとめて止まる。もとにもどす関数を返す。
+
+    お湯の湯気・水面・ストーブの蒸気は動いたまま。熱波師がかけていたロウリュの蒸気は、オートロウリュとして立てる。
+    """
+    kept = game.customers, game.staff, [(fac, fac.occupants, fac.queue) for fac in game.world.facilities], game.loyly
+    if game.staff["aufguss"] and game.aufguss and not game.loyly:
+        game.loyly = 2
+    game.customers, game.staff = [], {role: None for role in game.staff}
+    for fac, seats, _ in kept[2]:
+        fac.occupants, fac.queue = [None] * len(seats), []
+
+    def restore():
+        game.customers, game.staff = kept[:2]
+        game.loyly = kept[3]
+        for fac, seats, queue in kept[2]:
+            fac.occupants, fac.queue = seats, queue
+    return restore
+
+
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
@@ -141,7 +170,8 @@ class MainView:
         self.sparkles = []            # ととのった人のきらめき [平面図 x, y, 高さ, 残りフレーム, 階]
         self.confetti = []            # 紙ふぶき [x, y, vx, vy, 色, 残りフレーム]（実際の px）
         self.full_month = -1          # 「満員御礼」を出した月（月に 1 回）
-        self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
+
+        self.watch = None             # 眺めるモード {"game": 店の写し, "menu": ボタンを見せる残りフレーム, "still": 客も止める, "banner"・"guests": うつすもの, "shoot": 撮る}
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
@@ -183,6 +213,7 @@ class MainView:
         self.panel = Panel(game, self.lay, font, self.flash)
         self.panel.on_move = self.start_move
         self.panel.on_sameshi = self.open_sameshi
+        self.panel.on_cleaner = self.open_cleaner
         self.panel.on_landmark = self.open_landmark
         self.panel.on_floor = lambda floor: setattr(self, "floor", floor)
         self.extend_sign = None        # 増築の札の、画面の範囲。描いたときに控える
@@ -201,7 +232,7 @@ class MainView:
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open or self.photo or self.show):
+                or self.ads.is_open or self.watch or self.show):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -227,16 +258,15 @@ class MainView:
                 if again:  # 練習を、同じ人でもう一回
                     self._start_practice(seat)
             return None
-        if self.photo:  # 撮影モード: 下のボタンだけ受ける
-            b = self._photo_buttons()
-            if hit(b["back"], px, py):
-                self.photo = None
-            elif hit(b["banner"], px, py):
-                self.photo["banner"] = not self.photo["banner"]
-            elif hit(b["guests"], px, py):
-                self.photo["guests"] = not self.photo["guests"]
-            elif hit(b["shoot"], px, py):
-                self.photo["shoot"] = True
+        if self.watch:  # 眺めるモード: タップで「もどる」を出す・しまう
+            key = next((k for k, rect in self._watch_buttons().items() if self.watch["menu"] and hit(rect, px, py)), None)
+            if key == "back":
+                self.stop_watch()
+            elif key:
+                self.watch["menu"] = WATCH_MENU_FRAMES
+                self._tap_watch_option(key)
+            else:
+                self.watch["menu"] = 0 if self.watch["menu"] else WATCH_MENU_FRAMES
             return None
         # 経営メニューを開いているあいだは、待っている知らせを受けない（メニューの裏にあって見えない。
         # 資金の知らせの「銀行へ」で銀行を開いたとき、次の知らせがタップをぜんぶ取ってしまっていた）。閉じたら出る
@@ -275,6 +305,12 @@ class MainView:
             if self.tutorial.gate(self, px, py, hx, hy) != "pass":
                 return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
+            if self.ads.go:  # 熱波師イベントに足りないものを、そろえる画面へ
+                fix, self.ads.go = self.ads.go, None
+                if fix == "room":
+                    self._open_master_room()
+                else:
+                    self.open_hire("aufguss")
             if self.scorecard.go:  # やることの行: 直せるところへ
                 place, self.scorecard.go = self.scorecard.go, None
                 self._go_fix(place)
@@ -292,6 +328,14 @@ class MainView:
             return None
         if self.manage.is_open:
             result = self.manage.tap(px, py)
+            if self.manage.go_room:  # スタッフの空いている席の「つくる→」: 要る部屋を建てる画面へ
+                role, self.manage.go_room = self.manage.go_room, None
+                if role == "cook":
+                    self.open_build()
+                    self.panel.point(("build", c.ROLE_NEEDS[role][0]))
+                    self.flash(t.STAFF_NEEDS[role], 240)
+                else:
+                    self._open_master_room()
             if self.manage.replay_tutorial:  # 経営 → その他 →「研修」: いまのお店のまま、もう一度
                 self.manage.replay_tutorial = False
                 self.manage.close()
@@ -306,7 +350,7 @@ class MainView:
                 self.manage.share_requested = False
                 self.manage.close()
                 self._close_panels()
-                self.photo = {"banner": True, "guests": True, "shoot": False}  # 撮影モードへ
+                self.start_watch()  # 眺める・撮影
             return result
         if self.panel.tap(px, py):
             return None
@@ -696,6 +740,12 @@ class MainView:
                 self.flash((t.MSG_SOLD_OUT_AUTO if auto else t.MSG_SOLD_OUT).format(name=t.GOODS_NAMES[amount]), 150 if auto else 120, "warn")
             elif kind == "clearance":
                 self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
+            elif kind == "auto_repaired":
+                self.flash(t.MSG_AUTO_REPAIRED.format(n=x, cost=t.yen(amount)), 150)
+            elif kind == "auto_repair_stopped":
+                self.flash(t.MSG_REPAIR_AUTO_STOPPED, 240, "warn")
+            elif kind == "auto_repair_failed":
+                self.flash(t.MSG_AUTO_REPAIR_FAILED.format(n=amount), 180, "warn")
             elif kind == "auto_ordered":
                 self.flash(t.MSG_AUTO_ORDERED.format(cost=t.yen(amount)), 150)
             elif kind == "auto_order_failed":
@@ -783,8 +833,8 @@ class MainView:
             self.manage.draw(self.message if showing else None, TOAST_KINDS[self.message_kind])
             self._draw_tutorial()
             return
-        if self.photo:
-            return self._draw_photo()
+        if self.watch:
+            return self._draw_watch()
         if self.share_pending:
             self.share_pending = False
             self._share()
@@ -819,6 +869,8 @@ class MainView:
         placed = []
         for fn, x, y, args in self.scene_labels + frame_labels:  # 字のある札は拡大せずに描く（にじまない）
             sx, sy = self.to_screen(x, y)
+            if fn is isov._draw_sign_above:  # ここから先は、ふつうの札と同じにあつかう
+                fn, sy = isov._draw_sign, sy - isov.SIGN_H
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
                 right = self.screen_w
@@ -963,6 +1015,8 @@ class MainView:
         """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
         S = c.UI_SCALE
         self.drag_mode = "pan"
+        if self.watch:  # 眺めるモード: 帯もボタンもないので、どこからでも
+            return True
         self._sync_panel_side()
         if self.panel.strip_open() and not self.panel.place and not self.panel.look \
                 and hit(self.panel._pick_area(), sx // S, sy // S):
@@ -990,7 +1044,7 @@ class MainView:
 
     def begin_move(self, sx, sy):
         """長押し: 指の下の部屋を持ち上げる。持ち上げたら True。"""
-        if self.tutorial is not None:  # 研修のあいだは持ち上げない
+        if self.tutorial is not None or self.watch:  # 研修・眺めるモードのあいだは持ち上げない
             return False
         room = self._room_at_screen(sx, sy)
         if room is None:
@@ -1003,6 +1057,18 @@ class MainView:
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
+
+    def open_hire(self, role):
+        """その役職をやとう画面へ: 応募者がいればえらぶ画面、いなければスタッフの一覧（求人広告のボタンがある）。"""
+        self._go_fix(("tab", "スタッフ"))
+        if self.manage.is_open and not self.game.staff[role] and self.game.can_recruit(role) and self.game.applicants(role):
+            self.manage.pick = role
+
+    def open_cleaner(self):
+        """清掃スタッフの画面へ（オート修繕の切りかえがある）。いなければ、やとう画面へ。"""
+        self.open_hire("clean")
+        if self.manage.is_open and self.game.staff["clean"]:
+            self.manage.person = "clean"
 
     def open_sameshi(self):
         """サ飯の画面へ（食事処のパネル・『サ飯の開発』のカードから）。"""
@@ -1321,41 +1387,132 @@ class MainView:
             self.flash(t.MSG_FULL_HOUSE, 150, "good")
             self.celebrate(50)
 
-    def _photo_buttons(self):
-        ox, y = self.lay.ox, 1  # 上のはし（下にはシェアの帯が出るので）
-        return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
-                "guests": (ox + 92, y, 44, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
+    # --- 眺めるモード（7-234）: UI を消して、店の写しの中で客だけが動く。撮影もここ ------------
+    def _watch_buttons(self):
+        """眺めるモードのボタン: 上の段に もどる・とめる・撮る、下の段に うつすものの切りかえ（text_ja.PHOTO_OPTIONS の順）。"""
+        ox, y = self.lay.ox, 1  # 上のはし（下には帯が出るので）
+        b = {"back": (ox + 2, y, 40, c.BAR_H), "still": (ox + c.CORE_W - 112, y, 46, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
+        b.update({key: (ox + 2 + i * 51, y + c.BAR_H + 2, 48, c.BAR_H) for i, key in enumerate(t.PHOTO_OPTIONS)})
+        return b
 
-    def _draw_photo(self):
-        """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
-        import device
-        g, p = self.game, self.photo
-        self._draw_scene()
-        isov.LABELS = []
-        isov.steam(self.iso, g, self.floor)
-        if p["guests"]:
-            self._draw_guests(solid=True)
+    def _tap_watch_option(self, key):
+        """とめる・撮る・うつすものの切りかえ。帯と客は眺めているあいだだけ、時計・日付・ロゴは覚えておく。"""
+        if key == "shoot":  # 見えているまま写真にする（ボタンは写さない）
+            self.watch["shoot"] = True
+        elif key in self.watch:  # still / banner / guests
+            self.watch[key] = not self.watch[key]
         else:
-            self._draw_guest_list(self.iso, [])  # 客は消しても、熱波師は写す
-        isov.scenery(self.iso, g, self.floor)
-        isov.LABELS = None  # 行列の札などは写さない
-        self._present_world()
-        for fn, x, y, args in self.scene_labels:  # 看板と温度の札は写す
-            sx, sy = self.to_screen(x, y)
-            fn(round(sx), round(sy), *args)
-        name = isov.store_name(g)
-        if p["banner"]:
-            sharev.draw_banner(g, name, self.font, self.screen_w)
-        if p["shoot"]:  # ボタンを描く前の絵を画像にする
-            p["shoot"] = False
-            outcome = device.share(sharev.capture_png(), sharev.share_text(g, name))
-            self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
-        b = self._photo_buttons()
-        self._button(b["back"], t.PHOTO_BACK)
-        self._button(b["banner"], t.PHOTO_BANNER[0 if p["banner"] else 1])
-        self._button(b["guests"], t.PHOTO_GUESTS[0 if p["guests"] else 1])
-        self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
+            import device
+            setattr(device, key + "_on", not getattr(device, key + "_on"))
+            self.manage.sound_changed = True  # app.py が設定を残す
+
+    def start_watch(self):
+        import device
+        self.watch = {"game": self.game.watch_copy(), "menu": WATCH_MENU_FRAMES, "still": False, "banner": False, "guests": True, "shoot": False}
+        self.sparkles = []
+        self.flash(t.MSG_WATCH, 120)  # 店の画面の知らせは、ここで消える
+        device.hold_awake(True)
+
+    def stop_watch(self):
+        """写しを捨てて、店の画面にもどる。"""
+        import device
+        self.watch = None
+        self.sparkles = []
+        device.hold_awake(False)
+
+    def step_watch(self):
+        """毎フレーム: 写しを ×1 の速さで進める。「とめる」のあいだは、構図を決められるように、客も止めてボタンも出したままにする。"""
+        if self.watch["still"]:
+            return
+        g = self.watch["game"]
+        self.watch["menu"] = max(0, self.watch["menu"] - 1)
+        g.watch_step()
+        for kind, x, y, _ in g.events:
+            if kind == "totonou":  # 札は出さず、きらめきだけ
+                floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1 for cu in g.customers) else 0
+                self._sparkle(x + 4, y + 4, floor)
+
+    def _draw_watch(self):
+        real, self.game = self.game, self.watch["game"]  # 描くあいだだけ、写しの店を見る
+        people = self.watch["guests"]
+        hidden = None if people else _empty_shop(self.game)
+        try:
+            self._draw_scene()
+            isov.LABELS = []
+            isov.steam(self.iso, self.game, self.floor)
+            self._draw_guests(solid=True)
+            isov.scenery(self.iso, self.game, self.floor)
+            if people:
+                self._draw_sparkles()
+            isov.LABELS = None
+            self._present_world()
+            for fn, x, y, args in self.scene_labels:  # 温度などの札は消す。店の看板とのれんの字は、建物の一部なので残す
+                if fn not in (isov._draw_sign, isov._draw_sign_above):
+                    sx, sy = self.to_screen(x, y)
+                    fn(round(sx), round(sy), *args)
+        finally:
+            if hidden:
+                hidden()
+            self.game = real
+        self._draw_watch_extras()
         self._draw_toast()
+        if self.watch["menu"]:
+            self._draw_watch_buttons()
+
+    def _draw_watch_extras(self):
+        """店の絵にのせるもの（帯・時計・日付・ロゴ）を描き、「撮る」が押されていれば、ボタンを描く前のこの絵を写真にする。
+
+        ボタンが出ているあいだ、ロゴはその下へよける（写真では、すみに写す）。
+        """
+        import device
+        mode = self.watch
+        name = isov.store_name(self.game)
+        if mode["banner"]:
+            sharev.draw_banner(self.game, name, self.font, self.screen_w)
+        if device.clock_on or device.date_on:
+            self._draw_clock(*device.clock(), clock=device.clock_on, date=device.date_on, bottom=c.BAR_Y - 12 if mode["banner"] else c.CORE_H)
+        if device.logo_on:
+            w, _ = titlev.logo_size(PHOTO_LOGO_DOT)
+            y = 80 if mode["menu"] and not mode["shoot"] else 20
+            titlev.edged_logo(self.screen_w - w - 20, y, PHOTO_LOGO_DOT, ui.col(c.WHITE), ui.col(c.BLACK))
+        if mode["shoot"]:
+            mode["shoot"] = False
+            outcome = device.share(sharev.capture_png(), sharev.share_text(self.game, name))
+            self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+
+    def _draw_watch_buttons(self):
+        import device
+        b, w = self._watch_buttons(), self.watch
+        self._button(b["back"], t.PHOTO_BACK)
+        self._button(b["still"], t.WATCH_STILL[0 if w["still"] else 1])
+        self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
+        for key, labels in t.PHOTO_OPTIONS.items():
+            on = w[key] if key in w else getattr(device, key + "_on")
+            self._button(b[key], labels[0 if on else 1])
+        x = b["back"][0] + b["back"][2] + 4
+        ui.rect(x, b["back"][1] + 1, self.font.text_width(t.PHOTO_HINT) + 8, c.BAR_H - 2, c.BLACK)
+        self._text(x + 4, b["back"][1] + 3, t.PHOTO_HINT, c.WHITE)
+
+    def _draw_clock(self, year, month, day, week, hour, minute, clock=True, date=False, bottom=c.CORE_H):
+        """いまの時刻（24 時間）と日付を、左下のすみに大きめのドットの数字で（店は右下へのびるので、左下は客と重ならない）。bottom: 絵の下のはし（帯があれば、その上）。昼でも夜でも読めるように、黒くふちどる。日付と曜日は、その上に小さく。"""
+        if date:
+            text = t.WATCH_TODAY.format(y=year, m=month, d=day, w=t.WATCH_WEEK[week])
+            x, y = 10, bottom - 10 - (5 * CLOCK_DOT + 14 if clock else 11)
+            for dx, dy in ((-0.5, 0), (0.5, 0), (0, -0.5), (0, 0.5)):  # 画面の 1 ドットぶん。太いと字がつぶれる
+                self._text(x + dx, y + dy, text, c.BLACK)
+            self._text(x, y, text, c.WHITE)
+        if not clock:
+            return
+        text = f"{hour:02d}:{minute:02d}"
+        x, y = 10, bottom - 5 * CLOCK_DOT - 10
+        dots = []
+        for ch in text:
+            dots += [(x + i * CLOCK_DOT, y + j * CLOCK_DOT) for j, row in enumerate(CLOCK_FONT[ch]) for i, on in enumerate(row) if on == "#"]
+            x += (len(CLOCK_FONT[ch][0]) + 1) * CLOCK_DOT
+        for dx, dy in dots:
+            ui.rect(dx - 1, dy - 1, CLOCK_DOT + 2, CLOCK_DOT + 2, c.BLACK)
+        for dx, dy in dots:
+            ui.rect(dx, dy, CLOCK_DOT, CLOCK_DOT, c.WHITE)
 
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""
@@ -1742,6 +1899,8 @@ class MainView:
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
         if self.scorecard.is_open or self.ads.is_open:  # 重ねた画面の中身にかぶらないよう、上の帯に出す
             y = 1
+        if self.watch:  # 時計とボタンにかぶらないよう、ボタンのすぐ下に出す
+            y = c.BAR_H * 2 + 8
         uikit.panel((x - 6, y - 1, tw + 12, 13), border=border)
         if mark:
             self._toast_mark(x + 3, y + 5, self.message_kind, col)
@@ -1853,7 +2012,7 @@ class MainView:
     def _notice_shown(self):
         """帯を見せているか。メニューやパネル・重ねる知らせが開いている間は隠す（残りの時間も減らさない）。"""
         return self.notice is not None and not (self.menu_open() or self.overlay or self.panel.is_open
-                                                or self.focus.is_open or self.photo)
+                                                or self.focus.is_open or self.watch)
 
     def _notice_rect(self):
         g = self.game
@@ -1943,7 +2102,8 @@ class MainView:
                 role = t.ROLES[data["role"]]
                 title = t.RIVAL_NEWS["poach"].format(name=data["rival"], role=role) if data["rival"] else t.QUIT_TITLE.format(role=role)
                 sub = t.QUIT_SUB_POACH if data["rival"] else t.QUIT_SUB
-                for i, line in enumerate(t.QUIT_ADVICE):
+                advice = (t.QUIT_ADVICE[0], t.QUIT_REPAIR) if data["role"] == "clean" and self.game.repair_auto else t.QUIT_ADVICE
+                for i, line in enumerate(advice):
                     self._text(x + (w - self.font.text_width(line)) // 2, y + 40 + i * 10, line, c.GRAY)
             elif self.overlay == "debt":
                 title, label = t.DEBT_TITLE, t.DEBT_BANK

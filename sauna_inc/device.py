@@ -173,6 +173,9 @@ def load_meta():
     return {**dev, "best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
+            "clock": meta.get("clock") is True,  # 眺めるモードの時計（古い記録にはない: オフ）
+            "logo": meta.get("logo") is True,  # 眺めるモードのゲームのロゴ（古い記録にはない: オフ）
+            "date": meta.get("date") is True,  # 眺めるモードの日付と曜日（古い記録にはない: オフ）
             "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
             "slot": slot, "hat_log": hats, "passport": book}
 
@@ -276,6 +279,24 @@ def share(png, text):
         return None
 
 
+clock_on = False  # 眺めるモードに、いまの時刻を出すか（眺めるモードのボタン）
+date_on = False  # 同じく、日付と曜日を出すか
+logo_on = False  # 同じく、ゲームのロゴを出すか
+
+
+def clock():
+    """端末のいま (年, 月, 日, 曜日, 時, 分)。曜日は 0 が日曜。ブラウザでは、端末の時間帯がまちがいなく入る JavaScript の時計を見る。"""
+    if js is not None:
+        try:
+            now = js.Date.new()
+            return int(now.getFullYear()), int(now.getMonth()) + 1, int(now.getDate()), int(now.getDay()), int(now.getHours()), int(now.getMinutes())
+        except Exception:
+            pass
+    import datetime
+    now = datetime.datetime.now()
+    return now.year, now.month, now.day, now.isoweekday() % 7, now.hour, now.minute
+
+
 awake_on = False  # 画面を消さない設定（経営 → その他）
 
 
@@ -287,6 +308,17 @@ def set_keep_awake(on):
         return False
     try:
         js.window.saunaKeepAwake(awake_on)
+        return True
+    except Exception:
+        return False
+
+
+def hold_awake(on):
+    """眺めるモードのあいだだけ、画面を消さない。「画面を消さない」の設定（awake_on）は変えない。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaKeepAwake(bool(on) or awake_on)
         return True
     except Exception:
         return False
