@@ -283,16 +283,16 @@ date_on = False  # 同じく、日付と曜日を出すか
 
 
 def clock():
-    """端末のいま (月, 日, 曜日, 時, 分)。曜日は 0 が日曜。ブラウザでは、端末の時間帯がまちがいなく入る JavaScript の時計を見る。"""
+    """端末のいま (年, 月, 日, 曜日, 時, 分)。曜日は 0 が日曜。ブラウザでは、端末の時間帯がまちがいなく入る JavaScript の時計を見る。"""
     if js is not None:
         try:
             now = js.Date.new()
-            return int(now.getMonth()) + 1, int(now.getDate()), int(now.getDay()), int(now.getHours()), int(now.getMinutes())
+            return int(now.getFullYear()), int(now.getMonth()) + 1, int(now.getDate()), int(now.getDay()), int(now.getHours()), int(now.getMinutes())
         except Exception:
             pass
     import datetime
     now = datetime.datetime.now()
-    return now.month, now.day, now.isoweekday() % 7, now.hour, now.minute
+    return now.year, now.month, now.day, now.isoweekday() % 7, now.hour, now.minute
 
 
 awake_on = False  # 画面を消さない設定（経営 → その他）

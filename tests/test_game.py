@@ -2212,13 +2212,13 @@ def test_watch_clock_and_date_turn_on_and_off(monkeypatch):
             with monkeypatch.context() as m:
                 m.setattr("view.main_view.ui.rect", lambda x, y, w, h, k: dots.append((x, y, x + w, y + h)))
                 m.setattr(v, "_text", lambda x, y, s, k: words.append((x, y, x + font.text_width(s), y + 9, s)))
-                v._draw_clock(12, 31, 4, 23, 59, clock=clock, date=date)
+                v._draw_clock(2026, 12, 31, 4, 23, 59, clock=clock, date=date)
             assert bool(dots) == clock and bool(words) == date
             assert all(r[0] > 0 and r[2] < width // 4 and r[3] < 144 for r in dots + words)
-            assert not date or words[-1][4] == "12月31日（木）"
+            assert not date or words[-1][4] == "2026年12月31日（木）"
             assert not (clock and date) or max(r[3] for r in words) <= min(r[1] for r in dots)   # 日付と時刻が重ならない
-    month, day, week, hour, minute = device.clock()
-    assert 1 <= month <= 12 and 1 <= day <= 31 and 0 <= week < 7 and 0 <= hour < 24 and 0 <= minute < 60
+    year, month, day, week, hour, minute = device.clock()
+    assert year >= 2026 and 1 <= month <= 12 and 1 <= day <= 31 and 0 <= week < 7 and 0 <= hour < 24 and 0 <= minute < 60
     monkeypatch.setattr(device, "load", lambda key=None: {"clock": "yes", "date": 1})
     assert device.load_meta()["clock"] is False and device.load_meta()["date"] is False
 

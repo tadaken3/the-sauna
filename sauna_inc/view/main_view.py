@@ -1475,10 +1475,10 @@ class MainView:
             ui.rect(x, back[1] + 1, w + 8, c.BAR_H - 2, c.BLACK)
             self._text(x + 4, back[1] + 3, t.WATCH_HINT, c.WHITE)
 
-    def _draw_clock(self, month, day, week, hour, minute, clock=True, date=False):
+    def _draw_clock(self, year, month, day, week, hour, minute, clock=True, date=False):
         """いまの時刻（24 時間）と日付を、左下のすみに大きめのドットの数字で（店は右下へのびるので、左下は客と重ならない）。昼でも夜でも読めるように、黒くふちどる。日付と曜日は、その上に小さく。"""
         if date:
-            text = t.WATCH_TODAY.format(m=month, d=day, w=t.WATCH_WEEK[week])
+            text = t.WATCH_TODAY.format(y=year, m=month, d=day, w=t.WATCH_WEEK[week])
             x, y = 10, c.CORE_H - 10 - (5 * CLOCK_DOT + 14 if clock else 11)
             for dx, dy in ((-0.5, 0), (0.5, 0), (0, -0.5), (0, 0.5)):  # 画面の 1 ドットぶん。太いと字がつぶれる
                 self._text(x + dx, y + dy, text, c.BLACK)
