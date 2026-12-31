@@ -19,6 +19,8 @@
 #     ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / APPLE_TEAM_ID
 #   Secrets（自分で持つ配布用の証明書。tools/ios_signing.sh で作る）:
 #     IOS_DIST_P12_BASE64 / IOS_DIST_P12_PASSWORD / IOS_PROFILE_BASE64
+#   広告の計測（Meta SDK。docs/meta_sdk.md。両方とも空なら、計測なしのアプリになる）:
+#     Variables の META_APP_ID / Secrets の META_CLIENT_TOKEN
 # アプリの識別子は、プロジェクトに書いてある tadaken3.saunainc を使う。
 name: iOS 配信（TestFlight / App Store）
 run-name: "iOS 配信${{ github.event_name == 'workflow_dispatch' && '（手動）' || '' }} ${{ github.ref_name }}"
@@ -68,6 +70,8 @@ jobs:
       P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
       PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
       BUILD_NUMBER: ${{ github.run_number }}
+      META_APP_ID: ${{ vars.META_APP_ID }}
+      META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN }}
     steps:
       - name: 登録もれの確認
         run: |
@@ -78,6 +82,16 @@ jobs:
           done
           if [ -n "$missing" ]; then
             echo "::error::登録されていません:$missing（docs/ios_testflight.md を参照）"
+            exit 1
+          fi
+          # 広告の計測（Meta SDK）: 両方あるか、両方ないか
+          if [ -z "$META_APP_ID" ] && [ -z "$META_CLIENT_TOKEN" ]; then
+            echo "::warning::META_APP_ID と META_CLIENT_TOKEN がないので、広告の計測なしでビルドします（docs/meta_sdk.md）"
+          elif [ -z "$META_APP_ID" ] || [ -z "$META_CLIENT_TOKEN" ]; then
+            echo "::error::META_APP_ID（Variables）と META_CLIENT_TOKEN（Secrets）は、両方登録してください（docs/meta_sdk.md）"
+            exit 1
+          elif ! printf '%s' "$META_APP_ID" | grep -qE '^[0-9]+$'; then
+            echo "::error::META_APP_ID は数字だけです（docs/meta_sdk.md）"
             exit 1
           fi
 
@@ -199,6 +213,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            META_APP_ID="$META_APP_ID" \
+            META_CLIENT_TOKEN="$META_CLIENT_TOKEN" \
             CODE_SIGNING_ALLOWED=NO | tail -n 5
 
       - name: 自分の証明書で署名して App Store Connect に送る

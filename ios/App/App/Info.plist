@@ -4,6 +4,22 @@
 <dict>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>お店のシェア画像を写真に保存するために使います。</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>広告を見てこのゲームを始めた人の数を調べ、広告を見直すために使います。許可しなくても、ゲームは同じように遊べます。</string>
+	<key>FacebookAppID</key>
+	<string>$(META_APP_ID)</string>
+	<key>FacebookClientToken</key>
+	<string>$(META_CLIENT_TOKEN)</string>
+	<key>FacebookDisplayName</key>
+	<string>THE SAUNA</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<true/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<true/>
+	<key>FBSDKAutoLogMetaDataEnabled</key>
+	<false/>
+	<key>FBSDKAutoLogProductImprovementEnabled</key>
+	<false/>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>

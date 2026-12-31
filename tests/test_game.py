@@ -5959,3 +5959,21 @@ def test_temperature_sign_never_covers_the_wall_clock():
             for zoom in const.ZOOMS:
                 top = y * zoom - (isov.SIGN_H if fn is isov._draw_sign_above else 0)
                 assert top + isov.SIGN_H <= (cy - 5) * zoom or top >= (cy + 5) * zoom
+
+
+def test_ios_ad_measurement_is_off_without_ids_and_declared():
+    """広告の計測（Meta SDK）: 値は外から入れる（リポジトリでは空）。申告と許可の文がそろっている。"""
+    import os
+    import plistlib
+    root = os.path.join(os.path.dirname(__file__), "..")
+    with open(os.path.join(root, "ios/App/App/Info.plist"), "rb") as f:
+        info = plistlib.load(f)
+    assert info["FacebookAppID"] == "$(META_APP_ID)" and info["FacebookClientToken"] == "$(META_CLIENT_TOKEN)"
+    assert info["NSUserTrackingUsageDescription"]
+    assert info["FBSDKAutoLogMetaDataEnabled"] is False and info["FBSDKAutoLogProductImprovementEnabled"] is False
+    with open(os.path.join(root, "ios/App/App/PrivacyInfo.xcprivacy"), "rb") as f:
+        privacy = plistlib.load(f)
+    assert privacy["NSPrivacyTracking"] is True and privacy["NSPrivacyTrackingDomains"]   # 追跡ありなら、送り先も要る
+    with open(os.path.join(root, "ios/App/App.xcodeproj/project.pbxproj"), encoding="utf-8") as f:
+        project = f.read()
+    assert project.count('META_APP_ID = "";') == 2 and project.count('META_CLIENT_TOKEN = "";') == 2

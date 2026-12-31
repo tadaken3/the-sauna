@@ -67,7 +67,7 @@ gh api -X POST repos/tadaken3/the-sauna/actions/workflows/asc-metadata.yml/dispa
 ## 残っていること
 
 - [ ] スクリーンショットを App Store Connect に入れる（App Store Connect が求める枠に合うフォルダのものを入れる: 6.9 インチは `iphone69/`、6.5 インチは `iphone65/`、6.3 インチは `iphone63/`。枠と大きさが合わないと受けつけられない）。実機の画面と見え方が合っているかを確かめてから
-- [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
+- [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（広告の計測を入れたビルドを出す前に、`store/app.json` の `privacy` の答えに変える。`docs/meta_sdk.md`）、価格および配信状況
 - [ ] main にマージ → ビルドがそのときのバージョン（いま 1.3.0）に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
 
@@ -105,7 +105,8 @@ gh api -X POST repos/tadaken3/the-sauna/actions/workflows/asc-metadata.yml/dispa
 
 ## 審査で聞かれそうなこと
 
-- ログイン・課金・広告はない。オフラインで動く
+- ログイン・課金はなく、アプリの中に広告は出ない。オフラインで遊べる
+- 「追跡の許可」のダイアログは、Instagram・Facebook の広告からのインストールを数えるため（`docs/meta_sdk.md`）。許可しなくても同じように遊べる
 - 写真への保存の許可（`NSPhotoLibraryAddUsageDescription`）は、シェアの画像を保存するときだけ
 - 追加ステージの課金のしくみ（`window.saunaStore`）は土台だけで、商品はまだない（`sim/location.py` の `PACKS` が空）
 

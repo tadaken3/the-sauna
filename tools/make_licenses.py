@@ -54,6 +54,25 @@ def main():
         version, text = npm_license(package)
         parts.append(section(f"{title} {version} - https://capacitorjs.com", text))
 
+    parts.append(section("Facebook SDK for iOS 19.1.0 - https://github.com/meta/facebook-ios-sdk", """
+Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
+
+You are hereby granted a non-exclusive, worldwide, royalty-free license to use,
+copy, modify, and distribute this software in source code or binary form for use
+in connection with the web services and APIs provided by Facebook.
+
+As with any software that integrates with the Facebook platform, your use of
+this software is subject to the Facebook Platform Policy
+[http://developers.facebook.com/policy/]. This copyright notice shall be
+included in all copies or substantial portions of the software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""))
     parts.append(section("Pyodide 314.0.8 - https://github.com/pyodide/pyodide", """
 Pyodide is licensed under the Mozilla Public License 2.0 (MPL-2.0).
 The full license text: https://www.mozilla.org/en-US/MPL/2.0/
